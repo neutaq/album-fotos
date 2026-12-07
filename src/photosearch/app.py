@@ -7,7 +7,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -23,6 +23,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 state: dict = {}
 model_lock = threading.Lock()  # un único modelo compartido por todas las peticiones
 index_lock = threading.Lock()  # una sola actualización de fotos a la vez
+refresh_state: dict = {"running": False, "done": 0, "total": None, "result": None, "error": None}
 
 
 @asynccontextmanager
@@ -33,6 +34,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+
+@app.middleware("http")
+async def no_cache(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-cache"  # el navegador pregunta siempre si hay una versión nueva
+    return response
 
 
 def respond(results: list[dict], start: float) -> dict:
@@ -86,19 +94,36 @@ def original(photo_id: int) -> Response:
     return Response(buffer.getvalue(), media_type="image/jpeg")
 
 
-@app.post("/api/refresh")
+def report_progress(done: int, total: int) -> None:
+    refresh_state.update(done=done, total=total)
+
+
+def run_refresh() -> None:
+    """Se ejecuta en un hilo aparte: indexa fotos/ y deja el resultado en refresh_state."""
+    start = time.perf_counter()
+    try:
+        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress)
+        refresh_state["result"] = {**summary, "ms": round((time.perf_counter() - start) * 1000)}
+    except Exception as error:  # en un hilo nadie más lo vería: se guarda para la web
+        refresh_state["error"] = str(error)
+    finally:
+        refresh_state["running"] = False
+        index_lock.release()
+
+
+@app.post("/api/refresh", status_code=202)
 def refresh() -> dict:
-    """Indexa las fotos nuevas de fotos/ y quita las borradas o movidas."""
+    """Empieza a indexar las fotos nuevas de fotos/ y a quitar las borradas o movidas."""
     if not index_lock.acquire(blocking=False):  # no espera: si ya hay una en marcha, avisa
         raise HTTPException(409, "Ya se están actualizando las fotos")
-    try:
-        start = time.perf_counter()
-        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock)
-    except (FileNotFoundError, ValueError) as error:
-        raise HTTPException(400, str(error))
-    finally:
-        index_lock.release()
-    return {**summary, "ms": round((time.perf_counter() - start) * 1000)}
+    refresh_state.update(running=True, done=0, total=None, result=None, error=None)
+    threading.Thread(target=run_refresh, daemon=True).start()
+    return dict(refresh_state)
+
+
+@app.get("/api/refresh")
+def refresh_status() -> dict:
+    return dict(refresh_state)  # una copia: el hilo puede cambiarlo mientras se envía
 
 
 app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")

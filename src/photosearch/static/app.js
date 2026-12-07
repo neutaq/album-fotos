@@ -112,28 +112,51 @@ addEventListener("drop", (event) => {
   if (file?.type.startsWith("image/")) searchByImage(file);
 });
 
-// Actualizar fotos: indexa las nuevas y quita las borradas o movidas
+// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
 const refresh = $("#refresh");
-refresh.onclick = async () => {
+const progress = $("#progress");
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const refreshState = () => fetch("/api/refresh").then((response) => response.json());
+
+async function followRefresh() {
   refresh.disabled = true;
-  status.textContent = "Actualizando fotos…";
+  progress.hidden = false;
   try {
-    const response = await fetch("/api/refresh", { method: "POST" });
-    const data = await response.json();
-    if (!response.ok) {
-      status.textContent = data.detail; // 409 si ya hay una en marcha, 400 si falta la carpeta
+    let data = await refreshState();
+    while (data.running) {
+      if (data.total) {
+        progress.max = data.total;
+        progress.value = data.done;
+        status.textContent = `Actualizando fotos… ${data.done}/${data.total}`;
+      } else {
+        progress.removeAttribute("value"); // sin valor, la barra no indica cuánto falta
+        status.textContent = "Buscando cambios…";
+      }
+      await wait(500);
+      data = await refreshState();
+    }
+    if (data.error) {
+      status.textContent = data.error;
       return;
     }
     query.value = "";
     await showLatest();
-    status.textContent = `${plural(data.added, "nueva")} · ${plural(data.removed, "quitada")} · ${plural(data.total, "foto")}`;
+    const { added, removed, total } = data.result;
+    status.textContent = `${plural(added, "nueva")} · ${plural(removed, "quitada")} · ${plural(total, "foto")}`;
   } catch {
     status.textContent = "No se ha podido actualizar";
   } finally {
     refresh.disabled = false;
+    progress.hidden = true;
   }
+}
+
+refresh.onclick = async () => {
+  const response = await fetch("/api/refresh", { method: "POST" }).catch(() => null);
+  if (response?.ok || response?.status === 409) followRefresh(); // 409: ya había una en marcha y se sigue esa
 };
 
 $("#scores").onchange = (event) => document.body.classList.toggle("show-scores", event.target.checked);
 
 showLatest();
+refreshState().then((data) => data.running && followRefresh()); // si al abrir la página ya se estaba actualizando

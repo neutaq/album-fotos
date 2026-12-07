@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/index.html · 46 líneas</p>
+<p class="crumb">src/photosearch/static/index.html · 47 líneas</p>
 <h1><code>static/index.html</code></h1>
 <p class="lede">El esqueleto de la web. Solo define la estructura: una cabecera con la caja de búsqueda, la rejilla de fotos, un visor y la zona para soltar imágenes. Todo el comportamiento lo pone <code>app.js</code>.</p>
 <ul class="tags"><li>HTML semántico</li><li>&lt;dialog&gt;</li><li>atributo hidden</li></ul>
@@ -37,7 +37,7 @@
 
 <h3>Cabecera y búsqueda</h3>
 <figure class="code">
-<figcaption>líneas 10–29</figcaption>
+<figcaption>líneas 10–30</figcaption>
 <pre data-start="10" data-hl="14-18,19-20"><code>  &lt;header&gt;
     &lt;p class="kicker"&gt;&lt;span class="dot"&gt;&lt;/span&gt;EmbeddingGemma 2 · 100% local&lt;/p&gt;
     &lt;h1&gt;Tus fotos&lt;/h1&gt;
@@ -57,6 +57,7 @@
         &lt;label class="toggle"&gt;&lt;input id="scores" type="checkbox"&gt; Puntuaciones&lt;/label&gt;
       &lt;/div&gt;
     &lt;/div&gt;
+    &lt;progress id="progress" hidden&gt;&lt;/progress&gt;
   &lt;/header&gt;</code></pre>
 </figure>
 <ul>
@@ -67,12 +68,13 @@
   <li><strong><code>type="search"</code> y <code>autofocus</code></strong>: el campo de búsqueda recibe el foco al cargar, así puedes escribir directamente.</li>
   <li><strong><code>#status</code></strong>: aquí aparece «30 fotos · 25 ms». <strong><code>#scores</code></strong> muestra u oculta la puntuación de cada foto.</li>
   <li><strong><code>#refresh</code></strong>: el botón «Actualizar fotos». Va junto al interruptor dentro de <code>.actions</code>, para que <code>.meta</code> siga teniendo dos bloques (estado a la izquierda, acciones a la derecha). Lleva <code>type="button"</code> por costumbre: aquí no está dentro del <code>&lt;form&gt;</code>, pero así no enviaría nada aunque lo movieras dentro.</li>
+  <li><strong><code>&lt;progress id="progress" hidden&gt;</code></strong>: la barra de progreso de «Actualizar fotos». Es el elemento nativo de HTML para esto: con <code>value</code> y <code>max</code> dibuja cuánto lleva, y sin <code>value</code> indica «trabajando, sin saber cuánto falta». Empieza oculta; <code>app.js</code> la enseña mientras se actualiza.</li>
 </ul>
 
 <h3>Rejilla, visor y zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 31–46</figcaption>
-<pre data-start="31"><code>  &lt;main id="grid"&gt;&lt;/main&gt;
+<figcaption>líneas 32–47</figcaption>
+<pre data-start="32"><code>  &lt;main id="grid"&gt;&lt;/main&gt;
 
   &lt;dialog id="viewer"&gt;
     &lt;img id="viewer-img" alt=""&gt;

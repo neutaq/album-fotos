@@ -103,7 +103,7 @@
 
 <h3>El flujo de indexado, paso a paso</h3>
 <ol class="steps">
-  <li><code>cli.py</code> recibe <code>photosearch index</code> (por defecto, la carpeta <code>fotos/</code>) y llama a <code>index_folder()</code>, que recorre también todas sus subcarpetas. El botón «Actualizar fotos» de la web hace lo mismo con <code>POST /api/refresh</code>, reutilizando el modelo que el servidor ya tiene cargado.</li>
+  <li><code>cli.py</code> recibe <code>photosearch index</code> (por defecto, la carpeta <code>fotos/</code>) y llama a <code>index_folder()</code>, que recorre también todas sus subcarpetas. El botón «Actualizar fotos» de la web hace lo mismo con <code>POST /api/refresh</code>: el servidor indexa en un hilo aparte, reutilizando el modelo que ya tiene cargado, y la web consulta <code>GET /api/refresh</code> cada medio segundo para mover una barra de progreso.</li>
   <li><code>indexer.py</code> quita primero las fotos que ya no están en disco (borradas o movidas), con su miniatura. Después busca todas las imágenes de la carpeta y descarta las que ya están en la base de datos (indexado incremental).</li>
   <li>Las abre de 16 en 16, las endereza según el EXIF del móvil y lee la fecha en que se tomaron.</li>
   <li><code>embedder.py</code> pasa el lote por EmbeddingGemma 2 y devuelve 16 vectores de 768 números.</li>

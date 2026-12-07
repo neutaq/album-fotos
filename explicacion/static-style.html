@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/style.css · 118 líneas</p>
+<p class="crumb">src/photosearch/static/style.css · 126 líneas</p>
 <h1><code>static/style.css</code></h1>
 <p class="lede">El aspecto visual: fondo oscuro con una trama de puntos, caja de búsqueda que brilla al enfocarla, rejilla adaptable, visor a pantalla completa y la capa de arrastrar.</p>
 <ul class="tags"><li>variables CSS</li><li>CSS Grid</li><li>::backdrop</li><li>responsive</li></ul>
@@ -110,8 +110,8 @@ h1 { margin: 10px 0 28px; font-size: clamp(36px, 5vw, 56px); font-weight: 600; l
 
 <h3>La rejilla de fotos</h3>
 <figure class="code">
-<figcaption>líneas 63–94</figcaption>
-<pre data-start="63" data-hl="77,94"><code>.meta {
+<figcaption>líneas 63–102</figcaption>
+<pre data-start="63" data-hl="85,102"><code>.meta {
   display: flex; justify-content: space-between; align-items: center; margin-top: 14px;
   font: 13px var(--mono); letter-spacing: 0.04em; color: var(--base600);
 }
@@ -123,6 +123,14 @@ h1 { margin: 10px 0 28px; font-size: clamp(36px, 5vw, 56px); font-weight: 600; l
 }
 #refresh:hover { box-shadow: 0 0 0 1px var(--sky); color: var(--sky); }
 #refresh:disabled { opacity: 0.5; cursor: progress; }
+#progress {
+  display: block; width: 100%; height: 4px; margin-top: 12px; border: 0; border-radius: 2px;
+  appearance: none; background: var(--hair); overflow: hidden;
+}
+#progress[hidden] { display: none; }  /* display: block anularía el atributo hidden */
+#progress::-webkit-progress-bar { background: var(--hair); }
+#progress::-webkit-progress-value { background: var(--sky); transition: width 0.4s var(--ease); }
+#progress::-moz-progress-bar { background: var(--sky); }
 
 main {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px;
@@ -145,18 +153,20 @@ main {
 .show-scores .score { opacity: 1; }</code></pre>
 </figure>
 <ul>
-  <li>Línea 77, la más útil del fichero: <code>repeat(auto-fill, minmax(220px, 1fr))</code> crea tantas columnas de al menos 220 px como quepan y reparte el sobrante. La rejilla se adapta a cualquier ancho sin una sola media query.</li>
+  <li>Línea 85, la más útil del fichero: <code>repeat(auto-fill, minmax(220px, 1fr))</code> crea tantas columnas de al menos 220 px como quepan y reparte el sobrante. La rejilla se adapta a cualquier ancho sin una sola media query.</li>
   <li>Líneas 68–74: el botón «Actualizar fotos». Hereda la tipografía de <code>.meta</code> con <code>font: inherit</code> (los botones no heredan la fuente por defecto) y dibuja el borde con <code>box-shadow</code> en vez de <code>border</code>, igual que la caja de búsqueda, para que cambiar de color al pasar el ratón no mueva nada. <code>:disabled</code> lo atenúa mientras se actualiza y <code>cursor: progress</code> indica que está trabajando.</li>
+  <li>Líneas 75–82: la barra de progreso. <code>appearance: none</code> quita el aspecto nativo del navegador para poder darle colores propios. Cada motor pinta la parte rellena con su pseudoelemento: <code>::-webkit-progress-value</code> en Chrome, Edge y Safari, y <code>::-moz-progress-bar</code> en Firefox. Por eso hay reglas para los dos.</li>
+  <li>Línea 79: <code>#progress { display: block }</code> anularía el atributo <code>hidden</code>, el mismo despiste que con <code>#chip</code> (línea 59). <code>#progress[hidden] { display: none }</code> lo restablece.</li>
   <li><code>aspect-ratio: 4 / 3</code> + <code>object-fit: cover</code>: todas las tarjetas tienen la misma forma y la foto se recorta para llenarla sin deformarse.</li>
   <li><code>overflow: hidden</code> en la tarjeta hace que el zoom al pasar el ratón no se salga de las esquinas redondeadas.</li>
   <li><code>:focus-visible</code> muestra el contorno solo cuando navegas con teclado, no al hacer clic.</li>
-  <li>Línea 94: la puntuación está siempre en la página pero invisible. Cuando <code>app.js</code> añade <code>show-scores</code> al <code>&lt;body&gt;</code>, todas aparecen a la vez con una transición.</li>
+  <li>Línea 102: la puntuación está siempre en la página pero invisible. Cuando <code>app.js</code> añade <code>show-scores</code> al <code>&lt;body&gt;</code>, todas aparecen a la vez con una transición.</li>
 </ul>
 
 <h3>Visor, botones y zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 96–112</figcaption>
-<pre data-start="96"><code>dialog { max-width: min(92vw, 1400px); max-height: 92vh; padding: 0; border: 0; background: transparent; }
+<figcaption>líneas 104–120</figcaption>
+<pre data-start="104"><code>dialog { max-width: min(92vw, 1400px); max-height: 92vh; padding: 0; border: 0; background: transparent; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px); }
 #viewer-img { display: block; max-width: 100%; max-height: calc(92vh - 76px); margin: 0 auto; border-radius: 20px; }
 .viewer-bar {
@@ -183,8 +193,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px); 
 
 <h3>Móvil</h3>
 <figure class="code">
-<figcaption>líneas 114–118</figcaption>
-<pre data-start="114"><code>@media (max-width: 640px) {
+<figcaption>líneas 122–126</figcaption>
+<pre data-start="122"><code>@media (max-width: 640px) {
   header { padding: 28px 16px 16px; }
   main { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 8px 16px 40px; }
   #query { font-size: 18px; }

@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/indexer.py · 106 líneas</p>
+<p class="crumb">src/photosearch/indexer.py · 115 líneas</p>
 <h1>Paso 3 · <code>indexer.py</code></h1>
 <p class="lede">El pipeline de indexado: recorre una carpeta, prepara cada foto, calcula sus vectores por lotes y los guarda junto con una miniatura.</p>
 <ul class="tags"><li>pipeline de datos</li><li>Pillow</li><li>EXIF</li><li>batching</li><li>indexado incremental</li><li>rutas relativas</li><li>limpieza de huérfanas</li></ul>
@@ -28,8 +28,8 @@
 
 <h3>Configuración</h3>
 <figure class="code">
-<figcaption>líneas 11–23</figcaption>
-<pre data-start="11"><code>from PIL import Image, ImageOps
+<figcaption>líneas 12–24</figcaption>
+<pre data-start="12"><code>from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 
 from . import db as store
@@ -51,16 +51,16 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Encontrar las fotos</h3>
 <figure class="code">
-<figcaption>líneas 26–27</figcaption>
-<pre data-start="26"><code>def find_photos(folder: Path) -&gt; list[Path]:
+<figcaption>líneas 27–28</figcaption>
+<pre data-start="27"><code>def find_photos(folder: Path) -&gt; list[Path]:
     return sorted(path for path in folder.rglob("*") if path.suffix.lower() in EXTENSIONS)  # rglob: también subcarpetas</code></pre>
 </figure>
 <p><code>rglob("*")</code> recorre la carpeta <strong>y todas sus subcarpetas</strong>, a cualquier profundidad: <code>fotos/a.jpg</code>, <code>fotos/viajes/b.jpg</code> y <code>fotos/viajes/2024/c.jpg</code> salen todas. Se filtra por extensión (en minúsculas, para aceptar <code>.JPG</code>) y se ordena para que el proceso sea predecible.</p>
 
 <h3>Guardar rutas relativas</h3>
 <figure class="code">
-<figcaption>líneas 30–32</figcaption>
-<pre data-start="30" data-hl="32"><code>def relative_path(path: Path) -&gt; str:
+<figcaption>líneas 31–33</figcaption>
+<pre data-start="31" data-hl="33"><code>def relative_path(path: Path) -&gt; str:
     """Ruta relativa a la carpeta de trabajo, con «/»: vale igual en Linux, macOS y Windows."""
     return Path(os.path.relpath(path)).as_posix()  # fotos/viajes/playa.jpg</code></pre>
 </figure>
@@ -76,8 +76,8 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Abrir y preparar una foto</h3>
 <figure class="code">
-<figcaption>líneas 35–42</figcaption>
-<pre data-start="35" data-hl="37,41"><code>def load_photo(source: Path | BinaryIO) -&gt; tuple[Image.Image, str | None]:
+<figcaption>líneas 36–43</figcaption>
+<pre data-start="36" data-hl="38,42"><code>def load_photo(source: Path | BinaryIO) -&gt; tuple[Image.Image, str | None]:
     image = Image.open(source)
     image.draft("RGB", (1024, 1024))  # en JPEG decodifica ya reducida: mucho más rápido
     taken_at = image.getexif().get_ifd(EXIF_IFD).get(DATE_TAKEN)  # "2026:07:15 18:32:10"
@@ -101,8 +101,8 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Quitar las fotos que ya no están</h3>
 <figure class="code">
-<figcaption>líneas 45–57</figcaption>
-<pre data-start="45" data-hl="51,54-55"><code>def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -&gt; int:
+<figcaption>líneas 46–58</figcaption>
+<pre data-start="46" data-hl="52,55-56"><code>def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -&gt; int:
     """Quita del índice las fotos de la carpeta que ya no están en disco (borradas o movidas)."""
     inside = relative_path(folder)
     missing = [
@@ -130,9 +130,13 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>El bucle de indexado</h3>
 <figure class="code">
-<figcaption>líneas 60–79 · comprobaciones, limpieza e indexado incremental</figcaption>
-<pre data-start="60" data-hl="71-73,79"><code>def index_folder(
-    folder: Path, data_dir: Path, embedder: Embedder | None = None, lock: threading.Lock | None = None
+<figcaption>líneas 61–86 · comprobaciones, limpieza e indexado incremental</figcaption>
+<pre data-start="61" data-hl="72-73,76-78,83-84,86"><code>def index_folder(
+    folder: Path,
+    data_dir: Path,
+    embedder: Embedder | None = None,
+    lock: threading.Lock | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -&gt; dict:
     if not folder.is_dir():
         raise FileNotFoundError(f"No encuentro la carpeta {folder}")
@@ -149,18 +153,20 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
     summary = {"added": 0, "removed": removed, "skipped": 0, "total": len(already_indexed)}
     if not pending:
         return summary
+    if progress:
+        progress(0, len(pending))
 
     embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado</code></pre>
 </figure>
-<p><strong>Parámetros opcionales</strong>: <code>embedder</code> y <code>lock</code> valen <code>None</code> por defecto. Desde la terminal no se pasan; el servidor pasa el modelo que ya tiene cargado y su cerrojo, para no cargar una segunda copia en la GPU ni usar el modelo a la vez que una búsqueda.</p>
+<p><strong>Parámetros opcionales</strong>: <code>embedder</code>, <code>lock</code> y <code>progress</code> valen <code>None</code> por defecto. Desde la terminal no se pasan. El servidor pasa el modelo que ya tiene cargado y su cerrojo, para no cargar una segunda copia en la GPU ni usar el modelo a la vez que una búsqueda, y una función <code>progress</code> a la que avisar de cómo va (líneas 83–84 y 110–111).</p>
 <p><strong>Comprobaciones</strong>: antes de nada se mira que la carpeta exista y que esté <strong>dentro</strong> de la carpeta de trabajo. Si estuviera fuera (<code>/media/disco/fotos</code>), su ruta relativa empezaría por <code>../</code> y dejaría de tener sentido en cuanto arrancaras el programa desde otro sitio. Si algo falla, se lanza una excepción normal (<code>FileNotFoundError</code> o <code>ValueError</code>): la terminal la muestra como un mensaje y la web, como un error 400.</p>
 <p><strong>Limpieza e indexado incremental</strong>: primero se quitan las fotos que faltan y después se comparan las rutas encontradas con las que quedan; solo se procesan las nuevas. Las dos listas se escriben con <code>relative_path()</code>, así que <code>fotos/a.jpg</code> y <code>./fotos/a.jpg</code> cuentan como la misma.</p>
 <p><strong>Resumen</strong>: <code>summary</code> cuenta las fotos añadidas, quitadas y saltadas, y el total. La web lo muestra después de pulsar «Actualizar fotos».</p>
 <p>Fíjate en que el <code>Embedder</code> se crea <strong>después</strong> del <code>return</code>, y solo si no te han pasado uno (<code>embedder or Embedder()</code>): si no hay nada que hacer, no se pierde tiempo cargando el modelo.</p>
 
 <figure class="code">
-<figcaption>líneas 80–106 · lotes, vectores, guardado y progreso</figcaption>
-<pre data-start="80" data-hl="92-93,99-100"><code>    start = time.perf_counter()
+<figcaption>líneas 87–115 · lotes, vectores, guardado y progreso</figcaption>
+<pre data-start="87" data-hl="99-100,106-107,110-111"><code>    start = time.perf_counter()
     for i in range(0, len(pending), BATCH_SIZE):
         photos = []
         for path in pending[i : i + BATCH_SIZE]:
@@ -183,6 +189,8 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
         summary["added"] += len(photos)
 
         done = min(i + BATCH_SIZE, len(pending))
+        if progress:
+            progress(done, len(pending))  # la web lo enseña como barra de progreso
         print(f"\r  {done}/{len(pending)} · {done / (time.perf_counter() - start):.1f} fotos/s", end="", flush=True)
     print()
     summary["total"] += summary["added"]
@@ -192,10 +200,10 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
   <li><strong>Lotes de 16</strong>: <code>range(0, n, 16)</code> da 0, 16, 32… y <code>pending[i : i + 16]</code> coge cada trozo.</li>
   <li><strong>Tolerancia a errores</strong>: si una foto está dañada se avisa (con su ruta relativa, para que sepas en qué subcarpeta está), se cuenta en <code>skipped</code> y se sigue. Con miles de fotos personales, siempre hay alguna rota; sin este <code>try</code> el indexado moriría a mitad.</li>
   <li><strong><code>(path, *load_photo(path))</code></strong>: el <code>*</code> desempaqueta la tupla <code>(imagen, fecha)</code>, así cada elemento queda <code>(ruta, imagen, fecha)</code>.</li>
-  <li><strong>Una llamada al modelo por lote</strong> (líneas 92–93): las 16 imágenes pasan juntas por la GPU. Si hay cerrojo, se coge solo durante esa llamada; sin cerrojo, <code>nullcontext()</code> es un <code>with</code> que no hace nada.</li>
+  <li><strong>Una llamada al modelo por lote</strong> (líneas 99–100): las 16 imágenes pasan juntas por la GPU. Si hay cerrojo, se coge solo durante esa llamada; sin cerrojo, <code>nullcontext()</code> es un <code>with</code> que no hace nada.</li>
   <li><strong>Guardado</strong>: <code>zip</code> empareja cada foto con su vector. La miniatura se llama como el id de la base de datos, así la web la encuentra en <code>/thumbs/&lt;id&gt;.jpg</code> sin guardar su ruta. <code>thumbnail()</code> reduce manteniendo la proporción (el lado mayor queda en 512 px).</li>
-  <li><strong><code>commit()</code> por lote</strong> (línea 99): si interrumpes con <kbd>Ctrl</kbd>+<kbd>C</kbd> no pierdes lo ya hecho, y al relanzar el indexado incremental sigue por donde iba.</li>
-  <li><strong>Progreso</strong>: <code>\r</code> vuelve al principio de la línea y la sobrescribe, y <code>flush=True</code> lo muestra al momento.</li>
+  <li><strong><code>commit()</code> por lote</strong> (línea 106): si interrumpes con <kbd>Ctrl</kbd>+<kbd>C</kbd> no pierdes lo ya hecho, y al relanzar el indexado incremental sigue por donde iba.</li>
+  <li><strong>Progreso</strong>: si hay función <code>progress</code>, se la llama con «llevo <code>done</code> de <code>len(pending)</code>» al empezar y tras cada lote; el servidor la usa para la barra de progreso de la web. En la terminal, <code>\r</code> vuelve al principio de la línea y la sobrescribe, y <code>flush=True</code> lo muestra al momento.</li>
   <li><strong>Resultado</strong>: al final se suma lo añadido al total y se devuelve el resumen.</li>
 </ol>
 

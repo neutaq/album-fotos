@@ -4,6 +4,7 @@ import os
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
 from typing import BinaryIO
@@ -58,7 +59,11 @@ def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -> int:
 
 
 def index_folder(
-    folder: Path, data_dir: Path, embedder: Embedder | None = None, lock: threading.Lock | None = None
+    folder: Path,
+    data_dir: Path,
+    embedder: Embedder | None = None,
+    lock: threading.Lock | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> dict:
     if not folder.is_dir():
         raise FileNotFoundError(f"No encuentro la carpeta {folder}")
@@ -75,6 +80,8 @@ def index_folder(
     summary = {"added": 0, "removed": removed, "skipped": 0, "total": len(already_indexed)}
     if not pending:
         return summary
+    if progress:
+        progress(0, len(pending))
 
     embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado
     start = time.perf_counter()
@@ -100,6 +107,8 @@ def index_folder(
         summary["added"] += len(photos)
 
         done = min(i + BATCH_SIZE, len(pending))
+        if progress:
+            progress(done, len(pending))  # la web lo enseña como barra de progreso
         print(f"\r  {done}/{len(pending)} · {done / (time.perf_counter() - start):.1f} fotos/s", end="", flush=True)
     print()
     summary["total"] += summary["added"]

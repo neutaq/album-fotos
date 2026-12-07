@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/app.js · 139 líneas</p>
+<p class="crumb">src/photosearch/static/app.js · 162 líneas</p>
 <h1><code>static/app.js</code></h1>
 <p class="lede">La lógica del navegador, en JavaScript sin frameworks. Llama a la API, pinta la rejilla, abre el visor y gestiona la búsqueda mientras escribes y el arrastrar y soltar.</p>
 <ul class="tags"><li>fetch</li><li>debounce</li><li>condiciones de carrera</li><li>drag &amp; drop</li><li>FormData</li></ul>
@@ -174,10 +174,10 @@ viewer.addEventListener("click", (event) =&gt; {
   <li>El último bloque cierra el visor si haces clic fuera de la imagen: al pulsar el fondo oscuro, el objetivo del clic es el propio <code>&lt;dialog&gt;</code> y no uno de sus hijos.</li>
 </ul>
 
-<h3>Arrastrar y soltar, actualizar y arranque</h3>
+<h3>Arrastrar y soltar, actualizar con barra de progreso y arranque</h3>
 <figure class="code">
-<figcaption>líneas 99–139</figcaption>
-<pre data-start="99" data-hl="117,121,128,132"><code>// Arrastrar una foto desde el escritorio
+<figcaption>líneas 99–162</figcaption>
+<pre data-start="99" data-hl="121,126,135-136,148-150,154-156,162"><code>// Arrastrar una foto desde el escritorio
 const drop = $("#drop");
 addEventListener("dragover", (event) =&gt; {
   event.preventDefault();
@@ -193,41 +193,67 @@ addEventListener("drop", (event) =&gt; {
   if (file?.type.startsWith("image/")) searchByImage(file);
 });
 
-// Actualizar fotos: indexa las nuevas y quita las borradas o movidas
+// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
 const refresh = $("#refresh");
-refresh.onclick = async () =&gt; {
+const progress = $("#progress");
+const wait = (ms) =&gt; new Promise((resolve) =&gt; setTimeout(resolve, ms));
+const refreshState = () =&gt; fetch("/api/refresh").then((response) =&gt; response.json());
+
+async function followRefresh() {
   refresh.disabled = true;
-  status.textContent = "Actualizando fotos…";
+  progress.hidden = false;
   try {
-    const response = await fetch("/api/refresh", { method: "POST" });
-    const data = await response.json();
-    if (!response.ok) {
-      status.textContent = data.detail; // 409 si ya hay una en marcha, 400 si falta la carpeta
+    let data = await refreshState();
+    while (data.running) {
+      if (data.total) {
+        progress.max = data.total;
+        progress.value = data.done;
+        status.textContent = `Actualizando fotos… ${data.done}/${data.total}`;
+      } else {
+        progress.removeAttribute("value"); // sin valor, la barra no indica cuánto falta
+        status.textContent = "Buscando cambios…";
+      }
+      await wait(500);
+      data = await refreshState();
+    }
+    if (data.error) {
+      status.textContent = data.error;
       return;
     }
     query.value = "";
     await showLatest();
-    status.textContent = `${plural(data.added, "nueva")} · ${plural(data.removed, "quitada")} · ${plural(data.total, "foto")}`;
+    const { added, removed, total } = data.result;
+    status.textContent = `${plural(added, "nueva")} · ${plural(removed, "quitada")} · ${plural(total, "foto")}`;
   } catch {
     status.textContent = "No se ha podido actualizar";
   } finally {
     refresh.disabled = false;
+    progress.hidden = true;
   }
+}
+
+refresh.onclick = async () =&gt; {
+  const response = await fetch("/api/refresh", { method: "POST" }).catch(() =&gt; null);
+  if (response?.ok || response?.status === 409) followRefresh(); // 409: ya había una en marcha y se sigue esa
 };
 
 $("#scores").onchange = (event) =&gt; document.body.classList.toggle("show-scores", event.target.checked);
 
-showLatest();</code></pre>
+showLatest();
+refreshState().then((data) =&gt; data.running &amp;&amp; followRefresh()); // si al abrir la página ya se estaba actualizando</code></pre>
 </figure>
 <ul>
   <li>Los eventos se escuchan en toda la ventana (<code>addEventListener</code> sin objeto es <code>window.addEventListener</code>).</li>
   <li><code>preventDefault()</code> en <code>dragover</code> y <code>drop</code> es obligatorio: si no, el navegador abriría la imagen en la pestaña.</li>
   <li><code>dragleave</code> salta también al pasar de un elemento a otro dentro de la página. Solo cuando <code>relatedTarget</code> es <code>null</code> has salido de verdad de la ventana.</li>
   <li><code>file?.type</code>: el <code>?.</code> (encadenamiento opcional) evita un error si no se soltó ningún fichero. Se comprueba que sea una imagen antes de enviarla.</li>
-  <li><strong>«Actualizar fotos»</strong> (líneas 115–135) es una función <code>async</code>: <code>await</code> espera a que llegue la respuesta del servidor sin congelar la página. Primero desactiva el botón (<code>disabled</code>) para que no se pulse dos veces, y escribe «Actualizando fotos…».</li>
-  <li><code>fetch</code> solo lanza una excepción si no hay conexión. Un 409 o un 400 llegan como respuestas normales, por eso se mira <code>response.ok</code> (verdadero para los códigos 200–299) y, si es falso, se muestra el <code>detail</code> que envía FastAPI.</li>
-  <li>Si va bien, vacía la búsqueda, espera a que <code>showLatest()</code> pinte las fotos recientes (las nuevas aparecen arriba si tienen fecha EXIF reciente) y deja el resumen: «3 nuevas · 1 quitada · 402 fotos».</li>
-  <li><code>try / catch / finally</code> funciona como en Python: <code>catch</code> recoge los fallos de red y <code>finally</code> vuelve a activar el botón pase lo que pase, también tras el <code>return</code> de la línea 125.</li>
+  <li><strong>«Actualizar fotos»</strong> (líneas 115–157) se reparte en dos pasos. Al pulsar, <code>POST /api/refresh</code> solo <em>arranca</em> la actualización en el servidor, que responde al momento. Después, <code>followRefresh()</code> pregunta con <code>GET /api/refresh</code> cada medio segundo cómo va. Esta técnica se llama <strong>sondeo</strong> (<em>polling</em>).</li>
+  <li><code>wait(ms)</code> convierte <code>setTimeout</code> en una promesa, para poder escribir <code>await wait(500)</code> dentro de un bucle. Es el «dormir» de JavaScript: no bloquea la página, que sigue respondiendo mientras espera.</li>
+  <li>Dentro del bucle (líneas 126–137): si el servidor ya sabe cuántas fotos hay (<code>total</code>), se ponen <code>max</code> y <code>value</code> en la barra y el texto «Actualizando fotos… 48/400». Mientras busca cambios todavía no lo sabe, y se quita <code>value</code> para que la barra indique «trabajando».</li>
+  <li>Al terminar (<code>running</code> es <code>false</code>): si hay <code>error</code>, se muestra; si no, se pintan las fotos recientes y el resumen. <code>const { added, removed, total } = data.result</code> es <strong>desestructuración</strong>: crea tres variables con esas claves del objeto.</li>
+  <li><code>finally</code> vuelve a activar el botón y oculta la barra pase lo que pase, también tras el <code>return</code> del error.</li>
+  <li>Si el <code>POST</code> responde <strong>409</strong> (ya había una actualización en marcha, quizá desde otra pestaña), no es un error: se sigue esa misma. <code>.catch(() =&gt; null)</code> convierte un fallo de red en <code>null</code>, y <code>response?.ok</code> no falla con <code>null</code> gracias al encadenamiento opcional.</li>
+  <li>Línea 162: al abrir la página se pregunta si ya hay una actualización en marcha. Si recargas en mitad de una, la barra reaparece donde iba. <code>data.running &amp;&amp; followRefresh()</code> es un atajo de «si está en marcha, síguela».</li>
   <li>El interruptor de puntuaciones solo pone o quita una clase en <code>&lt;body&gt;</code>; el CSS hace el resto.</li>
   <li><code>showLatest()</code>, al final, carga las fotos recientes al abrir la página.</li>
 </ul>

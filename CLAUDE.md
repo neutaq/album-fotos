@@ -28,7 +28,7 @@ src/photosearch/
   embedder.py   Paso 1: carga el modelo; embed_images() y embed_query()
   db.py         Paso 2: esquema, add_photo(), search() y lecturas
   indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, procesa por lotes de 16 y crea miniaturas
-  app.py        Paso 4: API FastAPI (POST /api/refresh = botón «Actualizar fotos») y ficheros estáticos
+  app.py        Paso 4: API FastAPI y ficheros estáticos; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso)
   cli.py        comandos photosearch try | index | serve
   static/       index.html, app.js, style.css
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
@@ -74,6 +74,7 @@ uv run python -m photosearch.db               # prueba de db.py sin modelo
 - SQL siempre con parámetros `?`. Las f-strings solo se usan en SQL para constantes del propio código (`DIMS`).
 - Las rutas de `photos.path` son relativas a la carpeta de trabajo y usan `/` (`fotos/viajes/playa.jpg`); las calcula `relative_path()` en `indexer.py`. Nunca se guardan rutas absolutas, para que la base de datos valga en Linux y en Windows y en un futuro ejecutable.
 - `index_folder()` lanza excepciones normales (`FileNotFoundError`, `ValueError`), nunca `SystemExit`: la usan la CLI (que las convierte en `SystemExit`) y el servidor (que las convierte en HTTP 400).
+- El servidor añade `Cache-Control: no-cache` a todas las respuestas (middleware `no_cache`), para que el navegador no use versiones viejas de `static/`.
 - `DIMS` solo se define en `embedder.py`. Si cambia, hay que borrar `data/` y volver a indexar.
 
 ### Manual (`explicacion/`)

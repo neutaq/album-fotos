@@ -45,6 +45,11 @@ def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, vector: n
     return cursor.lastrowid
 
 
+def delete_photo(db: sqlite3.Connection, photo_id: int) -> None:
+    db.execute("DELETE FROM photo_vectors WHERE photo_id = ?", (photo_id,))
+    db.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
+
+
 def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None) -> list[dict]:
     """Las k fotos más cercanas al vector. Distancia coseno: 0 es idéntico."""
     rows = db.execute(
@@ -78,8 +83,8 @@ def get_photo(db: sqlite3.Connection, photo_id: int) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
 
 
-def indexed_paths(db: sqlite3.Connection) -> set[str]:
-    return {row["path"] for row in db.execute("SELECT path FROM photos")}
+def indexed_paths(db: sqlite3.Connection) -> dict[str, int]:
+    return {row["path"]: row["id"] for row in db.execute("SELECT id, path FROM photos")}
 
 
 def latest(db: sqlite3.Connection, limit: int = 60) -> list[dict]:

@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/cli.py · 65 líneas</p>
+<p class="crumb">src/photosearch/cli.py · 68 líneas</p>
 <h1><code>cli.py</code></h1>
 <p class="lede">La puerta de entrada. Define el comando <code>photosearch</code> y sus tres subcomandos: <code>try</code> para experimentar con el modelo, <code>index</code> para indexar y <code>serve</code> para arrancar la web.</p>
 <ul class="tags"><li>argparse</li><li>subcomandos</li><li>importaciones perezosas</li></ul>
@@ -61,11 +61,14 @@
 
 <h3><code>index</code> y <code>serve</code></h3>
 <figure class="code">
-<figcaption>líneas 31–43</figcaption>
+<figcaption>líneas 31–46</figcaption>
 <pre data-start="31"><code>def cmd_index(args: argparse.Namespace) -&gt; None:
     from .indexer import index_folder
 
-    index_folder(Path(args.folder), Path(args.data))
+    try:
+        index_folder(Path(args.folder), Path(args.data))
+    except (FileNotFoundError, ValueError) as error:  # carpeta que no existe o fuera de la de trabajo
+        raise SystemExit(error)
 
 
 def cmd_serve(args: argparse.Namespace) -&gt; None:
@@ -77,12 +80,13 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     uvicorn.run("photosearch.app:app", host="127.0.0.1", port=args.port)</code></pre>
 </figure>
 <p>Fíjate en que las importaciones están <strong>dentro</strong> de cada función. Se llama <em>importación perezosa</em>: importar PyTorch y sentence-transformers tarda varios segundos, y así <code>photosearch --help</code> responde al instante.</p>
+<p><code>cmd_index</code> traduce los errores de <code>index_folder</code> (la carpeta no existe o está fuera de la de trabajo) en <code>SystemExit</code>: el programa termina con el mensaje y sin el volcado de error. <code>index_folder</code> no hace esto por sí misma porque también la usa el servidor web, que debe responder con un error HTTP en vez de cerrarse.</p>
 <p><code>cmd_serve</code> pasa la carpeta de datos a <code>app.py</code> mediante una variable de entorno y lanza uvicorn, el servidor ASGI que ejecuta FastAPI. Se le pasa la app como texto (<code>"modulo:variable"</code>) y uvicorn la importa.</p>
 
 <h3>Definir los comandos</h3>
 <figure class="code">
-<figcaption>líneas 46–65</figcaption>
-<pre data-start="46"><code>def main() -&gt; None:
+<figcaption>líneas 49–68</figcaption>
+<pre data-start="49"><code>def main() -&gt; None:
     parser = argparse.ArgumentParser(prog="photosearch")
     parser.add_argument("--data", default="data", help="carpeta del índice y las miniaturas")
     commands = parser.add_subparsers(dest="command", required=True)

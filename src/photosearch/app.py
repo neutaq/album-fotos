@@ -13,14 +13,16 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db as store
 from .embedder import Embedder
-from .indexer import load_photo
+from .indexer import index_folder, load_photo
 
 DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
+PHOTOS_DIR = Path("fotos")
 STATIC_DIR = Path(__file__).parent / "static"
 (DATA_DIR / "thumbs").mkdir(parents=True, exist_ok=True)
 
 state: dict = {}
 model_lock = threading.Lock()  # un único modelo compartido por todas las peticiones
+index_lock = threading.Lock()  # una sola actualización de fotos a la vez
 
 
 @asynccontextmanager
@@ -82,6 +84,21 @@ def original(photo_id: int) -> Response:
     buffer = io.BytesIO()
     image.save(buffer, "JPEG", quality=90)
     return Response(buffer.getvalue(), media_type="image/jpeg")
+
+
+@app.post("/api/refresh")
+def refresh() -> dict:
+    """Indexa las fotos nuevas de fotos/ y quita las borradas o movidas."""
+    if not index_lock.acquire(blocking=False):  # no espera: si ya hay una en marcha, avisa
+        raise HTTPException(409, "Ya se están actualizando las fotos")
+    try:
+        start = time.perf_counter()
+        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock)
+    except (FileNotFoundError, ValueError) as error:
+        raise HTTPException(400, str(error))
+    finally:
+        index_lock.release()
+    return {**summary, "ms": round((time.perf_counter() - start) * 1000)}
 
 
 app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")

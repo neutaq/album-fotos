@@ -31,7 +31,10 @@ def cmd_try(args: argparse.Namespace) -> None:
 def cmd_index(args: argparse.Namespace) -> None:
     from .indexer import index_folder
 
-    index_folder(Path(args.folder), Path(args.data))
+    try:
+        index_folder(Path(args.folder), Path(args.data))
+    except (FileNotFoundError, ValueError) as error:  # carpeta que no existe o fuera de la de trabajo
+        raise SystemExit(error)
 
 
 def cmd_serve(args: argparse.Namespace) -> None:

@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/app.js · 117 líneas</p>
+<p class="crumb">src/photosearch/static/app.js · 139 líneas</p>
 <h1><code>static/app.js</code></h1>
 <p class="lede">La lógica del navegador, en JavaScript sin frameworks. Llama a la API, pinta la rejilla, abre el visor y gestiona la búsqueda mientras escribes y el arrastrar y soltar.</p>
 <ul class="tags"><li>fetch</li><li>debounce</li><li>condiciones de carrera</li><li>drag &amp; drop</li><li>FormData</li></ul>
@@ -90,7 +90,7 @@ const plural = (n, word) =&gt; `${n} ${word}${n === 1 ? "" : "s"}`;</code></pre>
 
 function showLatest() {
   setChip(null);
-  load("/api/photos", {}, (d) =&gt; `${plural(d.results.length, "foto")} recientes`);
+  return load("/api/photos", {}, (d) =&gt; `${plural(d.results.length, "foto")} recientes`);
 }
 
 function searchText(text) {
@@ -115,6 +115,7 @@ function searchByImage(file) {
 </figure>
 <ul>
   <li><strong><code>setChip</code></strong> muestra u oculta la pastilla «Parecidas a esta». Pasar <code>null</code> la oculta.</li>
+  <li><strong><code>showLatest</code></strong> devuelve la promesa de <code>load</code> (<code>return load(…)</code>). Así el botón «Actualizar fotos» puede esperar con <code>await</code> a que se pinten las fotos antes de escribir el resumen en <code>#status</code>.</li>
   <li><strong><code>searchText</code></strong>: si la caja está vacía vuelve a «recientes». <code>encodeURIComponent</code> es imprescindible para que espacios, tildes o <code>&amp;</code> no rompan la URL.</li>
   <li><strong><code>searchSimilar</code></strong>: vacía la caja de texto y enseña la miniatura de la foto de partida en la pastilla.</li>
   <li><strong><code>searchByImage</code></strong>: <code>URL.createObjectURL(file)</code> crea una URL temporal para mostrar la imagen local sin subirla primero. <code>FormData</code> empaqueta el fichero como <code>multipart/form-data</code>, que es lo que espera <code>UploadFile</code> en el servidor; el nombre <code>"file"</code> tiene que coincidir con el parámetro de Python.</li>
@@ -173,10 +174,10 @@ viewer.addEventListener("click", (event) =&gt; {
   <li>El último bloque cierra el visor si haces clic fuera de la imagen: al pulsar el fondo oscuro, el objetivo del clic es el propio <code>&lt;dialog&gt;</code> y no uno de sus hijos.</li>
 </ul>
 
-<h3>Arrastrar y soltar</h3>
+<h3>Arrastrar y soltar, actualizar y arranque</h3>
 <figure class="code">
-<figcaption>líneas 99–117</figcaption>
-<pre data-start="99"><code>// Arrastrar una foto desde el escritorio
+<figcaption>líneas 99–139</figcaption>
+<pre data-start="99" data-hl="117,121,128,132"><code>// Arrastrar una foto desde el escritorio
 const drop = $("#drop");
 addEventListener("dragover", (event) =&gt; {
   event.preventDefault();
@@ -192,6 +193,28 @@ addEventListener("drop", (event) =&gt; {
   if (file?.type.startsWith("image/")) searchByImage(file);
 });
 
+// Actualizar fotos: indexa las nuevas y quita las borradas o movidas
+const refresh = $("#refresh");
+refresh.onclick = async () =&gt; {
+  refresh.disabled = true;
+  status.textContent = "Actualizando fotos…";
+  try {
+    const response = await fetch("/api/refresh", { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) {
+      status.textContent = data.detail; // 409 si ya hay una en marcha, 400 si falta la carpeta
+      return;
+    }
+    query.value = "";
+    await showLatest();
+    status.textContent = `${plural(data.added, "nueva")} · ${plural(data.removed, "quitada")} · ${plural(data.total, "foto")}`;
+  } catch {
+    status.textContent = "No se ha podido actualizar";
+  } finally {
+    refresh.disabled = false;
+  }
+};
+
 $("#scores").onchange = (event) =&gt; document.body.classList.toggle("show-scores", event.target.checked);
 
 showLatest();</code></pre>
@@ -201,13 +224,18 @@ showLatest();</code></pre>
   <li><code>preventDefault()</code> en <code>dragover</code> y <code>drop</code> es obligatorio: si no, el navegador abriría la imagen en la pestaña.</li>
   <li><code>dragleave</code> salta también al pasar de un elemento a otro dentro de la página. Solo cuando <code>relatedTarget</code> es <code>null</code> has salido de verdad de la ventana.</li>
   <li><code>file?.type</code>: el <code>?.</code> (encadenamiento opcional) evita un error si no se soltó ningún fichero. Se comprueba que sea una imagen antes de enviarla.</li>
+  <li><strong>«Actualizar fotos»</strong> (líneas 115–135) es una función <code>async</code>: <code>await</code> espera a que llegue la respuesta del servidor sin congelar la página. Primero desactiva el botón (<code>disabled</code>) para que no se pulse dos veces, y escribe «Actualizando fotos…».</li>
+  <li><code>fetch</code> solo lanza una excepción si no hay conexión. Un 409 o un 400 llegan como respuestas normales, por eso se mira <code>response.ok</code> (verdadero para los códigos 200–299) y, si es falso, se muestra el <code>detail</code> que envía FastAPI.</li>
+  <li>Si va bien, vacía la búsqueda, espera a que <code>showLatest()</code> pinte las fotos recientes (las nuevas aparecen arriba si tienen fecha EXIF reciente) y deja el resumen: «3 nuevas · 1 quitada · 402 fotos».</li>
+  <li><code>try / catch / finally</code> funciona como en Python: <code>catch</code> recoge los fallos de red y <code>finally</code> vuelve a activar el botón pase lo que pase, también tras el <code>return</code> de la línea 125.</li>
   <li>El interruptor de puntuaciones solo pone o quita una clase en <code>&lt;body&gt;</code>; el CSS hace el resto.</li>
   <li><code>showLatest()</code>, al final, carga las fotos recientes al abrir la página.</li>
 </ul>
 
 <h2>Para pensar</h2>
 <ul>
-  <li>Si la API devuelve un error (por ejemplo, 404), <code>response.json()</code> no tendrá <code>results</code> y <code>render</code> fallará. ¿Cómo comprobarías <code>response.ok</code> y mostrarías un mensaje en <code>#status</code>?</li>
+  <li>Si la API devuelve un error (por ejemplo, 404), <code>response.json()</code> no tendrá <code>results</code> y <code>render</code> fallará. El botón «Actualizar fotos» ya comprueba <code>response.ok</code>: ¿cómo harías lo mismo en <code>load</code>?</li>
+  <li>Mientras se actualiza, puedes seguir buscando. ¿Qué pasa con la barra de estado si escribes algo justo antes de que termine la actualización? (Pista: mira <code>lastRequest</code> en <code>load</code>.)</li>
   <li>Cada <code>URL.createObjectURL</code> reserva memoria hasta que se libera con <code>URL.revokeObjectURL</code>. ¿Dónde lo llamarías?</li>
   <li>Prueba a cambiar el debounce a 50 ms y a 600 ms. ¿Cuál se siente mejor?</li>
 </ul>

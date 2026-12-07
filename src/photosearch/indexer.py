@@ -1,7 +1,10 @@
 """Paso 3 · Indexar: recorrer una carpeta, calcular el vector de cada foto y guardarlo."""
 
 import os
+import sqlite3
+import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import BinaryIO
 
@@ -39,22 +42,41 @@ def load_photo(source: Path | BinaryIO) -> tuple[Image.Image, str | None]:
     return image, taken_at
 
 
-def index_folder(folder: Path, data_dir: Path) -> None:
+def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -> int:
+    """Quita del índice las fotos de la carpeta que ya no están en disco (borradas o movidas)."""
+    inside = relative_path(folder)
+    missing = [
+        photo_id
+        for path, photo_id in store.indexed_paths(db).items()
+        if Path(path).is_relative_to(inside) and not Path(path).is_file()  # solo dentro de la carpeta indexada
+    ]
+    for photo_id in missing:
+        store.delete_photo(db, photo_id)
+        (thumbs / f"{photo_id}.jpg").unlink(missing_ok=True)
+    db.commit()
+    return len(missing)
+
+
+def index_folder(
+    folder: Path, data_dir: Path, embedder: Embedder | None = None, lock: threading.Lock | None = None
+) -> dict:
     if not folder.is_dir():
-        raise SystemExit(f"No encuentro la carpeta {folder}")
+        raise FileNotFoundError(f"No encuentro la carpeta {folder}")
     if not Path(os.path.abspath(folder)).is_relative_to(Path.cwd()):  # si no, la ruta relativa empezaría por ..
-        raise SystemExit(f"La carpeta {folder} tiene que estar dentro de {Path.cwd()}")
+        raise ValueError(f"La carpeta {folder} tiene que estar dentro de {Path.cwd()}")
     thumbs = data_dir / "thumbs"
     thumbs.mkdir(parents=True, exist_ok=True)
     db = store.connect(data_dir / "photos.db")
 
+    removed = remove_missing(db, folder, thumbs)
     already_indexed = store.indexed_paths(db)
     pending = [path for path in find_photos(folder) if relative_path(path) not in already_indexed]
-    print(f"{len(pending)} fotos nuevas en {folder}")
+    print(f"{removed} fotos quitadas y {len(pending)} fotos nuevas en {folder}")
+    summary = {"added": 0, "removed": removed, "skipped": 0, "total": len(already_indexed)}
     if not pending:
-        return
+        return summary
 
-    embedder = Embedder()
+    embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado
     start = time.perf_counter()
     for i in range(0, len(pending), BATCH_SIZE):
         photos = []
@@ -63,17 +85,22 @@ def index_folder(folder: Path, data_dir: Path) -> None:
                 photos.append((path, *load_photo(path)))
             except Exception as error:  # archivo dañado o formato que Pillow no entiende
                 print(f"\n  Me salto {relative_path(path)}: {error}")
+                summary["skipped"] += 1
         if not photos:
             continue
 
-        vectors = embedder.embed_images([image for _, image, _ in photos])
+        with lock or nullcontext():  # sin lock (CLI), un contexto que no hace nada
+            vectors = embedder.embed_images([image for _, image, _ in photos])
 
         for (path, image, taken_at), vector in zip(photos, vectors):
             photo_id = store.add_photo(db, relative_path(path), taken_at, vector)
             image.thumbnail((THUMB_SIZE, THUMB_SIZE))
             image.save(thumbs / f"{photo_id}.jpg", quality=85)
         db.commit()
+        summary["added"] += len(photos)
 
         done = min(i + BATCH_SIZE, len(pending))
         print(f"\r  {done}/{len(pending)} · {done / (time.perf_counter() - start):.1f} fotos/s", end="", flush=True)
     print()
+    summary["total"] += summary["added"]
+    return summary

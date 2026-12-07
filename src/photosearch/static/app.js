@@ -40,7 +40,7 @@ function setChip(src) {
 
 function showLatest() {
   setChip(null);
-  load("/api/photos", {}, (d) => `${plural(d.results.length, "foto")} recientes`);
+  return load("/api/photos", {}, (d) => `${plural(d.results.length, "foto")} recientes`);
 }
 
 function searchText(text) {
@@ -111,6 +111,28 @@ addEventListener("drop", (event) => {
   const file = event.dataTransfer.files[0];
   if (file?.type.startsWith("image/")) searchByImage(file);
 });
+
+// Actualizar fotos: indexa las nuevas y quita las borradas o movidas
+const refresh = $("#refresh");
+refresh.onclick = async () => {
+  refresh.disabled = true;
+  status.textContent = "Actualizando fotos…";
+  try {
+    const response = await fetch("/api/refresh", { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) {
+      status.textContent = data.detail; // 409 si ya hay una en marcha, 400 si falta la carpeta
+      return;
+    }
+    query.value = "";
+    await showLatest();
+    status.textContent = `${plural(data.added, "nueva")} · ${plural(data.removed, "quitada")} · ${plural(data.total, "foto")}`;
+  } catch {
+    status.textContent = "No se ha podido actualizar";
+  } finally {
+    refresh.disabled = false;
+  }
+};
 
 $("#scores").onchange = (event) => document.body.classList.toggle("show-scores", event.target.checked);
 

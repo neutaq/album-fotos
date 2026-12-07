@@ -15,16 +15,19 @@
 <h1><code>indexer.py</code>, línea a línea</h1>
 <p class="lede">El fichero con más Python «idiomático»: <code>pathlib</code>, generadores, desempaquetado con <code>*</code>, tuplas anidadas en un <code>for</code>, <code>zip</code>, manejo de excepciones, métodos de Pillow que modifican en el sitio y salida de progreso en la terminal.</p>
 <ul class="tags">
-  <li>efectos al importar</li><li>pathlib</li><li>os.path</li><li>SystemExit</li><li>generadores</li><li>BinaryIO</li><li>métodos de str</li><li>try/except</li><li>* para desempaquetar</li><li>zip</li><li>print(end, flush)</li>
+  <li>efectos al importar</li><li>pathlib</li><li>os.path</li><li>excepciones propias</li><li>parámetros opcionales</li><li>nullcontext</li><li>dict.items</li><li>generadores</li><li>BinaryIO</li><li>métodos de str</li><li>try/except</li><li>* para desempaquetar</li><li>zip</li><li>print(end, flush)</li>
 </ul>
 
 <h2>1. Importaciones y código que se ejecuta al importar</h2>
 <figure class="code">
-<figcaption>líneas 1–14</figcaption>
-<pre data-start="1" data-hl="14"><code>"""Paso 3 · Indexar: recorrer una carpeta, calcular el vector de cada foto y guardarlo."""
+<figcaption>líneas 1–17</figcaption>
+<pre data-start="1" data-hl="17"><code>"""Paso 3 · Indexar: recorrer una carpeta, calcular el vector de cada foto y guardarlo."""
 
 import os
+import sqlite3
+import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import BinaryIO
 
@@ -38,14 +41,18 @@ register_heif_opener()  # para abrir .heic (iPhone y algunas descargas de Google
 </figure>
 <dl class="lines">
   <dt>3</dt>
-  <dd><p><code>os</code> es el módulo de la biblioteca estándar para hablar con el sistema operativo. Aquí se usan dos funciones de su submódulo <code>os.path</code>, <code>relpath</code> y <code>abspath</code>, que <code>pathlib</code> no tiene con el mismo comportamiento (lo verás en las secciones 4 y 6).</p></dd>
-  <dt>6</dt>
+  <dd><p><code>os</code> es el módulo de la biblioteca estándar para hablar con el sistema operativo. Aquí se usan dos funciones de su submódulo <code>os.path</code>, <code>relpath</code> y <code>abspath</code>, que <code>pathlib</code> no tiene con el mismo comportamiento (lo verás en las secciones 4 y 7).</p></dd>
+  <dt>4–5</dt>
+  <dd><p><code>sqlite3</code> y <code>threading</code> solo se usan en <strong>anotaciones de tipo</strong> (<code>sqlite3.Connection</code>, <code>threading.Lock</code>). Aunque nunca se llame a nada de ellos, hay que importarlos para poder nombrar sus clases.</p></dd>
+  <dt>7</dt>
+  <dd><p><code>nullcontext</code> es un gestor de contexto que <strong>no hace nada</strong>. Sirve para escribir un <code>with</code> que a veces protege con un cerrojo y a veces no (sección 9).</p></dd>
+  <dt>9</dt>
   <dd><p><code>BinaryIO</code> es un tipo del módulo <code>typing</code> que representa «cualquier objeto tipo fichero abierto en modo binario»: un fichero de <code>open(..., "rb")</code>, un <code>io.BytesIO</code>, etc. Solo se usa en anotaciones.</p></dd>
-  <dt>8</dt>
-  <dd><p>Se importan dos módulos de Pillow a la vez: <code>Image</code> (abrir y manipular) y <code>ImageOps</code> (operaciones de alto nivel, como girar según EXIF).</p></dd>
   <dt>11</dt>
-  <dd><p><code>from . import db as store</code> importa el <em>módulo</em> <code>db</code> del paquete actual y lo llama <code>store</code>. Así luego se escribe <code>store.connect(...)</code>, y el nombre <code>db</code> queda libre para la variable con la conexión (línea 49). Importar el módulo, en vez de cada función, deja claro de dónde viene cada llamada.</p></dd>
+  <dd><p>Se importan dos módulos de Pillow a la vez: <code>Image</code> (abrir y manipular) y <code>ImageOps</code> (operaciones de alto nivel, como girar según EXIF).</p></dd>
   <dt>14</dt>
+  <dd><p><code>from . import db as store</code> importa el <em>módulo</em> <code>db</code> del paquete actual y lo llama <code>store</code>. Así luego se escribe <code>store.connect(...)</code>, y el nombre <code>db</code> queda libre para la variable con la conexión (línea 69). Importar el módulo, en vez de cada función, deja claro de dónde viene cada llamada.</p></dd>
+  <dt>17</dt>
   <dd>
     <p>Esta línea <strong>no está dentro de ninguna función</strong>: se ejecuta en cuanto alguien importa <code>indexer</code>. Es un <em>efecto secundario de importación</em>. <code>register_heif_opener()</code> registra en Pillow un lector de HEIC, y a partir de ahí <code>Image.open</code> sabe abrirlos en cualquier parte del programa.</p>
     <p>Como <code>app.py</code> importa <code>load_photo</code> de este módulo, el servidor también queda preparado para HEIC sin hacer nada más. Los módulos de Python se ejecutan <strong>una sola vez</strong>: las siguientes importaciones reutilizan el módulo guardado en <code>sys.modules</code>.</p>
@@ -54,24 +61,24 @@ register_heif_opener()  # para abrir .heic (iPhone y algunas descargas de Google
 
 <h2>2. Constantes: un set y números en hexadecimal</h2>
 <figure class="code">
-<figcaption>líneas 16–20</figcaption>
-<pre data-start="16"><code>EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
+<figcaption>líneas 19–23</figcaption>
+<pre data-start="19"><code>EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
 BATCH_SIZE = 16
 THUMB_SIZE = 512
 EXIF_IFD = 0x8769
 DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 </figure>
 <dl class="lines">
-  <dt>16</dt>
-  <dd><p>Un <strong>set literal</strong> (llaves con elementos sueltos, no parejas clave: valor). Sirve para preguntar <code>sufijo in EXTENSIONS</code> rápido. Cuidado: <code>{}</code> vacío es un <em>diccionario</em>; un set vacío se escribe <code>set()</code>.</p></dd>
   <dt>19</dt>
+  <dd><p>Un <strong>set literal</strong> (llaves con elementos sueltos, no parejas clave: valor). Sirve para preguntar <code>sufijo in EXTENSIONS</code> rápido. Cuidado: <code>{}</code> vacío es un <em>diccionario</em>; un set vacío se escribe <code>set()</code>.</p></dd>
+  <dt>22</dt>
   <dd><p><code>0x8769</code> es un entero escrito en hexadecimal (vale 34665). Python admite también <code>0b</code> (binario) y <code>0o</code> (octal). Se usa hexadecimal porque así aparece en la especificación EXIF.</p></dd>
 </dl>
 
 <h2>3. <code>find_photos()</code>: pathlib y una expresión generadora</h2>
 <figure class="code">
-<figcaption>líneas 23–24</figcaption>
-<pre data-start="23"><code>def find_photos(folder: Path) -&gt; list[Path]:
+<figcaption>líneas 26–27</figcaption>
+<pre data-start="26"><code>def find_photos(folder: Path) -&gt; list[Path]:
     return sorted(path for path in folder.rglob("*") if path.suffix.lower() in EXTENSIONS)  # rglob: también subcarpetas</code></pre>
 </figure>
 <p>Mucho en una sola línea. Por partes:</p>
@@ -91,15 +98,15 @@ sum(x * 2 for x in range(5)) # 20, sin crear la lista intermedia</code></pre></f
 
 <h2>4. <code>relative_path()</code>: <code>os.path.relpath</code> y <code>as_posix</code></h2>
 <figure class="code">
-<figcaption>líneas 27–29</figcaption>
-<pre data-start="27"><code>def relative_path(path: Path) -&gt; str:
+<figcaption>líneas 30–32</figcaption>
+<pre data-start="30"><code>def relative_path(path: Path) -&gt; str:
     """Ruta relativa a la carpeta de trabajo, con «/»: vale igual en Linux, macOS y Windows."""
     return Path(os.path.relpath(path)).as_posix()  # fotos/viajes/playa.jpg</code></pre>
 </figure>
 <dl class="lines">
-  <dt>27</dt>
+  <dt>30</dt>
   <dd><p>Recibe un <code>Path</code> y devuelve un <code>str</code>: la cadena que se guarda en la columna <code>path</code> de la base de datos. Se convierte a cadena porque un <code>Path</code> nunca es igual a un <code>str</code> (<code>Path("a") == "a"</code> es <code>False</code>), y el indexado incremental compara con las cadenas que ya hay guardadas.</p></dd>
-  <dt>29</dt>
+  <dt>32</dt>
   <dd>
     <p>Se lee de dentro hacia fuera:</p>
     <ol>
@@ -110,7 +117,7 @@ sum(x * 2 for x in range(5)) # 20, sin crear la lista intermedia</code></pre></f
     <figure class="code"><pre><code>os.getcwd()                                  # "/home/ana/proyecto"
 os.path.relpath("./fotos/a.jpg")             # "fotos/a.jpg"
 os.path.relpath("/home/ana/proyecto/fotos")  # "fotos"
-os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso se comprueba en la línea 45</code></pre></figure>
+os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso se comprueba en la línea 65</code></pre></figure>
   </dd>
 </dl>
 <div class="box py">
@@ -120,8 +127,8 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
 
 <h2>5. <code>load_photo()</code>: uniones de tipos, métodos encadenados y cadenas</h2>
 <figure class="code">
-<figcaption>líneas 32–39</figcaption>
-<pre data-start="32"><code>def load_photo(source: Path | BinaryIO) -&gt; tuple[Image.Image, str | None]:
+<figcaption>líneas 35–42</figcaption>
+<pre data-start="35"><code>def load_photo(source: Path | BinaryIO) -&gt; tuple[Image.Image, str | None]:
     image = Image.open(source)
     image.draft("RGB", (1024, 1024))  # en JPEG decodifica ya reducida: mucho más rápido
     taken_at = image.getexif().get_ifd(EXIF_IFD).get(DATE_TAKEN)  # "2026:07:15 18:32:10"
@@ -131,16 +138,16 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
     return image, taken_at</code></pre>
 </figure>
 <dl class="lines">
-  <dt>32</dt>
+  <dt>35</dt>
   <dd>
     <p>Acepta <code>Path | BinaryIO</code>: una ruta o un fichero ya abierto. Esto es <strong>duck typing</strong> en acción: <code>Image.open</code> acepta las dos cosas, así que la función también. El indexador le pasa rutas; <code>app.py</code> le pasa un <code>BytesIO</code> con los bytes subidos.</p>
     <p>Devuelve una tupla <code>(imagen, fecha_o_None)</code>, anotada como <code>tuple[Image.Image, str | None]</code>.</p>
   </dd>
-  <dt>33</dt>
+  <dt>36</dt>
   <dd><p><code>Image.open</code> es <strong>perezoso</strong>: lee la cabecera del fichero (formato, tamaño, EXIF) pero no decodifica los píxeles todavía. Eso pasa cuando haces algo que los necesite.</p></dd>
-  <dt>34</dt>
+  <dt>37</dt>
   <dd><p><code>draft()</code> solo tiene efecto antes de decodificar, justamente gracias a esa pereza. Le pide al decodificador JPEG que reduzca la imagen mientras la lee. Fíjate en que su resultado no se asigna: <strong>modifica el objeto en el sitio</strong>. En formatos que no lo soportan (PNG, WEBP), no hace nada.</p></dd>
-  <dt>35</dt>
+  <dt>38</dt>
   <dd>
     <p>Tres llamadas encadenadas:</p>
     <ol>
@@ -149,77 +156,141 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
       <li><code>.get(DATE_TAKEN)</code> → el <code>dict.get</code> de siempre: el valor o <code>None</code> si falta la clave. Nunca lanza <code>KeyError</code>, a diferencia de <code>d[clave]</code>.</li>
     </ol>
   </dd>
-  <dt>36</dt>
+  <dt>39</dt>
   <dd><p><code>if taken_at:</code> comprueba a la vez que no sea <code>None</code> ni una cadena vacía, porque los dos son «falsos».</p></dd>
-  <dt>37</dt>
+  <dt>40</dt>
   <dd>
     <p><code>str.replace(viejo, nuevo, cuenta)</code>: el tercer argumento limita cuántas sustituciones hacer. Paso a paso:</p>
     <figure class="code"><pre><code>"2026:07:15 18:32:10".replace(":", "-", 2)   # "2026-07-15 18:32:10"  (solo los 2 primeros)
 "2026-07-15 18:32:10".replace(" ", "T")      # "2026-07-15T18:32:10"  (formato ISO 8601)</code></pre></figure>
     <p>Las cadenas son <strong>inmutables</strong>: <code>replace</code> no cambia la original, devuelve otra nueva. Por eso se encadena y se reasigna.</p>
   </dd>
-  <dt>38</dt>
+  <dt>41</dt>
   <dd>
     <p>Al contrario que <code>draft</code>, <code>exif_transpose</code> y <code>convert</code> <strong>devuelven una imagen nueva</strong>, y hay que reasignar <code>image</code>. Con Pillow conviene mirar siempre en la documentación si un método modifica en el sitio o devuelve otro objeto.</p>
-    <p>El orden importa: la fecha se lee en la línea 35 del objeto original, que conserva los metadatos del fichero. Las imágenes nuevas que crean <code>exif_transpose</code> y <code>convert</code> no garantizan conservar el mismo EXIF (<code>exif_transpose</code>, por ejemplo, quita la etiqueta de orientación).</p>
+    <p>El orden importa: la fecha se lee en la línea 38 del objeto original, que conserva los metadatos del fichero. Las imágenes nuevas que crean <code>exif_transpose</code> y <code>convert</code> no garantizan conservar el mismo EXIF (<code>exif_transpose</code>, por ejemplo, quita la etiqueta de orientación).</p>
   </dd>
-  <dt>39</dt>
+  <dt>42</dt>
   <dd><p><code>return image, taken_at</code> crea la tupla. Quien llama puede desempaquetarla: <code>image, taken_at = load_photo(p)</code>, o ignorar una parte: <code>image, _ = load_photo(p)</code>.</p></dd>
 </dl>
 
-<h2>6. <code>index_folder()</code>: comprobaciones y preparación</h2>
+<h2>6. <code>remove_missing()</code>: <code>dict.items()</code> y borrar ficheros</h2>
 <figure class="code">
-<figcaption>líneas 42–57</figcaption>
-<pre data-start="42" data-hl="45,52"><code>def index_folder(folder: Path, data_dir: Path) -&gt; None:
+<figcaption>líneas 45–57</figcaption>
+<pre data-start="45" data-hl="51,55"><code>def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -&gt; int:
+    """Quita del índice las fotos de la carpeta que ya no están en disco (borradas o movidas)."""
+    inside = relative_path(folder)
+    missing = [
+        photo_id
+        for path, photo_id in store.indexed_paths(db).items()
+        if Path(path).is_relative_to(inside) and not Path(path).is_file()  # solo dentro de la carpeta indexada
+    ]
+    for photo_id in missing:
+        store.delete_photo(db, photo_id)
+        (thumbs / f"{photo_id}.jpg").unlink(missing_ok=True)
+    db.commit()
+    return len(missing)</code></pre>
+</figure>
+<dl class="lines">
+  <dt>45</dt>
+  <dd><p>Recibe la conexión ya abierta en vez de abrir otra: así trabaja dentro de la misma conexión que <code>index_folder</code>. Devuelve un <code>int</code>, el número de fotos quitadas.</p></dd>
+  <dt>47</dt>
+  <dd><p>La carpeta en el mismo formato que las rutas guardadas: <code>Path("fotos")</code> → <code>"fotos"</code>, <code>Path("./fotos/viajes")</code> → <code>"fotos/viajes"</code>. Se calcula una vez, fuera del bucle.</p></dd>
+  <dt>48–52</dt>
+  <dd>
+    <p>Una comprensión de lista escrita en varias líneas, la forma recomendada cuando no cabe en una. Dentro de corchetes Python permite partir la expresión donde quieras, sin <code>\</code>.</p>
+    <p><code>.items()</code> recorre un diccionario dando parejas <code>(clave, valor)</code>, que se desempaquetan en <code>path, photo_id</code>. Recorrer el diccionario sin más daría solo las claves.</p>
+  </dd>
+  <dt>51</dt>
+  <dd>
+    <p>Dos condiciones con <code>and</code>:</p>
+    <ul>
+      <li><code>Path(path).is_relative_to(inside)</code>: la foto está dentro de la carpeta que se está indexando. <code>Path("fotos/viajes/a.jpg").is_relative_to("fotos")</code> es <code>True</code>; <code>Path("fotos2/a.jpg").is_relative_to("fotos")</code> es <code>False</code>, porque compara por partes y no por texto.</li>
+      <li><code>not Path(path).is_file()</code>: el fichero ya no existe. Es una ruta relativa, así que se busca respecto a la carpeta de trabajo, igual que al guardarla.</li>
+    </ul>
+    <p><code>and</code> evalúa <strong>en cortocircuito</strong>: si la primera condición es falsa, la segunda no se ejecuta. Así solo se consulta el disco para las fotos de la carpeta indexada.</p>
+  </dd>
+  <dt>53–55</dt>
+  <dd>
+    <p>Por cada foto que falta: <code>store.delete_photo()</code> borra sus filas y <code>Path.unlink()</code> borra la miniatura. <code>unlink</code> es el nombre clásico de Unix para «borrar un fichero». Con <code>missing_ok=True</code> (Python 3.8+) no lanza <code>FileNotFoundError</code> si la miniatura ya no estaba.</p>
+    <p>Se borra mientras se recorre <code>missing</code>, una lista nueva, y no el diccionario de <code>indexed_paths()</code>. Modificar una colección mientras la recorres es una fuente clásica de errores; aquí, además, el diccionario es una copia en memoria y no cambia al borrar de la base de datos.</p>
+  </dd>
+  <dt>56–57</dt>
+  <dd><p>Un solo <code>commit()</code> para todos los borrados, y se devuelve cuántos ha habido: <code>len()</code> de la lista.</p></dd>
+</dl>
+
+<h2>7. <code>index_folder()</code>: comprobaciones, limpieza y preparación</h2>
+<figure class="code">
+<figcaption>líneas 60–79</figcaption>
+<pre data-start="60" data-hl="63-66,71,79"><code>def index_folder(
+    folder: Path, data_dir: Path, embedder: Embedder | None = None, lock: threading.Lock | None = None
+) -&gt; dict:
     if not folder.is_dir():
-        raise SystemExit(f"No encuentro la carpeta {folder}")
+        raise FileNotFoundError(f"No encuentro la carpeta {folder}")
     if not Path(os.path.abspath(folder)).is_relative_to(Path.cwd()):  # si no, la ruta relativa empezaría por ..
-        raise SystemExit(f"La carpeta {folder} tiene que estar dentro de {Path.cwd()}")
+        raise ValueError(f"La carpeta {folder} tiene que estar dentro de {Path.cwd()}")
     thumbs = data_dir / "thumbs"
     thumbs.mkdir(parents=True, exist_ok=True)
     db = store.connect(data_dir / "photos.db")
 
+    removed = remove_missing(db, folder, thumbs)
     already_indexed = store.indexed_paths(db)
     pending = [path for path in find_photos(folder) if relative_path(path) not in already_indexed]
-    print(f"{len(pending)} fotos nuevas en {folder}")
+    print(f"{removed} fotos quitadas y {len(pending)} fotos nuevas en {folder}")
+    summary = {"added": 0, "removed": removed, "skipped": 0, "total": len(already_indexed)}
     if not pending:
-        return
+        return summary
 
-    embedder = Embedder()</code></pre>
+    embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado</code></pre>
 </figure>
 <dl class="lines">
-  <dt>43–44</dt>
+  <dt>60–62</dt>
   <dd>
-    <p><code>folder.is_dir()</code> mira en el disco si la ruta existe <strong>y</strong> es una carpeta. Si no lo es, <code>rglob</code> no daría ningún error: devolvería cero fotos, y verías «0 fotos nuevas» sin saber por qué.</p>
-    <p><code>raise SystemExit(mensaje)</code> termina el programa. Es la excepción que lanza <code>sys.exit()</code>: Python escribe el mensaje en la salida de errores, sale con código 1 y <strong>no</strong> muestra el <em>traceback</em>. Es lo adecuado para errores del usuario, no del programa.</p>
+    <p>La firma no cabe en una línea, así que se parte dentro de los paréntesis. Los dos últimos parámetros tienen <strong>valor por defecto</strong> <code>None</code>: la CLI llama a <code>index_folder(carpeta, datos)</code> y el servidor, a <code>index_folder(carpeta, datos, embedder, model_lock)</code>.</p>
+    <p><code>Embedder | None</code> y <code>threading.Lock | None</code>: «un objeto de este tipo o nada». Devuelve un <code>dict</code> con el resumen.</p>
   </dd>
-  <dt>45–46</dt>
+  <dt>63–64</dt>
+  <dd>
+    <p><code>folder.is_dir()</code> mira en el disco si la ruta existe <strong>y</strong> es una carpeta. Si no lo es, <code>rglob</code> no daría ningún error: devolvería cero fotos, y verías «0 fotos nuevas» sin saber por qué. Y, peor, <code>remove_missing()</code> creería que todas las fotos se han borrado.</p>
+    <p><code>FileNotFoundError</code> es la excepción estándar de Python para «no existe». Se lanza con un mensaje propio, en español. La función no decide qué hacer con el error: la CLI lo convierte en un mensaje y la salida del programa, y el servidor, en una respuesta 400.</p>
+  </dd>
+  <dt>65–66</dt>
   <dd>
     <p>Se comprueba que la carpeta esté dentro de la carpeta de trabajo, para que todas las rutas guardadas empiecen por algo como <code>fotos/</code> y nunca por <code>../</code>.</p>
     <ul>
       <li><code>os.path.abspath(folder)</code> la convierte en absoluta y quita los <code>..</code> sin seguir enlaces simbólicos: <code>"../otra"</code> → <code>"/home/ana/otra"</code>.</li>
       <li><code>Path.is_relative_to(base)</code> (Python 3.9+) responde <code>True</code> si la ruta empieza por <code>base</code>. Compara por partes, no por texto: <code>/home/ana/proyecto2</code> <strong>no</strong> está dentro de <code>/home/ana/proyecto</code>, aunque el texto empiece igual. En Windows, una carpeta de otra unidad (<code>D:\fotos</code> con la carpeta de trabajo en <code>C:</code>) da <code>False</code> sin lanzar errores.</li>
     </ul>
+    <p><code>ValueError</code> es la excepción estándar para «el valor que me has dado no es válido».</p>
   </dd>
-  <dt>47</dt>
+  <dt>67</dt>
   <dd><p>El operador <code>/</code> une rutas con <code>pathlib</code>: <code>Path("data") / "thumbs"</code> → <code>Path("data/thumbs")</code>. Funciona porque <code>Path</code> implementa el método especial <code>__truediv__</code>. Usa el separador correcto en cada sistema operativo.</p></dd>
-  <dt>48</dt>
+  <dt>68</dt>
   <dd><p><code>mkdir(parents=True, exist_ok=True)</code>: crea también las carpetas intermedias (como <code>mkdir -p</code>) y no se queja si ya existe. Sin <code>exist_ok</code>, la segunda ejecución lanzaría <code>FileExistsError</code>.</p></dd>
-  <dt>52</dt>
+  <dt>71</dt>
+  <dd><p>La limpieza va <strong>antes</strong> de calcular lo pendiente. Así, si moviste una foto, su ruta vieja ya no está en <code>already_indexed</code> y la nueva se indexa en esta misma ejecución.</p></dd>
+  <dt>72–73</dt>
   <dd>
-    <p>Comprensión de lista con filtro. Cada foto encontrada se pasa por <code>relative_path()</code>, la misma función que se usa al guardar (línea 72). Así la comparación es entre cadenas escritas igual: <code>"fotos/viajes/a.jpg"</code> con <code>"fotos/viajes/a.jpg"</code>, tanto si indexaste con <code>fotos</code> como con <code>./fotos</code>.</p>
-    <p><code>not in already_indexed</code> es rápido porque <code>already_indexed</code> es un <code>set</code>.</p>
+    <p>Comprensión de lista con filtro. Cada foto encontrada se pasa por <code>relative_path()</code>, la misma función que se usa al guardar (línea 96). Así la comparación es entre cadenas escritas igual: <code>"fotos/viajes/a.jpg"</code> con <code>"fotos/viajes/a.jpg"</code>, tanto si indexaste con <code>fotos</code> como con <code>./fotos</code>.</p>
+    <p><code>not in already_indexed</code> mira las <strong>claves</strong> del diccionario y es igual de rápido que en un <code>set</code>.</p>
   </dd>
-  <dt>53</dt>
+  <dt>74</dt>
   <dd><p>Dentro de <code>{}</code> en un f-string puede ir cualquier expresión, como <code>len(pending)</code>. <code>{folder}</code> llama a <code>str(folder)</code> automáticamente.</p></dd>
-  <dt>54–55</dt>
-  <dd><p><code>if not pending:</code> es la forma idiomática de «si la lista está vacía». Un <code>return</code> sin valor sale de la función (devuelve <code>None</code>). Al salir antes de la línea 57, si no hay nada nuevo no se paga el coste de cargar el modelo.</p></dd>
+  <dt>75</dt>
+  <dd><p>Un diccionario con el resumen, que se irá actualizando. <code>total</code> empieza siendo las fotos que ya hay (después de limpiar); al final se le suman las añadidas.</p></dd>
+  <dt>76–77</dt>
+  <dd><p><code>if not pending:</code> es la forma idiomática de «si la lista está vacía». Se devuelve el resumen tal cual. Al salir antes de la línea 79, si no hay nada nuevo no se paga el coste de cargar el modelo.</p></dd>
+  <dt>79</dt>
+  <dd>
+    <p><code>a or b</code> devuelve <code>a</code> si es «verdadero» y, si no, evalúa y devuelve <code>b</code>. Como <code>None</code> es «falso», <code>embedder or Embedder()</code> significa «el que me han pasado o, si no hay, uno nuevo». <code>Embedder()</code> solo se ejecuta cuando hace falta, también por cortocircuito.</p>
+    <p>Desde la terminal se carga el modelo aquí. Desde el servidor se reutiliza el que ya está en memoria, y no se ocupa la GPU dos veces.</p>
+  </dd>
 </dl>
 
-<h2>7. El bucle por lotes</h2>
+<h2>8. El bucle por lotes</h2>
 <figure class="code">
-<figcaption>líneas 58–67</figcaption>
-<pre data-start="58" data-hl="59,61,63"><code>    start = time.perf_counter()
+<figcaption>líneas 80–90</figcaption>
+<pre data-start="80" data-hl="81,83,85"><code>    start = time.perf_counter()
     for i in range(0, len(pending), BATCH_SIZE):
         photos = []
         for path in pending[i : i + BATCH_SIZE]:
@@ -227,23 +298,25 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
                 photos.append((path, *load_photo(path)))
             except Exception as error:  # archivo dañado o formato que Pillow no entiende
                 print(f"\n  Me salto {relative_path(path)}: {error}")
+                summary["skipped"] += 1
         if not photos:
             continue</code></pre>
 </figure>
 <dl class="lines">
-  <dt>58</dt>
+  <dt>80</dt>
   <dd><p><code>time.perf_counter()</code> es el reloj adecuado para medir duraciones: alta resolución y nunca va hacia atrás (al contrario que <code>time.time()</code>, que cambia si se ajusta la hora del sistema). Su valor absoluto no significa nada; solo importan las restas.</p></dd>
-  <dt>59</dt>
+  <dt>81</dt>
   <dd><p><code>range(inicio, fin, paso)</code>: con 40 fotos y paso 16 da <code>0, 16, 32</code>. Es la forma clásica de recorrer una lista a trozos.</p></dd>
-  <dt>61</dt>
+  <dt>83</dt>
   <dd><p><code>pending[i : i + BATCH_SIZE]</code>: un slice. Si se pasa del final no da error: <code>pending[32:48]</code> con 40 elementos devuelve los 8 últimos. Los espacios alrededor de <code>:</code> son el estilo de PEP 8 cuando los límites son expresiones.</p></dd>
-  <dt>62–65</dt>
+  <dt>84–88</dt>
   <dd>
     <p><code>try/except</code> alrededor de la carga de cada foto. <code>except Exception as error</code> captura casi cualquier error (fichero corrupto, formato raro, permisos…) y lo guarda en <code>error</code>; <code>{error}</code> en el f-string muestra su mensaje.</p>
     <p>Capturar <code>Exception</code> en general suele desaconsejarse, pero aquí está justificado: no importa <em>por qué</em> falla una foto, solo que no detenga a las demás. Fíjate en que <strong>no</strong> captura <code>KeyboardInterrupt</code> (hereda de <code>BaseException</code>, no de <code>Exception</code>), así que <kbd>Ctrl</kbd>+<kbd>C</kbd> sigue funcionando.</p>
     <p>El aviso muestra <code>relative_path(path)</code> (<code>"fotos/viajes/2024/rota.jpg"</code>) y no solo el nombre del fichero (<code>path.name</code>, <code>"rota.jpg"</code>). Con subcarpetas puede haber dos ficheros con el mismo nombre, y así sabes cuál falló.</p>
+    <p><code>summary["skipped"] += 1</code> suma uno al valor de esa clave. Funciona porque la clave ya existe (vale 0 desde la línea 75); con una clave inexistente lanzaría <code>KeyError</code>.</p>
   </dd>
-  <dt>63</dt>
+  <dt>85</dt>
   <dd>
     <p><code>(path, *load_photo(path))</code>: el <code>*</code> <strong>desempaqueta</strong> la tupla devuelta dentro de la nueva tupla (PEP 448):</p>
     <figure class="code"><pre><code>load_photo(path)                  # (imagen, "2026-07-15T18:32:10")
@@ -251,29 +324,38 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
 (path, load_photo(path))          # (path, (imagen, "...")) ← sin *, quedaría anidada</code></pre></figure>
     <p>Hay doble paréntesis porque <code>append</code> recibe un solo argumento: la tupla.</p>
   </dd>
-  <dt>66–67</dt>
+  <dt>89–90</dt>
   <dd><p>Si todas las fotos del lote fallaron, <code>continue</code> salta a la siguiente vuelta del <code>for</code> sin llamar al modelo con una lista vacía.</p></dd>
 </dl>
 
-<h2>8. Vectores, guardado y progreso</h2>
+<h2>9. Vectores, guardado y progreso</h2>
 <figure class="code">
-<figcaption>líneas 69–79</figcaption>
-<pre data-start="69" data-hl="69,71,72,78"><code>        vectors = embedder.embed_images([image for _, image, _ in photos])
+<figcaption>líneas 92–106</figcaption>
+<pre data-start="92" data-hl="92-93,95,96,103"><code>        with lock or nullcontext():  # sin lock (CLI), un contexto que no hace nada
+            vectors = embedder.embed_images([image for _, image, _ in photos])
 
         for (path, image, taken_at), vector in zip(photos, vectors):
             photo_id = store.add_photo(db, relative_path(path), taken_at, vector)
             image.thumbnail((THUMB_SIZE, THUMB_SIZE))
             image.save(thumbs / f"{photo_id}.jpg", quality=85)
         db.commit()
+        summary["added"] += len(photos)
 
         done = min(i + BATCH_SIZE, len(pending))
         print(f"\r  {done}/{len(pending)} · {done / (time.perf_counter() - start):.1f} fotos/s", end="", flush=True)
-    print()</code></pre>
+    print()
+    summary["total"] += summary["added"]
+    return summary</code></pre>
 </figure>
 <dl class="lines">
-  <dt>69</dt>
+  <dt>92</dt>
+  <dd>
+    <p><code>with lock or nullcontext():</code> elige con qué gestor de contexto entrar. Desde el servidor, <code>lock</code> es <code>model_lock</code>: el <code>with</code> lo coge y lo suelta al salir, así que una búsqueda que llegue mientras tanto espera a que termine este lote, no todo el indexado. Desde la terminal, <code>lock</code> es <code>None</code> y se usa <code>nullcontext()</code>, que no hace nada.</p>
+    <p>La alternativa sería duplicar el código: <code>if lock: with lock: …</code> y <code>else: …</code>. <code>nullcontext</code> existe justo para evitarlo.</p>
+  </dd>
+  <dt>93</dt>
   <dd><p><code>[image for _, image, _ in photos]</code>: desempaqueta cada tupla de tres y se queda con la del medio. <code>_</code> es la convención para «este valor no me interesa». Aparece dos veces, cosa que Python permite (simplemente se sobrescribe).</p></dd>
-  <dt>71</dt>
+  <dt>95</dt>
   <dd>
     <p>Dos ideas a la vez:</p>
     <ul>
@@ -282,17 +364,19 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
     </ul>
     <p><code>zip</code> se detiene en la secuencia más corta. Aquí tienen la misma longitud porque el modelo devuelve un vector por imagen. Desde Python 3.10 puedes escribir <code>zip(a, b, strict=True)</code> para que lance un error si no coinciden.</p>
   </dd>
-  <dt>72</dt>
+  <dt>96</dt>
   <dd><p>Se guarda <code>relative_path(path)</code>, por ejemplo <code>"fotos/viajes/playa.jpg"</code>. <code>store.add_photo</code> la inserta con un parámetro <code>?</code>, sin tocarla, y devuelve el id de la fila nueva, que da nombre a la miniatura en la línea siguiente.</p></dd>
-  <dt>73</dt>
+  <dt>97</dt>
   <dd><p><code>thumbnail((512, 512))</code> reduce la imagen <strong>en el sitio</strong> (devuelve <code>None</code>) para que quepa en 512×512 manteniendo la proporción. Nunca la agranda. El argumento es una tupla, de ahí los dobles paréntesis.</p></dd>
-  <dt>74</dt>
+  <dt>98</dt>
   <dd><p><code>image.save(ruta, quality=85)</code>: Pillow deduce el formato (JPEG) por la extensión. <code>quality</code> es un argumento específico de JPEG.</p></dd>
-  <dt>75</dt>
+  <dt>99</dt>
   <dd><p><code>db.commit()</code> guarda en disco las inserciones del lote. Está fuera del <code>for</code> interno, pero dentro del externo: un commit cada 16 fotos.</p></dd>
-  <dt>77</dt>
+  <dt>100</dt>
+  <dd><p>Se cuentan como añadidas las fotos que de verdad se guardaron: <code>len(photos)</code>, no el tamaño del lote, porque las que fallaron al abrirse no están en <code>photos</code>.</p></dd>
+  <dt>102</dt>
   <dd><p><code>min(...)</code> evita que el último lote diga «48/40»: el contador nunca pasa del total.</p></dd>
-  <dt>78</dt>
+  <dt>103</dt>
   <dd>
     <ul>
       <li><code>\r</code> (retorno de carro) mueve el cursor al principio de la línea, así el siguiente texto sobrescribe el anterior. Es lo que crea el efecto de contador que se actualiza.</li>
@@ -301,8 +385,10 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
       <li><code>{… :.1f}</code>: la expresión entre llaves puede ser un cálculo completo; aquí, fotos por segundo con un decimal.</li>
     </ul>
   </dd>
-  <dt>79</dt>
+  <dt>104</dt>
   <dd><p>Un <code>print()</code> vacío al terminar pone el salto de línea que faltaba, para que el siguiente mensaje de la terminal no se pegue al contador.</p></dd>
+  <dt>105–106</dt>
+  <dd><p>Se suman las añadidas al total y se devuelve el resumen. La CLI lo ignora (ya ha ido imprimiendo el progreso); el servidor lo envía a la web como JSON.</p></dd>
 </dl>
 
 <div class="box py">
@@ -317,10 +403,12 @@ with closing(store.connect(data_dir / "photos.db")) as db:
 <h2>Qué pasaría si…</h2>
 <ul>
   <li><strong>…pulsas <kbd>Ctrl</kbd>+<kbd>C</kbd> a mitad</strong>: se lanza <code>KeyboardInterrupt</code>, que el <code>except Exception</code> no captura. El programa se detiene, se pierde solo el lote actual (no se había hecho commit) y en la siguiente ejecución el indexado incremental sigue donde lo dejó.</li>
-  <li><strong>…mueves <code>image.thumbnail(...)</code> antes de la línea 69</strong>: el modelo recibiría imágenes de 512 px. Funcionaría, pero con otra calidad, porque <code>thumbnail</code> modifica el mismo objeto que se pasa al modelo.</li>
+  <li><strong>…mueves <code>image.thumbnail(...)</code> antes de la línea 93</strong>: el modelo recibiría imágenes de 512 px. Funcionaría, pero con otra calidad, porque <code>thumbnail</code> modifica el mismo objeto que se pasa al modelo.</li>
   <li><strong>…indexas la misma carpeta con otra ruta</strong> (<code>./fotos</code> o <code>/home/ana/proyecto/fotos</code>): <code>relative_path()</code> convierte todas en <code>fotos/…</code> y no se duplica nada.</li>
   <li><strong>…lanzas el programa desde otra carpeta</strong> (<code>cd ..</code> y después <code>photosearch --data proyecto/data index proyecto/fotos</code>): las rutas nuevas se guardarían como <code>proyecto/fotos/…</code>, distintas de las que ya había, y todo se indexaría otra vez. Las rutas relativas obligan a arrancar siempre desde la misma carpeta.</li>
-  <li><strong>…indexas <code>/tmp</code></strong>: la comprobación de la línea 45 detiene el programa con «La carpeta /tmp tiene que estar dentro de …». Sin ella, se guardarían rutas como <code>../../../tmp/a.jpg</code>.</li>
+  <li><strong>…quitas <code>Path(path).is_relative_to(inside)</code> de la línea 51</strong> e indexas solo <code>fotos/viajes</code>: funcionaría igual, porque las demás fotos siguen existiendo. Pero si tienes indexadas fotos de otra carpeta (<code>otras/</code>) y la desconectas o la renombras, al indexar <code>fotos/</code> se borrarían del índice, aunque no tengan nada que ver con la carpeta que pediste.</li>
+  <li><strong>…desconectas el disco donde está <code>fotos/</code></strong> y pulsas «Actualizar fotos»: la línea 63 detiene todo con «No encuentro la carpeta fotos» antes de limpiar. Sin esa comprobación, todas las fotos parecerían borradas y el índice se quedaría vacío.</li>
+  <li><strong>…indexas <code>/tmp</code></strong>: la comprobación de la línea 65 detiene el programa con «La carpeta /tmp tiene que estar dentro de …». Sin ella, se guardarían rutas como <code>../../../tmp/a.jpg</code>.</li>
   <li><strong>…quitas <code>.as_posix()</code></strong>: en Linux no cambiaría nada, pero una base de datos creada en Windows guardaría <code>fotos\a.jpg</code>. Al abrirla en Linux, esa ruta no existiría, porque allí <code>\</code> no es un separador sino un carácter más del nombre.</li>
 </ul>
 
@@ -328,22 +416,27 @@ with closing(store.connect(data_dir / "photos.db")) as db:
 <div class="table-wrap">
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
-  <tr><td>Importar un módulo con alias (<code>from . import db as store</code>)</td><td>11</td></tr>
-  <tr><td>Código que se ejecuta al importar</td><td>14</td></tr>
-  <tr><td>Set literal, enteros en hexadecimal</td><td>16, 19</td></tr>
-  <tr><td><code>pathlib</code>: <code>/</code>, <code>rglob</code>, <code>suffix</code>, <code>is_dir</code>, <code>is_relative_to</code>, <code>as_posix</code>, <code>mkdir</code></td><td>24, 29, 43–48</td></tr>
-  <tr><td><code>os.path.relpath</code> y <code>os.path.abspath</code>: rutas relativas y absolutas sin mirar el disco</td><td>29, 45</td></tr>
-  <tr><td>Expresión generadora dentro de <code>sorted</code></td><td>24</td></tr>
-  <tr><td>Duck typing (<code>Path | BinaryIO</code>)</td><td>32</td></tr>
-  <tr><td>Métodos encadenados y <code>dict.get</code></td><td>35</td></tr>
-  <tr><td>Cadenas inmutables y <code>replace</code> con límite</td><td>37</td></tr>
-  <tr><td>Métodos que modifican en el sitio vs. que devuelven objeto nuevo</td><td>34, 38, 73</td></tr>
-  <tr><td><code>raise SystemExit</code> para errores del usuario</td><td>44, 46</td></tr>
-  <tr><td><code>range</code> con paso y slices por lotes</td><td>59, 61</td></tr>
-  <tr><td><code>try/except Exception</code>, <code>continue</code></td><td>62–67</td></tr>
-  <tr><td><code>*</code> para desempaquetar dentro de una tupla</td><td>63</td></tr>
-  <tr><td><code>_</code> para valores ignorados, desempaquetado anidado, <code>zip</code></td><td>69, 71</td></tr>
-  <tr><td><code>time.perf_counter</code> y <code>print(end=, flush=)</code></td><td>58, 78</td></tr>
+  <tr><td>Importar un módulo con alias (<code>from . import db as store</code>)</td><td>14</td></tr>
+  <tr><td>Código que se ejecuta al importar</td><td>17</td></tr>
+  <tr><td>Set literal, enteros en hexadecimal</td><td>19, 22</td></tr>
+  <tr><td><code>pathlib</code>: <code>/</code>, <code>rglob</code>, <code>suffix</code>, <code>is_dir</code>, <code>is_relative_to</code>, <code>as_posix</code>, <code>mkdir</code></td><td>27, 32, 63–68</td></tr>
+  <tr><td><code>os.path.relpath</code> y <code>os.path.abspath</code>: rutas relativas y absolutas sin mirar el disco</td><td>32, 65</td></tr>
+  <tr><td>Expresión generadora dentro de <code>sorted</code></td><td>27</td></tr>
+  <tr><td>Duck typing (<code>Path | BinaryIO</code>)</td><td>35</td></tr>
+  <tr><td>Métodos encadenados y <code>dict.get</code></td><td>38</td></tr>
+  <tr><td>Cadenas inmutables y <code>replace</code> con límite</td><td>40</td></tr>
+  <tr><td>Métodos que modifican en el sitio vs. que devuelven objeto nuevo</td><td>37, 41, 97</td></tr>
+  <tr><td>Lanzar excepciones estándar (<code>FileNotFoundError</code>, <code>ValueError</code>) con mensaje propio</td><td>64, 66</td></tr>
+  <tr><td>Parámetros con valor por defecto <code>None</code> y <code>a or b</code></td><td>60–62, 79</td></tr>
+  <tr><td>Comprensión de lista en varias líneas, <code>dict.items()</code>, <code>and</code> en cortocircuito</td><td>48–52</td></tr>
+  <tr><td><code>Path.unlink(missing_ok=True)</code></td><td>55</td></tr>
+  <tr><td>Actualizar valores de un diccionario (<code>d[k] += 1</code>)</td><td>75, 88, 100, 105</td></tr>
+  <tr><td><code>with</code> condicional con <code>contextlib.nullcontext</code></td><td>92</td></tr>
+  <tr><td><code>range</code> con paso y slices por lotes</td><td>81, 83</td></tr>
+  <tr><td><code>try/except Exception</code>, <code>continue</code></td><td>84–90</td></tr>
+  <tr><td><code>*</code> para desempaquetar dentro de una tupla</td><td>85</td></tr>
+  <tr><td><code>_</code> para valores ignorados, desempaquetado anidado, <code>zip</code></td><td>93, 95</td></tr>
+  <tr><td><code>time.perf_counter</code> y <code>print(end=, flush=)</code></td><td>80, 103</td></tr>
 </table>
 </div>
 

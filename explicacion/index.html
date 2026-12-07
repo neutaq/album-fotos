@@ -103,8 +103,8 @@
 
 <h3>El flujo de indexado, paso a paso</h3>
 <ol class="steps">
-  <li><code>cli.py</code> recibe <code>photosearch index</code> (por defecto, la carpeta <code>fotos/</code>) y llama a <code>index_folder()</code>, que recorre también todas sus subcarpetas.</li>
-  <li><code>indexer.py</code> busca todas las imágenes de la carpeta y descarta las que ya están en la base de datos (indexado incremental).</li>
+  <li><code>cli.py</code> recibe <code>photosearch index</code> (por defecto, la carpeta <code>fotos/</code>) y llama a <code>index_folder()</code>, que recorre también todas sus subcarpetas. El botón «Actualizar fotos» de la web hace lo mismo con <code>POST /api/refresh</code>, reutilizando el modelo que el servidor ya tiene cargado.</li>
+  <li><code>indexer.py</code> quita primero las fotos que ya no están en disco (borradas o movidas), con su miniatura. Después busca todas las imágenes de la carpeta y descarta las que ya están en la base de datos (indexado incremental).</li>
   <li>Las abre de 16 en 16, las endereza según el EXIF del móvil y lee la fecha en que se tomaron.</li>
   <li><code>embedder.py</code> pasa el lote por EmbeddingGemma 2 y devuelve 16 vectores de 768 números.</li>
   <li><code>db.py</code> guarda la ruta (relativa, como <code>fotos/viajes/playa.jpg</code>) y la fecha en la tabla <code>photos</code> y el vector en la tabla vectorial <code>photo_vectors</code>.</li>
@@ -177,7 +177,7 @@
 <pre class="shell">uv sync                                     # instala dependencias en .venv/
 uv run scripts/download_sample_photos.py    # 400 fotos de prueba en fotos/
 uv run photosearch index                    # indexa fotos/ y subcarpetas; calcula los vectores (la 1.ª vez descarga el modelo)
-uv run photosearch serve                    # abre http://127.0.0.1:8000</pre>
+uv run photosearch serve                    # abre http://127.0.0.1:8000; «Actualizar fotos» añade las nuevas</pre>
 
 <div class="box tip">
   <span class="label">Para aprender</span>

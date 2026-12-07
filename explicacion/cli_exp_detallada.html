@@ -97,11 +97,14 @@ from pathlib import Path</code></pre>
 
 <h2>3. <code>cmd_index</code> y <code>cmd_serve</code></h2>
 <figure class="code">
-<figcaption>líneas 31–43</figcaption>
-<pre data-start="31" data-hl="42,43"><code>def cmd_index(args: argparse.Namespace) -&gt; None:
+<figcaption>líneas 31–46</figcaption>
+<pre data-start="31" data-hl="45,46"><code>def cmd_index(args: argparse.Namespace) -&gt; None:
     from .indexer import index_folder
 
-    index_folder(Path(args.folder), Path(args.data))
+    try:
+        index_folder(Path(args.folder), Path(args.data))
+    except (FileNotFoundError, ValueError) as error:  # carpeta que no existe o fuera de la de trabajo
+        raise SystemExit(error)
 
 
 def cmd_serve(args: argparse.Namespace) -&gt; None:
@@ -113,15 +116,20 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     uvicorn.run("photosearch.app:app", host="127.0.0.1", port=args.port)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>34</dt>
-  <dd><p><code>argparse</code> entrega los argumentos como cadenas, y aquí se convierten en <code>Path</code> antes de pasarlos. Así <code>index_folder</code> puede confiar en recibir rutas, como dicen sus anotaciones.</p></dd>
-  <dt>38</dt>
-  <dd><p><code>import os</code> dentro de la función. <code>os</code> es ligero, así que aquí la importación local es más una cuestión de estilo (dejarlo junto al único sitio que lo usa) que de rendimiento.</p></dd>
-  <dt>42</dt>
-  <dd><p>Escribir en <code>os.environ</code> cambia las variables de entorno <strong>del proceso actual</strong> (y de los procesos hijos que lance). Es la forma de pasarle la carpeta a <code>app.py</code>, que la lee al importarse.</p></dd>
-  <dt>43</dt>
+  <dt>34–37</dt>
   <dd>
-    <p>Se pasa la app como <strong>cadena</strong> <code>"módulo:variable"</code>, no como objeto. Esto tiene una consecuencia sutil pero importante: <code>app.py</code> todavía no se ha importado. uvicorn lo importará dentro de <code>run()</code>, es decir, <em>después</em> de la línea 42, y por eso <code>app.py</code> ve la variable de entorno ya puesta.</p>
+    <p><code>index_folder</code> lanza <code>FileNotFoundError</code> o <code>ValueError</code> con un mensaje en español. <code>except (A, B) as error</code> captura cualquiera de las dos, y <code>raise SystemExit(error)</code> termina el programa mostrando solo el mensaje (<code>SystemExit</code> imprime su argumento en la salida de errores) con código de salida 1.</p>
+    <p>¿Por qué no lanza <code>SystemExit</code> directamente <code>index_folder</code>? Porque también la llama el servidor web (botón «Actualizar fotos»), y allí un error de carpeta debe convertirse en una respuesta HTTP, no cerrar el programa. Cada llamador decide qué hacer con el error.</p>
+  </dd>
+  <dt>35</dt>
+  <dd><p><code>argparse</code> entrega los argumentos como cadenas, y aquí se convierten en <code>Path</code> antes de pasarlos. Así <code>index_folder</code> puede confiar en recibir rutas, como dicen sus anotaciones.</p></dd>
+  <dt>41</dt>
+  <dd><p><code>import os</code> dentro de la función. <code>os</code> es ligero, así que aquí la importación local es más una cuestión de estilo (dejarlo junto al único sitio que lo usa) que de rendimiento.</p></dd>
+  <dt>45</dt>
+  <dd><p>Escribir en <code>os.environ</code> cambia las variables de entorno <strong>del proceso actual</strong> (y de los procesos hijos que lance). Es la forma de pasarle la carpeta a <code>app.py</code>, que la lee al importarse.</p></dd>
+  <dt>46</dt>
+  <dd>
+    <p>Se pasa la app como <strong>cadena</strong> <code>"módulo:variable"</code>, no como objeto. Esto tiene una consecuencia sutil pero importante: <code>app.py</code> todavía no se ha importado. uvicorn lo importará dentro de <code>run()</code>, es decir, <em>después</em> de la línea 45, y por eso <code>app.py</code> ve la variable de entorno ya puesta.</p>
     <p>Si en su lugar se hiciera <code>from .app import app</code> al principio del fichero, <code>DATA_DIR</code> se calcularía antes de leer <code>--data</code> y la opción no tendría efecto.</p>
     <p><code>uvicorn.run</code> <strong>bloquea</strong>: no vuelve hasta que paras el servidor con <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
   </dd>
@@ -129,8 +137,8 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
 
 <h2>4. <code>main()</code>: construir el parser</h2>
 <figure class="code">
-<figcaption>líneas 46–62</figcaption>
-<pre data-start="46"><code>def main() -&gt; None:
+<figcaption>líneas 49–65</figcaption>
+<pre data-start="49"><code>def main() -&gt; None:
     parser = argparse.ArgumentParser(prog="photosearch")
     parser.add_argument("--data", default="data", help="carpeta del índice y las miniaturas")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -149,14 +157,14 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     serve_cmd.set_defaults(func=cmd_serve)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>47</dt>
+  <dt>50</dt>
   <dd><p><code>prog="photosearch"</code> fija el nombre que aparece en la ayuda. Sin él, argparse usaría el nombre del ejecutable.</p></dd>
-  <dt>48</dt>
+  <dt>51</dt>
   <dd>
     <p>Un argumento que empieza por <code>--</code> es <strong>opcional</strong> y va con nombre: <code>--data carpeta</code>. Si no se pasa, vale <code>default</code>. El guion se quita para el atributo: queda <code>args.data</code>.</p>
     <p>Está en el parser <em>principal</em>, así que va <strong>antes</strong> del subcomando: <code>photosearch --data x index fotos</code>. Escrito al final (<code>photosearch index fotos --data x</code>) daría error, porque el subparser de <code>index</code> no lo conoce.</p>
   </dd>
-  <dt>49</dt>
+  <dt>52</dt>
   <dd>
     <p><code>add_subparsers</code> crea el grupo de subcomandos (como <code>git commit</code>, <code>git push</code>).</p>
     <ul>
@@ -164,36 +172,36 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
       <li><code>required=True</code>: sin subcomando, argparse muestra un error en lugar de continuar con <code>args.func</code> inexistente.</li>
     </ul>
   </dd>
-  <dt>52–53</dt>
+  <dt>55–56</dt>
   <dd>
     <p>Argumentos sin <code>--</code> son <strong>posicionales</strong> y obligatorios, en orden. <code>nargs="+"</code> significa «uno o más» y produce una lista. Otros valores posibles: <code>"*"</code> (cero o más), <code>"?"</code> (cero o uno) o un número exacto.</p>
     <p>Por eso en <code>photosearch try "un perro" a.jpg b.jpg</code> las comillas importan: agrupan «un perro» como un solo argumento <code>text</code>; si no, <code>un</code> sería el texto y <code>perro</code>, la primera foto.</p>
   </dd>
-  <dt>54</dt>
-  <dd><p><code>set_defaults(func=cmd_try)</code> añade a <code>args</code> un atributo <code>func</code> cuyo valor es <strong>la propia función</strong> (sin paréntesis: no se llama, se guarda). En Python las funciones son objetos como cualquier otro.</p></dd>
   <dt>57</dt>
+  <dd><p><code>set_defaults(func=cmd_try)</code> añade a <code>args</code> un atributo <code>func</code> cuyo valor es <strong>la propia función</strong> (sin paréntesis: no se llama, se guarda). En Python las funciones son objetos como cualquier otro.</p></dd>
+  <dt>60</dt>
   <dd>
     <p><code>nargs="?"</code> convierte <code>folder</code> en un posicional <strong>opcional</strong>: puede aparecer una vez o ninguna. Si no aparece, vale <code>default</code>. Así <code>photosearch index</code> indexa <code>fotos</code>, y <code>photosearch index fotos/viajes</code> solo esa subcarpeta.</p>
     <p><code>help</code> es el texto que muestra <code>photosearch index --help</code> junto al argumento. El valor por defecto es <code>"fotos"</code>, una ruta relativa: se busca en la carpeta desde la que lanzas el programa, que es también la que <code>indexer.py</code> usa como base para guardar las rutas.</p>
   </dd>
-  <dt>61</dt>
+  <dt>64</dt>
   <dd><p><code>type=int</code>: argparse llama a <code>int("8001")</code> por ti. Si escribes <code>--port abc</code>, muestra un error claro. <code>type</code> acepta cualquier función que reciba una cadena: también podrías poner <code>type=Path</code>.</p></dd>
 </dl>
 
 <h2>5. Despachar al subcomando</h2>
 <figure class="code">
-<figcaption>líneas 64–65</figcaption>
-<pre data-start="64"><code>    args = parser.parse_args()
+<figcaption>líneas 67–68</figcaption>
+<pre data-start="67"><code>    args = parser.parse_args()
     args.func(args)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>64</dt>
+  <dt>67</dt>
   <dd>
     <p><code>parse_args()</code> lee <code>sys.argv</code>, valida y devuelve el <code>Namespace</code>. Si algo está mal, o si se pide <code>--help</code>, imprime el mensaje y termina el programa con <code>sys.exit</code> sin llegar a la línea siguiente.</p>
     <p>Para <code>photosearch --data d index fotos</code> el resultado sería:</p>
     <figure class="code"><pre><code>Namespace(data='d', command='index', folder='fotos', func=&lt;function cmd_index at 0x…&gt;)</code></pre></figure>
   </dd>
-  <dt>65</dt>
+  <dt>68</dt>
   <dd><p><code>args.func</code> es la función guardada; <code>(args)</code> la llama pasándole el propio <code>Namespace</code>. Este patrón sustituye a una cadena de <code>if args.command == "try": … elif …</code>, y añadir un subcomando nuevo no obliga a tocar esta parte.</p></dd>
 </dl>
 
@@ -217,15 +225,16 @@ sys.exit(main())</code></pre></figure>
 <div class="table-wrap">
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
-  <tr><td>Importaciones perezosas dentro de funciones</td><td>10, 12, 32, 38–40</td></tr>
+  <tr><td>Importaciones perezosas dentro de funciones</td><td>10, 12, 32, 41–43</td></tr>
   <tr><td><code>str.join</code> con expresión generadora</td><td>19</td></tr>
   <tr><td>Especificación de formato <code>:.1f</code>, <code>:.3f</code></td><td>16, 19, 28</td></tr>
   <tr><td>Ordenar listas paralelas con <code>sorted(zip(...))</code></td><td>27</td></tr>
   <tr><td>Comparación de tuplas elemento a elemento</td><td>27</td></tr>
-  <tr><td>Escribir en <code>os.environ</code></td><td>42</td></tr>
-  <tr><td>Importar por cadena para controlar el orden</td><td>43</td></tr>
-  <tr><td><code>argparse</code>: opcionales, posicionales, <code>nargs</code>, <code>type</code>, subparsers</td><td>47–62</td></tr>
-  <tr><td>Funciones como valores y despacho con <code>args.func(args)</code></td><td>54, 58, 62, 65</td></tr>
+  <tr><td>Convertir excepciones en <code>SystemExit</code></td><td>34–37</td></tr>
+  <tr><td>Escribir en <code>os.environ</code></td><td>45</td></tr>
+  <tr><td>Importar por cadena para controlar el orden</td><td>46</td></tr>
+  <tr><td><code>argparse</code>: opcionales, posicionales, <code>nargs</code>, <code>type</code>, subparsers</td><td>50–65</td></tr>
+  <tr><td>Funciones como valores y despacho con <code>args.func(args)</code></td><td>57, 61, 65, 68</td></tr>
 </table>
 </div>
 

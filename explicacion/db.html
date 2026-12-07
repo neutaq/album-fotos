@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/db.py · 106 líneas</p>
+<p class="crumb">src/photosearch/db.py · 111 líneas</p>
 <h1>Paso 2 · <code>db.py</code></h1>
 <p class="lede">La base de datos vectorial. Usa SQLite, que viene con Python, y le añade la extensión sqlite-vec para guardar vectores y buscar los más cercanos con SQL.</p>
 <ul class="tags"><li>SQLite</li><li>sqlite-vec</li><li>tabla virtual vec0</li><li>k-NN</li></ul>
@@ -88,10 +88,20 @@ CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
 <p>Los <code>?</code> son <strong>parámetros</strong>: nunca se construye SQL pegando cadenas, lo que evita inyecciones SQL.</p>
 <p>Fíjate en que no hace <code>commit()</code>: lo hace quien llama (<code>indexer.py</code>) una vez por lote, que es mucho más rápido que confirmar foto a foto.</p>
 
+<h3>Borrar una foto</h3>
+<figure class="code">
+<figcaption>líneas 48–50</figcaption>
+<pre data-start="48"><code>def delete_photo(db: sqlite3.Connection, photo_id: int) -&gt; None:
+    db.execute("DELETE FROM photo_vectors WHERE photo_id = ?", (photo_id,))
+    db.execute("DELETE FROM photos WHERE id = ?", (photo_id,))</code></pre>
+</figure>
+<p>Lo contrario de <code>add_photo</code>: borra la foto de las dos tablas. Si solo se borrara de <code>photos</code>, su vector seguiría en <code>photo_vectors</code> y la búsqueda lo encontraría, pero el <code>JOIN</code> con <code>photos</code> ya no daría ninguna fila. Tampoco hace <code>commit()</code>: <code>indexer.py</code> borra todas las fotos que faltan y confirma una sola vez.</p>
+<p>La usa <code>remove_missing()</code> de <code>indexer.py</code> para quitar las fotos borradas o movidas (botón «Actualizar fotos» y <code>photosearch index</code>).</p>
+
 <h3>Buscar los vecinos más cercanos</h3>
 <figure class="code">
-<figcaption>líneas 48–69</figcaption>
-<pre data-start="48" data-hl="52-56,62"><code>def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None) -&gt; list[dict]:
+<figcaption>líneas 53–74</figcaption>
+<pre data-start="53" data-hl="57-61,67"><code>def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None) -&gt; list[dict]:
     """Las k fotos más cercanas al vector. Distancia coseno: 0 es idéntico."""
     rows = db.execute(
         """
@@ -130,8 +140,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
 
 <h3>Funciones de apoyo</h3>
 <figure class="code">
-<figcaption>líneas 72–90</figcaption>
-<pre data-start="72"><code>def get_vector(db: sqlite3.Connection, photo_id: int) -&gt; np.ndarray | None:
+<figcaption>líneas 77–95</figcaption>
+<pre data-start="77"><code>def get_vector(db: sqlite3.Connection, photo_id: int) -&gt; np.ndarray | None:
     row = db.execute("SELECT embedding FROM photo_vectors WHERE photo_id = ?", (photo_id,)).fetchone()
     return np.frombuffer(row["embedding"], dtype=np.float32) if row else None
 
@@ -140,8 +150,8 @@ def get_photo(db: sqlite3.Connection, photo_id: int) -&gt; sqlite3.Row | None:
     return db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
 
 
-def indexed_paths(db: sqlite3.Connection) -&gt; set[str]:
-    return {row["path"] for row in db.execute("SELECT path FROM photos")}
+def indexed_paths(db: sqlite3.Connection) -&gt; dict[str, int]:
+    return {row["path"]: row["id"] for row in db.execute("SELECT id, path FROM photos")}
 
 
 def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
@@ -154,14 +164,14 @@ def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
 <ul>
   <li><strong><code>get_vector</code></strong>: recupera el vector guardado de una foto. sqlite-vec lo devuelve como bytes y <code>np.frombuffer</code> lo convierte en array sin copiar. Es lo que hace que «más como esta» tarde 1 ms: no hay que pasar la foto por el modelo otra vez.</li>
   <li><strong><code>get_photo</code></strong>: los datos de una foto por id (para servir el original).</li>
-  <li><strong><code>indexed_paths</code></strong>: el conjunto de rutas ya indexadas. Un <code>set</code> permite comprobar «¿está ya?» en tiempo constante; <code>indexer.py</code> lo usa para el indexado incremental.</li>
+  <li><strong><code>indexed_paths</code></strong>: un diccionario {ruta: id} con todas las fotos indexadas. Como en un <code>set</code>, comprobar «¿está ya?» es inmediato, y <code>indexer.py</code> lo usa para el indexado incremental. Además da el id de cada ruta, que hace falta para borrar las fotos que ya no están en disco.</li>
   <li><strong><code>latest</code></strong>: las fotos más recientes para la pantalla inicial. El truco <code>ORDER BY taken_at IS NULL</code> manda al final las fotos sin fecha (<code>IS NULL</code> vale 0 o 1, y 0 va antes).</li>
 </ul>
 
 <h3>Prueba sin modelo</h3>
 <figure class="code">
-<figcaption>líneas 93–106</figcaption>
-<pre data-start="93"><code>if __name__ == "__main__":
+<figcaption>líneas 98–111</figcaption>
+<pre data-start="98"><code>if __name__ == "__main__":
     # Prueba sin modelo: tres vectores al azar en una base de datos en memoria
     db = connect(":memory:")
     print("sqlite-vec", db.execute("SELECT vec_version()").fetchone()[0])
@@ -196,7 +206,7 @@ def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
 
 <h2>Para pensar</h2>
 <ul>
-  <li>Si borras una foto del disco, sigue en la base de datos. ¿Cómo añadirías una función que limpie las que ya no existen? (Recuerda borrar de las dos tablas.)</li>
+  <li>Las fotos borradas del disco se limpian con <code>delete_photo()</code> (mira <code>remove_missing()</code> en <a href="indexer.html">indexer.py</a>). Pero un id borrado puede reutilizarse: SQLite da a la fila nueva el id más alto más uno, y si borraste la última, su miniatura <code>/thumbs/&lt;id&gt;.jpg</code> podría verse antigua por la caché del navegador. ¿Qué cambia si declaras la columna como <code>INTEGER PRIMARY KEY AUTOINCREMENT</code>?</li>
   <li>¿Cómo filtrarías por fecha, por ejemplo «perros en 2024»? Pista: sqlite-vec permite columnas de metadatos en <code>vec0</code>, o puedes pedir más vecinos y filtrar después del <code>JOIN</code>.</li>
 </ul>
 

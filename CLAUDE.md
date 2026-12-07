@@ -27,8 +27,8 @@ Buscador de fotos en local con lenguaje natural. Convierte fotos y textos en vec
 src/photosearch/
   embedder.py   Paso 1: carga el modelo; embed_images() y embed_query()
   db.py         Paso 2: esquema, add_photo(), search() y lecturas
-  indexer.py    Paso 3: recorre la carpeta, procesa por lotes de 16 y crea miniaturas
-  app.py        Paso 4: API FastAPI y ficheros estáticos
+  indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, procesa por lotes de 16 y crea miniaturas
+  app.py        Paso 4: API FastAPI (POST /api/refresh = botón «Actualizar fotos») y ficheros estáticos
   cli.py        comandos photosearch try | index | serve
   static/       index.html, app.js, style.css
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
@@ -73,6 +73,7 @@ uv run python -m photosearch.db               # prueba de db.py sin modelo
 - Las importaciones pesadas (torch, Pillow, uvicorn) van dentro de las funciones de `cli.py`.
 - SQL siempre con parámetros `?`. Las f-strings solo se usan en SQL para constantes del propio código (`DIMS`).
 - Las rutas de `photos.path` son relativas a la carpeta de trabajo y usan `/` (`fotos/viajes/playa.jpg`); las calcula `relative_path()` en `indexer.py`. Nunca se guardan rutas absolutas, para que la base de datos valga en Linux y en Windows y en un futuro ejecutable.
+- `index_folder()` lanza excepciones normales (`FileNotFoundError`, `ValueError`), nunca `SystemExit`: la usan la CLI (que las convierte en `SystemExit`) y el servidor (que las convierte en HTTP 400).
 - `DIMS` solo se define en `embedder.py`. Si cambia, hay que borrar `data/` y volver a indexar.
 
 ### Manual (`explicacion/`)
@@ -80,7 +81,7 @@ uv run python -m photosearch.db               # prueba de db.py sin modelo
 - Cada página enlaza `estilo.css` y `manual.js`, tiene `<nav class="side"></nav>` vacío (lo rellena `manual.js`) y usa esta cabecera: `.crumb` (ruta del fichero) → `h1` → `.lede` → `.tags`.
 - Las páginas nuevas se registran en el array `PAGES` de `manual.js`. Para enlazar una página general con su detallada, se usan los campos `detail` y `base`.
 - Los fragmentos de código van en `<figure class="code"><figcaption>líneas A–B</figcaption><pre data-start="A" data-hl="…"><code>…</code></pre></figure>`. Escapa `<`, `>` y `&`.
-- **Los fragmentos deben coincidir exactamente con el código fuente**, línea a línea. Si cambia el código, actualiza el manual. Antes de terminar, compruébalo con un script que extraiga cada `<pre data-start>`, lo desescape con `html.unescape` y lo compare con las líneas del fichero. Comprueba también que no haya enlaces `.html` rotos.
+- **Los fragmentos deben coincidir exactamente con el código fuente**, línea a línea. Si cambia el código, actualiza el manual. Antes de terminar, compruébalo con un script que extraiga cada `<pre data-start>`, lo desescape con `html.unescape` y lo compare con las líneas del fichero. Comprueba también que no haya enlaces `.html` rotos y que cada `figcaption` «líneas A–B» coincida con `data-start` y la longitud del fragmento.
 - Cajas disponibles: `.box.ai` (concepto de IA), `.box.py` (Python en detalle), `.box.tip`, `.box.warn` y `.box.info`.
 - Explicación línea a línea: `<dl class="lines"><dt>12</dt><dd>…</dd></dl>`.
 - Las páginas generales siguen este orden: dónde encaja → recorrido por el código → Pruébalo → Para pensar. Las detalladas siguen este: bloques con explicación línea a línea → Qué pasaría si… → tabla resumen de conceptos de Python.

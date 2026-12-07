@@ -95,7 +95,43 @@ def latest(db: sqlite3.Connection, limit: int = 60) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+def folder_photos(db: sqlite3.Connection, folder: str) -> list[dict]:
+    """Las fotos que están justo en la carpeta, sin las de sus subcarpetas."""
+    prefix = folder + "/"
+    rows = db.execute(
+        """
+        SELECT id, path, taken_at FROM photos
+        WHERE substr(path, 1, ?) = ? AND instr(substr(path, ?), '/') = 0
+        ORDER BY taken_at IS NULL, taken_at, path
+        """,
+        (len(prefix), prefix, len(prefix) + 1),  # sin LIKE: «_» y «%» en un nombre harían de comodines
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def folder_tree(db: sqlite3.Connection, root: str) -> dict:
+    """Las carpetas de root que tienen fotos indexadas, sacadas de las rutas guardadas."""
+    tree = {"name": root, "path": root, "count": 0, "children": {}}
+    for path in indexed_paths(db):
+        if not path.startswith(root + "/"):
+            continue
+        node = tree
+        for name in path[len(root) + 1 :].split("/")[:-1]:  # las carpetas, sin el nombre del fichero
+            child = {"name": name, "path": f"{node['path']}/{name}", "count": 0, "children": {}}
+            node = node["children"].setdefault(name, child)
+        node["count"] += 1  # fotos justo en esta carpeta
+    return sorted_tree(tree)
+
+
+def sorted_tree(node: dict) -> dict:
+    """Pasa los hijos de diccionario (para encontrarlos rápido) a lista ordenada por nombre."""
+    children = sorted(node["children"].values(), key=lambda child: child["name"].casefold())
+    return {**node, "children": [sorted_tree(child) for child in children]}
+
+
 if __name__ == "__main__":
+    import json
+
     # Prueba sin modelo: tres vectores al azar en una base de datos en memoria
     db = connect(":memory:")
     print("sqlite-vec", db.execute("SELECT vec_version()").fetchone()[0])
@@ -103,9 +139,13 @@ if __name__ == "__main__":
     rng = np.random.default_rng(0)
     vectors = rng.normal(size=(3, DIMS))
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
-    for i, vector in enumerate(vectors):
-        add_photo(db, f"foto-{i}.jpg", None, vector)
+    paths = ["fotos/gato.jpg", "fotos/viajes/playa.jpg", "fotos/viajes/2024/roma.jpg"]
+    for path, vector in zip(paths, vectors):
+        add_photo(db, path, None, vector)
 
     query = vectors[1] + 0.01 * rng.normal(size=DIMS)  # casi igual que la foto 1
     for result in search(db, query / np.linalg.norm(query), k=3):
         print(f"  {result['score']:.3f}  {result['path']}")
+
+    print(json.dumps(folder_tree(db, "fotos"), indent=2, ensure_ascii=False))  # el árbol de carpetas
+    print([photo["path"] for photo in folder_photos(db, "fotos/viajes")])  # sin las de viajes/2024

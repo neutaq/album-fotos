@@ -24,6 +24,7 @@
   <li><strong>Buscar por texto</strong>: escribes «algo para cenar» y aparecen fotos de comida, aunque ninguna se llame así ni tenga etiquetas.</li>
   <li><strong>Buscar «más como esta»</strong>: abres una foto y pides las parecidas.</li>
   <li><strong>Buscar por imagen</strong>: arrastras una foto desde el escritorio y aparecen las de tu colección que se le parecen.</li>
+  <li><strong>Navegar por carpetas</strong>: a la izquierda tienes el árbol de <code>fotos/</code>, como en un visor normal. Al pulsar una carpeta ves sus fotos, ordenadas por fecha.</li>
 </ul>
 <p>Nada sale de tu máquina: el modelo (EmbeddingGemma 2, de Google) se descarga una vez y se ejecuta en local. Los datos viven en un único fichero SQLite.</p>
 
@@ -119,17 +120,24 @@
   <li>La API responde con JSON, y <code>app.js</code> pinta la rejilla con las miniaturas.</li>
 </ol>
 
+<h3>Navegar por carpetas, sin IA</h3>
+<ol class="steps">
+  <li>Al abrir la página, <code>app.js</code> pide <code>/api/folders</code>. <code>db.py</code> monta el árbol de carpetas a partir de las rutas relativas ya guardadas (<code>fotos/viajes/playa.jpg</code>), sin mirar el disco, y <code>app.js</code> lo pinta con <code>&lt;details&gt;</code>.</li>
+  <li>Al pulsar una carpeta, <code>app.js</code> pide <code>/api/photos?folder=fotos/viajes</code> y <code>db.py</code> devuelve las fotos que están justo en ella, ordenadas por fecha. Se pintan en la misma rejilla, con el mismo visor.</li>
+</ol>
+<p>No todo en una aplicación de IA usa el modelo: el árbol y las carpetas son SQL y Python normales sobre los mismos datos. Y como cada foto de la rejilla tiene su <code>id</code>, desde cualquier carpeta puedes pedir «más como esta» y pasar de navegar a buscar por significado.</p>
+
 <h2>Mapa de ficheros</h2>
 <p>Te recomiendo leerlos en este orden, que coincide con los «pasos» del README y con los commits del repositorio:</p>
 
 <div class="cards">
   <a href="embedder.html"><strong>embedder.py</strong><span>Carga el modelo y convierte fotos y textos en vectores.</span><em>Paso 1 · IA</em></a>
-  <a href="db.html"><strong>db.py</strong><span>SQLite con sqlite-vec: guarda vectores y busca vecinos con SQL.</span><em>Paso 2 · Datos</em></a>
+  <a href="db.html"><strong>db.py</strong><span>SQLite con sqlite-vec: guarda vectores, busca vecinos con SQL y monta el árbol de carpetas.</span><em>Paso 2 · Datos</em></a>
   <a href="indexer.html"><strong>indexer.py</strong><span>Recorre la carpeta, procesa por lotes y crea miniaturas.</span><em>Paso 3 · Pipeline</em></a>
   <a href="app.html"><strong>app.py</strong><span>La API HTTP: buscar por texto, por imagen y «más como esta».</span><em>Paso 4 · Servidor</em></a>
   <a href="cli.html"><strong>cli.py</strong><span>Los comandos <code>try</code>, <code>index</code> y <code>serve</code>.</span><em>Entrada</em></a>
   <a href="static-index.html"><strong>static/index.html</strong><span>La estructura de la página web.</span><em>Web</em></a>
-  <a href="static-app.html"><strong>static/app.js</strong><span>La lógica del navegador: búsqueda al teclear, visor, arrastrar.</span><em>Web</em></a>
+  <a href="static-app.html"><strong>static/app.js</strong><span>La lógica del navegador: búsqueda al teclear, árbol de carpetas, visor, arrastrar.</span><em>Web</em></a>
   <a href="static-style.html"><strong>static/style.css</strong><span>El aspecto visual: rejilla, visor, modo oscuro.</span><em>Web</em></a>
   <a href="download-sample-photos.html"><strong>download_sample_photos.py</strong><span>Descarga 400 fotos de prueba en paralelo.</span><em>Utilidad</em></a>
   <a href="pyproject.html"><strong>pyproject.toml</strong><span>Dependencias y el comando <code>photosearch</code>.</span><em>Configuración</em></a>
@@ -169,6 +177,7 @@
   <tr><td>SQLite + sqlite-vec</td><td>Un fichero, sin servidor, con SQL normal. Sobra para miles o decenas de miles de fotos.</td><td>Bases vectoriales dedicadas: Qdrant, Milvus, pgvector, Chroma…</td></tr>
   <tr><td>Búsqueda exacta (fuerza bruta)</td><td>Con pocas fotos comparar contra todas tarda milisegundos y no pierde resultados.</td><td>Índices aproximados (HNSW, IVF) para millones de vectores.</td></tr>
   <tr><td>70 tokens por imagen</td><td>Indexa unas 8 veces más rápido que con 280 y, para fotos, la calidad es casi igual.</td><td>Más tokens si importan detalles pequeños (texto en la imagen, documentos).</td></tr>
+  <tr><td>El árbol de carpetas sale de la base de datos</td><td>Las rutas guardadas ya dicen dónde está cada foto. Solo aparece lo indexado, y el navegador no puede listar carpetas del disco.</td><td>Recorrer el disco en cada petición, o una tabla de carpetas aparte.</td></tr>
   <tr><td>Web sin frameworks</td><td>Tres ficheros estáticos que sirve el propio FastAPI. Nada que compilar.</td><td>React, Vue, Svelte…</td></tr>
 </table>
 </div>

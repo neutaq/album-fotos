@@ -11,20 +11,20 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/app.js · 162 líneas</p>
+<p class="crumb">src/photosearch/static/app.js · 209 líneas</p>
 <h1><code>static/app.js</code></h1>
 <p class="lede">La lógica del navegador, en JavaScript sin frameworks. Llama a la API, pinta la rejilla, abre el visor y gestiona la búsqueda mientras escribes y el arrastrar y soltar.</p>
-<ul class="tags"><li>fetch</li><li>debounce</li><li>condiciones de carrera</li><li>drag &amp; drop</li><li>FormData</li></ul>
+<ul class="tags"><li>fetch</li><li>debounce</li><li>condiciones de carrera</li><li>drag &amp; drop</li><li>FormData</li><li>&lt;details&gt;</li><li>recursividad</li></ul>
 
 <h2>Dónde encaja</h2>
-<p>Lo carga <code>index.html</code>. Habla con los endpoints de <a href="app.html"><code>app.py</code></a>: <code>/api/photos</code>, <code>/api/search</code>, <code>/api/similar/{id}</code>, <code>/api/search-by-image</code> y <code>/api/photos/{id}/original</code>.</p>
+<p>Lo carga <code>index.html</code>. Habla con los endpoints de <a href="app.html"><code>app.py</code></a>: <code>/api/photos</code> (también con <code>?folder=</code>), <code>/api/folders</code>, <code>/api/search</code>, <code>/api/similar/{id}</code>, <code>/api/search-by-image</code> y <code>/api/photos/{id}/original</code>.</p>
 
 <h2>Recorrido por el código</h2>
 
 <h3>Referencias y estado</h3>
 <figure class="code">
-<figcaption>líneas 1–11</figcaption>
-<pre data-start="1"><code>const $ = (selector) =&gt; document.querySelector(selector);
+<figcaption>líneas 1–12</figcaption>
+<pre data-start="1" data-hl="9"><code>const $ = (selector) =&gt; document.querySelector(selector);
 const grid = $("#grid");
 const query = $("#query");
 const status = $("#status");
@@ -32,16 +32,17 @@ const chip = $("#chip");
 const viewer = $("#viewer");
 
 let current = null; // foto abierta en el visor
+let currentFolder = null; // &lt;summary&gt; de la carpeta elegida en el árbol
 let lastRequest = 0; // para descartar respuestas de búsquedas que ya no importan
 
 const plural = (n, word) =&gt; `${n} ${word}${n === 1 ? "" : "s"}`;</code></pre>
 </figure>
-<p><code>$</code> es un atajo (al estilo de jQuery) para <code>document.querySelector</code>. Los elementos se buscan una vez y se guardan. Todo el estado de la aplicación son dos variables: la foto abierta y un contador de peticiones.</p>
+<p><code>$</code> es un atajo (al estilo de jQuery) para <code>document.querySelector</code>. Los elementos se buscan una vez y se guardan. Todo el estado de la aplicación son tres variables: la foto abierta, la carpeta elegida en el árbol y un contador de peticiones.</p>
 
 <h3>La función central: <code>load</code></h3>
 <figure class="code">
-<figcaption>líneas 13–19</figcaption>
-<pre data-start="13" data-hl="14,16"><code>async function load(url, options, describe) {
+<figcaption>líneas 14–20</figcaption>
+<pre data-start="14" data-hl="15,17"><code>async function load(url, options, describe) {
   const request = ++lastRequest;
   const data = await fetch(url, options).then((response) =&gt; response.json());
   if (request !== lastRequest) return;
@@ -57,8 +58,8 @@ const plural = (n, word) =&gt; `${n} ${word}${n === 1 ? "" : "s"}`;</code></pre>
 
 <h3>Pintar la rejilla</h3>
 <figure class="code">
-<figcaption>líneas 21–34</figcaption>
-<pre data-start="21"><code>function render(results) {
+<figcaption>líneas 22–35</figcaption>
+<pre data-start="22"><code>function render(results) {
   grid.replaceChildren(
     ...results.map((photo) =&gt; {
       const card = document.createElement("button");
@@ -82,19 +83,21 @@ const plural = (n, word) =&gt; `${n} ${word}${n === 1 ? "" : "s"}`;</code></pre>
 
 <h3>Los cuatro tipos de carga</h3>
 <figure class="code">
-<figcaption>líneas 36–64</figcaption>
-<pre data-start="36"><code>function setChip(src) {
+<figcaption>líneas 37–69</figcaption>
+<pre data-start="37" data-hl="44,50,58,65"><code>function setChip(src) {
   chip.hidden = !src;
   if (src) chip.querySelector("img").src = src;
 }
 
 function showLatest() {
   setChip(null);
+  selectFolder(null);
   return load("/api/photos", {}, (d) =&gt; `${plural(d.results.length, "foto")} recientes`);
 }
 
 function searchText(text) {
   setChip(null);
+  selectFolder(null);
   if (!text.trim()) return showLatest();
   load(`/api/search?q=${encodeURIComponent(text)}`, {}, (d) =&gt; `${plural(d.results.length, "foto")} · ${d.ms} ms`);
 }
@@ -102,12 +105,14 @@ function searchText(text) {
 function searchSimilar(photo) {
   query.value = "";
   setChip(photo.thumb);
+  selectFolder(null);
   load(`/api/similar/${photo.id}`, {}, (d) =&gt; `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`);
 }
 
 function searchByImage(file) {
   query.value = "";
   setChip(URL.createObjectURL(file));
+  selectFolder(null);
   const body = new FormData();
   body.append("file", file);
   load("/api/search-by-image", { method: "POST", body }, (d) =&gt; `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`);
@@ -118,13 +123,14 @@ function searchByImage(file) {
   <li><strong><code>showLatest</code></strong> devuelve la promesa de <code>load</code> (<code>return load(…)</code>). Así el botón «Actualizar fotos» puede esperar con <code>await</code> a que se pinten las fotos antes de escribir el resumen en <code>#status</code>.</li>
   <li><strong><code>searchText</code></strong>: si la caja está vacía vuelve a «recientes». <code>encodeURIComponent</code> es imprescindible para que espacios, tildes o <code>&amp;</code> no rompan la URL.</li>
   <li><strong><code>searchSimilar</code></strong>: vacía la caja de texto y enseña la miniatura de la foto de partida en la pastilla.</li>
+  <li>Las cuatro llaman a <code>selectFolder(null)</code> (líneas 44, 50, 58 y 65): al buscar o volver a las recientes, ninguna carpeta del árbol queda marcada. La función está más abajo, con el árbol; en JavaScript se puede llamar a una función declarada con <code>function</code> antes de la línea en que aparece.</li>
   <li><strong><code>searchByImage</code></strong>: <code>URL.createObjectURL(file)</code> crea una URL temporal para mostrar la imagen local sin subirla primero. <code>FormData</code> empaqueta el fichero como <code>multipart/form-data</code>, que es lo que espera <code>UploadFile</code> en el servidor; el nombre <code>"file"</code> tiene que coincidir con el parámetro de Python.</li>
 </ul>
 
 <h3>Buscar mientras escribes (debounce)</h3>
 <figure class="code">
-<figcaption>líneas 66–79</figcaption>
-<pre data-start="66" data-hl="67-71"><code>// Búsqueda mientras escribes, con un pequeño margen entre teclas
+<figcaption>líneas 71–84</figcaption>
+<pre data-start="71" data-hl="72-76"><code>// Búsqueda mientras escribes, con un pequeño margen entre teclas
 let typingTimer;
 query.addEventListener("input", () =&gt; {
   clearTimeout(typingTimer);
@@ -149,8 +155,8 @@ chip.querySelector("button").onclick = () =&gt; {
 
 <h3>El visor</h3>
 <figure class="code">
-<figcaption>líneas 81–97</figcaption>
-<pre data-start="81"><code>// Visor
+<figcaption>líneas 86–102</figcaption>
+<pre data-start="86"><code>// Visor
 function openViewer(photo) {
   current = photo;
   $("#viewer-img").src = `/api/photos/${photo.id}/original`;
@@ -174,10 +180,10 @@ viewer.addEventListener("click", (event) =&gt; {
   <li>El último bloque cierra el visor si haces clic fuera de la imagen: al pulsar el fondo oscuro, el objetivo del clic es el propio <code>&lt;dialog&gt;</code> y no uno de sus hijos.</li>
 </ul>
 
-<h3>Arrastrar y soltar, actualizar con barra de progreso y arranque</h3>
+<h3>Arrastrar y soltar</h3>
 <figure class="code">
-<figcaption>líneas 99–162</figcaption>
-<pre data-start="99" data-hl="121,126,135-136,148-150,154-156,162"><code>// Arrastrar una foto desde el escritorio
+<figcaption>líneas 104–118</figcaption>
+<pre data-start="104"><code>// Arrastrar una foto desde el escritorio
 const drop = $("#drop");
 addEventListener("dragover", (event) =&gt; {
   event.preventDefault();
@@ -191,9 +197,85 @@ addEventListener("drop", (event) =&gt; {
   drop.classList.remove("on");
   const file = event.dataTransfer.files[0];
   if (file?.type.startsWith("image/")) searchByImage(file);
-});
+});</code></pre>
+</figure>
+<ul>
+  <li>Los eventos se escuchan en toda la ventana (<code>addEventListener</code> sin objeto es <code>window.addEventListener</code>).</li>
+  <li><code>preventDefault()</code> en <code>dragover</code> y <code>drop</code> es obligatorio: si no, el navegador abriría la imagen en la pestaña.</li>
+  <li><code>dragleave</code> salta también al pasar de un elemento a otro dentro de la página. Solo cuando <code>relatedTarget</code> es <code>null</code> has salido de verdad de la ventana.</li>
+  <li><code>file?.type</code>: el <code>?.</code> (encadenamiento opcional) evita un error si no se soltó ningún fichero. Se comprueba que sea una imagen antes de enviarla.</li>
+</ul>
 
-// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
+<h3>El árbol de carpetas</h3>
+<figure class="code">
+<figcaption>líneas 120–159</figcaption>
+<pre data-start="120" data-hl="137,144-148,151,158"><code>// Árbol de carpetas: un &lt;details&gt; por carpeta, que el navegador abre y cierra sin JavaScript
+const tree = $("#tree");
+
+function selectFolder(summary) {
+  currentFolder?.classList.remove("current");
+  currentFolder = summary;
+  summary?.classList.add("current");
+}
+
+function showFolder(folder, summary) {
+  query.value = "";
+  setChip(null);
+  selectFolder(summary);
+  const url = `/api/photos?folder=${encodeURIComponent(folder.path)}`;
+  load(url, {}, (d) =&gt; `${plural(d.results.length, "foto")} en ${folder.name}`);
+}
+
+function folderNode(folder, open) {
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.innerHTML = "&lt;span&gt;&lt;/span&gt;&lt;small&gt;&lt;/small&gt;";
+  summary.querySelector("span").textContent = folder.name; // textContent: el nombre no se lee como HTML
+  summary.querySelector("small").textContent = folder.count || "";
+  summary.title = folder.path; // la ruta entera, al pasar el ratón
+  summary.onclick = (event) =&gt; {
+    if (summary === currentFolder) return; // ya elegida: el clic solo la abre o la cierra
+    if (details.open) event.preventDefault(); // elegir una carpeta abierta no la cierra
+    showFolder(folder, summary);
+  };
+  details.open = open;
+  details.classList.toggle("leaf", !folder.children.length);
+  details.append(summary, ...folder.children.map((child) =&gt; folderNode(child, false))); // recursiva: cada hija, con las suyas
+  return details;
+}
+
+async function loadTree() {
+  const root = await fetch("/api/folders").then((response) =&gt; response.json());
+  selectFolder(null);
+  tree.replaceChildren(folderNode(root, true));
+}</code></pre>
+</figure>
+<p>El árbol de la izquierda se construye con dos etiquetas de HTML pensadas justo para esto: <code>&lt;details&gt;</code> es un bloque que se abre y se cierra, y su primer hijo, <code>&lt;summary&gt;</code>, es el título en el que se pulsa. El navegador se encarga solo de abrir, cerrar, recordar el estado (atributo <code>open</code>) y manejarlo con el teclado. Un <code>&lt;details&gt;</code> dentro de otro es una subcarpeta.</p>
+<ul>
+  <li><strong><code>folderNode(folder, open)</code></strong> (líneas 137–153) convierte una carpeta del JSON de <code>/api/folders</code> en su <code>&lt;details&gt;</code>. Es <strong>recursiva</strong>: en la línea 151, <code>folder.children.map(...)</code> llama a <code>folderNode</code> para cada subcarpeta, y cada una hace lo mismo con las suyas. Así, una sola llamada con la raíz construye el árbol entero, tenga la profundidad que tenga. <code>...</code> (el operador de propagación) pasa la lista de hijos a <code>append</code> como argumentos sueltos.</li>
+  <li>El nombre se pone con <code>textContent</code> y no dentro de <code>innerHTML</code>: si una carpeta se llamara <code>&lt;b&gt;fiesta</code>, se vería tal cual y no se interpretaría como HTML. Es la defensa básica contra la inyección de HTML.</li>
+  <li>El número es <code>count</code>, las fotos que hay <em>justo</em> en esa carpeta. Si es 0 (una carpeta que solo tiene subcarpetas), <code>folder.count || ""</code> no escribe nada.</li>
+  <li><code>summary.title</code> muestra la ruta completa al dejar el ratón encima, útil cuando el nombre no cabe y se corta con «…».</li>
+  <li>Las carpetas sin subcarpetas llevan la clase <code>leaf</code> (hoja, como en los árboles de verdad). El CSS les quita la flecha.</li>
+  <li><strong>El clic</strong> (líneas 144–148): un clic en un <code>&lt;summary&gt;</code> abre o cierra su carpeta, y además aquí la elige y pide sus fotos. Pero si al elegir una carpeta abierta se cerrara, al pulsar «fotos» se plegaría el árbol entero. Por eso:
+    <ul>
+      <li>si la carpeta ya estaba elegida, el clic solo abre o cierra (<code>return</code> antes de hacer nada más);</li>
+      <li>si no estaba elegida y ya estaba abierta, <code>event.preventDefault()</code> cancela el cierre y solo se elige.</li>
+    </ul>
+  </li>
+  <li><strong><code>showFolder</code></strong> vacía la búsqueda y la pastilla, marca la carpeta y llama a la misma <code>load</code> de siempre con <code>/api/photos?folder=…</code>. La rejilla, el visor y «Más como esta» funcionan igual que con una búsqueda. Y, como todo pasa por <code>load</code>, si pulsas varias carpetas muy deprisa, <code>lastRequest</code> descarta las respuestas que lleguen tarde.</li>
+  <li><strong><code>selectFolder</code></strong> mueve la clase <code>current</code> de una carpeta a otra. Con <code>null</code> no marca ninguna: lo llaman <code>showLatest</code>, <code>searchText</code>, <code>searchSimilar</code> y <code>searchByImage</code>, porque el árbol y el buscador son independientes y manda lo último que hayas hecho.</li>
+  <li><strong><code>loadTree</code></strong> pide el árbol y sustituye el anterior con <code>replaceChildren</code>. La raíz <code>fotos</code> empieza abierta y el resto, cerrado.</li>
+</ul>
+<div class="box tip">
+  <span class="label">Antes de usar una biblioteca</span>
+  <p>Hay bibliotecas de árboles muy completas (jsTree, Fancytree…), pero necesitan jQuery o un CDN, y este proyecto funciona sin conexión y sin frameworks. Con <code>&lt;details&gt;</code>, el navegador ya hace la mitad del trabajo: abrir, cerrar, el teclado y la accesibilidad. Merece la pena mirar qué trae HTML antes de añadir dependencias.</p>
+</div>
+
+<h3>Actualizar con barra de progreso, y arranque</h3>
+<figure class="code">
+<figcaption>líneas 161–209</figcaption>
+<pre data-start="161" data-hl="167,172,181-182,189,194-196,200-202,207-209"><code>// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
 const refresh = $("#refresh");
 const progress = $("#progress");
 const wait = (ms) =&gt; new Promise((resolve) =&gt; setTimeout(resolve, ms));
@@ -221,7 +303,7 @@ async function followRefresh() {
       return;
     }
     query.value = "";
-    await showLatest();
+    await Promise.all([showLatest(), loadTree()]);
     const { added, removed, total } = data.result;
     status.textContent = `${plural(added, "nueva")} · ${plural(removed, "quitada")} · ${plural(total, "foto")}`;
   } catch {
@@ -240,22 +322,18 @@ refresh.onclick = async () =&gt; {
 $("#scores").onchange = (event) =&gt; document.body.classList.toggle("show-scores", event.target.checked);
 
 showLatest();
+loadTree();
 refreshState().then((data) =&gt; data.running &amp;&amp; followRefresh()); // si al abrir la página ya se estaba actualizando</code></pre>
 </figure>
 <ul>
-  <li>Los eventos se escuchan en toda la ventana (<code>addEventListener</code> sin objeto es <code>window.addEventListener</code>).</li>
-  <li><code>preventDefault()</code> en <code>dragover</code> y <code>drop</code> es obligatorio: si no, el navegador abriría la imagen en la pestaña.</li>
-  <li><code>dragleave</code> salta también al pasar de un elemento a otro dentro de la página. Solo cuando <code>relatedTarget</code> es <code>null</code> has salido de verdad de la ventana.</li>
-  <li><code>file?.type</code>: el <code>?.</code> (encadenamiento opcional) evita un error si no se soltó ningún fichero. Se comprueba que sea una imagen antes de enviarla.</li>
-  <li><strong>«Actualizar fotos»</strong> (líneas 115–157) se reparte en dos pasos. Al pulsar, <code>POST /api/refresh</code> solo <em>arranca</em> la actualización en el servidor, que responde al momento. Después, <code>followRefresh()</code> pregunta con <code>GET /api/refresh</code> cada medio segundo cómo va. Esta técnica se llama <strong>sondeo</strong> (<em>polling</em>).</li>
+  <li><strong>«Actualizar fotos»</strong> se reparte en dos pasos. Al pulsar, <code>POST /api/refresh</code> solo <em>arranca</em> la actualización en el servidor, que responde al momento. Después, <code>followRefresh()</code> pregunta con <code>GET /api/refresh</code> cada medio segundo cómo va. Esta técnica se llama <strong>sondeo</strong> (<em>polling</em>).</li>
   <li><code>wait(ms)</code> convierte <code>setTimeout</code> en una promesa, para poder escribir <code>await wait(500)</code> dentro de un bucle. Es el «dormir» de JavaScript: no bloquea la página, que sigue respondiendo mientras espera.</li>
-  <li>Dentro del bucle (líneas 126–137): si el servidor ya sabe cuántas fotos hay (<code>total</code>), se ponen <code>max</code> y <code>value</code> en la barra y el texto «Actualizando fotos… 48/400». Mientras busca cambios todavía no lo sabe, y se quita <code>value</code> para que la barra indique «trabajando».</li>
-  <li>Al terminar (<code>running</code> es <code>false</code>): si hay <code>error</code>, se muestra; si no, se pintan las fotos recientes y el resumen. <code>const { added, removed, total } = data.result</code> es <strong>desestructuración</strong>: crea tres variables con esas claves del objeto.</li>
+  <li>Dentro del bucle (líneas 172–183): si el servidor ya sabe cuántas fotos hay (<code>total</code>), se ponen <code>max</code> y <code>value</code> en la barra y el texto «Actualizando fotos… 48/400». Mientras busca cambios todavía no lo sabe, y se quita <code>value</code> para que la barra indique «trabajando».</li>
+  <li>Al terminar (<code>running</code> es <code>false</code>): si hay <code>error</code>, se muestra; si no, se recargan a la vez las fotos recientes y el árbol (puede haber carpetas nuevas o vacías) y se escribe el resumen. <code>Promise.all([…])</code> espera a que terminen las dos cosas, que van en paralelo. <code>const { added, removed, total } = data.result</code> es <strong>desestructuración</strong>: crea tres variables con esas claves del objeto.</li>
   <li><code>finally</code> vuelve a activar el botón y oculta la barra pase lo que pase, también tras el <code>return</code> del error.</li>
   <li>Si el <code>POST</code> responde <strong>409</strong> (ya había una actualización en marcha, quizá desde otra pestaña), no es un error: se sigue esa misma. <code>.catch(() =&gt; null)</code> convierte un fallo de red en <code>null</code>, y <code>response?.ok</code> no falla con <code>null</code> gracias al encadenamiento opcional.</li>
-  <li>Línea 162: al abrir la página se pregunta si ya hay una actualización en marcha. Si recargas en mitad de una, la barra reaparece donde iba. <code>data.running &amp;&amp; followRefresh()</code> es un atajo de «si está en marcha, síguela».</li>
   <li>El interruptor de puntuaciones solo pone o quita una clase en <code>&lt;body&gt;</code>; el CSS hace el resto.</li>
-  <li><code>showLatest()</code>, al final, carga las fotos recientes al abrir la página.</li>
+  <li><strong>Arranque</strong> (líneas 207–209): se cargan las fotos recientes y el árbol, y se pregunta si ya hay una actualización en marcha. Si recargas en mitad de una, la barra reaparece donde iba. <code>data.running &amp;&amp; followRefresh()</code> es un atajo de «si está en marcha, síguela».</li>
 </ul>
 
 <h2>Para pensar</h2>
@@ -263,6 +341,7 @@ refreshState().then((data) =&gt; data.running &amp;&amp; followRefresh()); // si
   <li>Si la API devuelve un error (por ejemplo, 404), <code>response.json()</code> no tendrá <code>results</code> y <code>render</code> fallará. El botón «Actualizar fotos» ya comprueba <code>response.ok</code>: ¿cómo harías lo mismo en <code>load</code>?</li>
   <li>Mientras se actualiza, puedes seguir buscando. ¿Qué pasa con la barra de estado si escribes algo justo antes de que termine la actualización? (Pista: mira <code>lastRequest</code> en <code>load</code>.)</li>
   <li>Cada <code>URL.createObjectURL</code> reserva memoria hasta que se libera con <code>URL.revokeObjectURL</code>. ¿Dónde lo llamarías?</li>
+  <li>Al actualizar las fotos, el árbol se reconstruye y se pliegan las carpetas que tenías abiertas. ¿Cómo lo evitarías? (Pista: antes de <code>replaceChildren</code>, guarda en un <code>Set</code> el <code>title</code> del <code>&lt;summary&gt;</code> de cada <code>&lt;details open&gt;</code>.)</li>
   <li>Prueba a cambiar el debounce a 50 ms y a 600 ms. ¿Cuál se siente mejor?</li>
 </ul>
 

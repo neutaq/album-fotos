@@ -26,6 +26,26 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); }  /* minmax: la rejilla no ensancha la página */
+
+#tree {
+  position: sticky; top: 0; height: 100vh; overflow: auto; padding: 48px 12px 32px 16px;
+  border-right: 1px solid var(--hair); font: 13px var(--mono); color: var(--base200);
+}
+#tree details details { padding-left: 14px; }  /* cada nivel, un poco más a la derecha */
+#tree summary {
+  display: flex; gap: 6px; align-items: baseline; padding: 5px 8px; border-radius: 8px;
+  list-style: none; cursor: pointer; white-space: nowrap;
+}
+#tree summary::-webkit-details-marker { display: none; }  /* se quita la flecha del navegador… */
+#tree summary::before { content: "▸"; flex: none; width: 1em; color: var(--base600); }  /* …y se pone una propia */
+#tree details[open] > summary::before { content: "▾"; }
+#tree details.leaf > summary::before { content: ""; }  /* sin hijas, sin flecha */
+#tree summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#tree summary small { flex: none; margin-left: auto; color: var(--base600); }
+#tree summary:hover { color: var(--ink); background: var(--panel); }
+#tree summary.current { color: var(--sky); background: rgba(152, 222, 251, 0.12); }
+
 header { max-width: 1400px; margin: 0 auto; padding: 48px 32px 20px; }
 
 .kicker {
@@ -120,6 +140,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px); 
 #drop.on { opacity: 1; }
 
 @media (max-width: 640px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  #tree { position: static; height: auto; max-height: 40vh; padding: 16px; border-right: 0; border-bottom: 1px solid var(--hair); }
   header { padding: 28px 16px 16px; }
   main { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 8px 16px 40px; }
   #query { font-size: 18px; }

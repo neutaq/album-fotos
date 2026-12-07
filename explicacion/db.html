@@ -11,10 +11,10 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/db.py · 111 líneas</p>
+<p class="crumb">src/photosearch/db.py · 151 líneas</p>
 <h1>Paso 2 · <code>db.py</code></h1>
 <p class="lede">La base de datos vectorial. Usa SQLite, que viene con Python, y le añade la extensión sqlite-vec para guardar vectores y buscar los más cercanos con SQL.</p>
-<ul class="tags"><li>SQLite</li><li>sqlite-vec</li><li>tabla virtual vec0</li><li>k-NN</li></ul>
+<ul class="tags"><li>SQLite</li><li>sqlite-vec</li><li>tabla virtual vec0</li><li>k-NN</li><li>árbol de carpetas</li></ul>
 
 <h2>Dónde encaja</h2>
 <ul>
@@ -168,10 +168,72 @@ def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
   <li><strong><code>latest</code></strong>: las fotos más recientes para la pantalla inicial. El truco <code>ORDER BY taken_at IS NULL</code> manda al final las fotos sin fecha (<code>IS NULL</code> vale 0 o 1, y 0 va antes).</li>
 </ul>
 
+<h3>Las carpetas, para el árbol de la web</h3>
+<figure class="code">
+<figcaption>líneas 98–129</figcaption>
+<pre data-start="98" data-hl="102-103,119-121"><code>def folder_photos(db: sqlite3.Connection, folder: str) -&gt; list[dict]:
+    """Las fotos que están justo en la carpeta, sin las de sus subcarpetas."""
+    prefix = folder + "/"
+    rows = db.execute(
+        """
+        SELECT id, path, taken_at FROM photos
+        WHERE substr(path, 1, ?) = ? AND instr(substr(path, ?), '/') = 0
+        ORDER BY taken_at IS NULL, taken_at, path
+        """,
+        (len(prefix), prefix, len(prefix) + 1),  # sin LIKE: «_» y «%» en un nombre harían de comodines
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def folder_tree(db: sqlite3.Connection, root: str) -&gt; dict:
+    """Las carpetas de root que tienen fotos indexadas, sacadas de las rutas guardadas."""
+    tree = {"name": root, "path": root, "count": 0, "children": {}}
+    for path in indexed_paths(db):
+        if not path.startswith(root + "/"):
+            continue
+        node = tree
+        for name in path[len(root) + 1 :].split("/")[:-1]:  # las carpetas, sin el nombre del fichero
+            child = {"name": name, "path": f"{node['path']}/{name}", "count": 0, "children": {}}
+            node = node["children"].setdefault(name, child)
+        node["count"] += 1  # fotos justo en esta carpeta
+    return sorted_tree(tree)
+
+
+def sorted_tree(node: dict) -&gt; dict:
+    """Pasa los hijos de diccionario (para encontrarlos rápido) a lista ordenada por nombre."""
+    children = sorted(node["children"].values(), key=lambda child: child["name"].casefold())
+    return {**node, "children": [sorted_tree(child) for child in children]}</code></pre>
+</figure>
+<p>Estas dos funciones alimentan el árbol de carpetas de la izquierda de la web. Fíjate en que <strong>no miran el disco</strong>: todo sale de las rutas que ya están guardadas, como <code>fotos/viajes/2024/roma.jpg</code>. Una ruta relativa ya dice en qué carpeta está la foto, así que no hace falta una tabla de carpetas.</p>
+<ul>
+  <li><strong><code>folder_photos</code></strong>: las fotos que están <em>justo</em> en una carpeta, sin las de sus subcarpetas, ordenadas por la fecha en que se tomaron (las que no tienen fecha, al final, con el mismo truco que <code>latest</code>).
+    <ul>
+      <li><code>substr(path, 1, ?) = ?</code> comprueba que la ruta empiece por <code>"fotos/viajes/"</code>. La barra final evita que <code>fotos/viajes</code> encuentre también <code>fotos/viajes-2023</code>.</li>
+      <li><code>instr(substr(path, ?), '/') = 0</code> mira el resto de la ruta: si todavía tiene una <code>/</code>, la foto está en una subcarpeta y se descarta.</li>
+    </ul>
+  </li>
+  <li><strong><code>folder_tree</code></strong>: recorre todas las rutas y va bajando por sus carpetas, creando las que faltan. Al final, cada carpeta tiene su nombre, su ruta, cuántas fotos tiene <em>justo</em> ella (<code>count</code>) y sus subcarpetas.</li>
+  <li><strong><code>sorted_tree</code></strong>: mientras se monta, las hijas se guardan en un diccionario por nombre para encontrarlas al instante; esta función las pasa a una lista ordenada (que es lo que la web necesita) y se llama a sí misma para cada hija.</li>
+</ul>
+<div class="box warn">
+  <span class="label">Por qué no <code>LIKE</code></span>
+  <p>Lo natural sería <code>WHERE path LIKE 'fotos/viajes/%'</code>. Pero en <code>LIKE</code>, <code>%</code> y <code>_</code> son comodines: <code>_</code> vale por «cualquier carácter». Una carpeta llamada <code>prueba_1</code> encontraría también las fotos de <code>pruebaX1</code>. Con <code>substr</code> se compara el texto tal cual, sin comodines. Y, como siempre, la carpeta va como parámetro <code>?</code>, nunca pegada en el SQL.</p>
+</div>
+<div class="box info">
+  <span class="label">Un árbol con diccionarios</span>
+  <p>Con las rutas <code>fotos/gato.jpg</code>, <code>fotos/viajes/playa.jpg</code> y <code>fotos/viajes/2024/roma.jpg</code>, <code>folder_tree(db, "fotos")</code> devuelve:</p>
+<pre class="shell">{"name": "fotos", "path": "fotos", "count": 1, "children": [
+  {"name": "viajes", "path": "fotos/viajes", "count": 1, "children": [
+    {"name": "2024", "path": "fotos/viajes/2024", "count": 1, "children": []}]}]}</pre>
+  <p>Es la misma forma que tiene el árbol en pantalla, así que la web solo tiene que recorrerlo. Una carpeta solo aparece si tiene alguna foto indexada, ella o sus subcarpetas.</p>
+</div>
+
 <h3>Prueba sin modelo</h3>
 <figure class="code">
-<figcaption>líneas 98–111</figcaption>
-<pre data-start="98"><code>if __name__ == "__main__":
+<figcaption>líneas 132–151</figcaption>
+<pre data-start="132"><code>if __name__ == "__main__":
+    import json
+
     # Prueba sin modelo: tres vectores al azar en una base de datos en memoria
     db = connect(":memory:")
     print("sqlite-vec", db.execute("SELECT vec_version()").fetchone()[0])
@@ -179,18 +241,24 @@ def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
     rng = np.random.default_rng(0)
     vectors = rng.normal(size=(3, DIMS))
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
-    for i, vector in enumerate(vectors):
-        add_photo(db, f"foto-{i}.jpg", None, vector)
+    paths = ["fotos/gato.jpg", "fotos/viajes/playa.jpg", "fotos/viajes/2024/roma.jpg"]
+    for path, vector in zip(paths, vectors):
+        add_photo(db, path, None, vector)
 
     query = vectors[1] + 0.01 * rng.normal(size=DIMS)  # casi igual que la foto 1
     for result in search(db, query / np.linalg.norm(query), k=3):
-        print(f"  {result['score']:.3f}  {result['path']}")</code></pre>
+        print(f"  {result['score']:.3f}  {result['path']}")
+
+    print(json.dumps(folder_tree(db, "fotos"), indent=2, ensure_ascii=False))  # el árbol de carpetas
+    print([photo["path"] for photo in folder_photos(db, "fotos/viajes")])  # sin las de viajes/2024</code></pre>
 </figure>
 <p>Este bloque solo se ejecuta si lanzas el fichero directamente. Es una forma excelente de probar una pieza sin depender del resto:</p>
 <ul>
   <li><code>":memory:"</code> crea una base de datos que vive solo en RAM.</li>
   <li>Genera 3 vectores aleatorios y los <strong>normaliza</strong> dividiendo por su norma (longitud).</li>
-  <li>Crea una consulta que es «la foto 1 con un poco de ruido» y comprueba que <code>foto-1.jpg</code> sale primera con una puntuación cercana a 1.</li>
+  <li>Guarda cada vector con una ruta inventada en carpetas (<code>fotos/viajes/playa.jpg</code>…). <code>zip</code> empareja cada ruta con su vector.</li>
+  <li>Crea una consulta que es «la foto 1 con un poco de ruido» y comprueba que <code>fotos/viajes/playa.jpg</code> sale primera con una puntuación cercana a 1.</li>
+  <li>Imprime el árbol de carpetas con <code>json.dumps</code> y las fotos que están justo en <code>fotos/viajes</code>: solo <code>playa.jpg</code>, porque <code>roma.jpg</code> está en una subcarpeta. El <code>import json</code> va dentro del bloque porque solo lo usa esta prueba.</li>
 </ul>
 
 <h2>Pruébalo</h2>
@@ -202,12 +270,15 @@ def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
 &gt;&gt;&gt; con.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
 &gt;&gt;&gt; v = db.get_vector(con, 1)
 &gt;&gt;&gt; v.shape, (v @ v)        # (768,) y ~1.0 porque está normalizado
-&gt;&gt;&gt; db.search(con, v, k=5)  # la primera es la propia foto 1</pre>
+&gt;&gt;&gt; db.search(con, v, k=5)  # la primera es la propia foto 1
+&gt;&gt;&gt; [c["name"] for c in db.folder_tree(con, "fotos")["children"]]  # las carpetas de primer nivel
+&gt;&gt;&gt; len(db.folder_photos(con, "fotos"))  # las fotos sueltas en fotos/, sin subcarpetas</pre>
 
 <h2>Para pensar</h2>
 <ul>
   <li>Las fotos borradas del disco se limpian con <code>delete_photo()</code> (mira <code>remove_missing()</code> en <a href="indexer.html">indexer.py</a>). Pero un id borrado puede reutilizarse: SQLite da a la fila nueva el id más alto más uno, y si borraste la última, su miniatura <code>/thumbs/&lt;id&gt;.jpg</code> podría verse antigua por la caché del navegador. ¿Qué cambia si declaras la columna como <code>INTEGER PRIMARY KEY AUTOINCREMENT</code>?</li>
   <li>¿Cómo filtrarías por fecha, por ejemplo «perros en 2024»? Pista: sqlite-vec permite columnas de metadatos en <code>vec0</code>, o puedes pedir más vecinos y filtrar después del <code>JOIN</code>.</li>
+  <li><code>folder_tree</code> lee todas las rutas cada vez que la web pide el árbol. Con unas miles es instantáneo. ¿A partir de cuántas fotos empezaría a notarse? ¿Cómo lo resolverías: guardando la carpeta en una columna con índice, o con una caché que se borre al actualizar las fotos?</li>
 </ul>
 
 </main>

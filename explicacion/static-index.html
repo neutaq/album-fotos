@@ -11,10 +11,10 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/index.html · 47 líneas</p>
+<p class="crumb">src/photosearch/static/index.html · 52 líneas</p>
 <h1><code>static/index.html</code></h1>
 <p class="lede">El esqueleto de la web. Solo define la estructura: una cabecera con la caja de búsqueda, la rejilla de fotos, un visor y la zona para soltar imágenes. Todo el comportamiento lo pone <code>app.js</code>.</p>
-<ul class="tags"><li>HTML semántico</li><li>&lt;dialog&gt;</li><li>atributo hidden</li></ul>
+<ul class="tags"><li>HTML semántico</li><li>&lt;dialog&gt;</li><li>atributo hidden</li><li>&lt;aside&gt;</li></ul>
 
 <h2>Dónde encaja</h2>
 <p>Lo sirve <code>app.py</code> en <code>http://127.0.0.1:8000/</code> gracias a <code>StaticFiles(..., html=True)</code>. Carga <code>style.css</code> y <code>app.js</code>, que buscan los elementos por su <code>id</code>.</p>
@@ -35,32 +35,37 @@
 </figure>
 <p>Lo estándar: <code>lang="es"</code> ayuda a lectores de pantalla y al corrector ortográfico, y la etiqueta <code>viewport</code> hace que en el móvil la página se vea a su tamaño real y no encogida.</p>
 
-<h3>Cabecera y búsqueda</h3>
+<h3>El árbol, la cabecera y la búsqueda</h3>
 <figure class="code">
-<figcaption>líneas 10–30</figcaption>
-<pre data-start="10" data-hl="14-18,19-20"><code>  &lt;header&gt;
-    &lt;p class="kicker"&gt;&lt;span class="dot"&gt;&lt;/span&gt;EmbeddingGemma 2 · 100% local&lt;/p&gt;
-    &lt;h1&gt;Tus fotos&lt;/h1&gt;
-    &lt;form id="search" autocomplete="off"&gt;
-      &lt;div id="chip" hidden&gt;
-        &lt;img alt=""&gt;
-        &lt;span&gt;Parecidas a esta&lt;/span&gt;
-        &lt;button type="button" aria-label="Quitar"&gt;×&lt;/button&gt;
-      &lt;/div&gt;
-      &lt;input id="query" type="search" autofocus
-             placeholder="Busca lo que quieras: «un perro», «algo para cenar»… o arrastra una foto"&gt;
-    &lt;/form&gt;
-    &lt;div class="meta"&gt;
-      &lt;span id="status"&gt;&lt;/span&gt;
-      &lt;div class="actions"&gt;
-        &lt;button id="refresh" type="button"&gt;Actualizar fotos&lt;/button&gt;
-        &lt;label class="toggle"&gt;&lt;input id="scores" type="checkbox"&gt; Puntuaciones&lt;/label&gt;
-      &lt;/div&gt;
-    &lt;/div&gt;
-    &lt;progress id="progress" hidden&gt;&lt;/progress&gt;
-  &lt;/header&gt;</code></pre>
+<figcaption>líneas 10–33</figcaption>
+<pre data-start="10" data-hl="10-12,17-23"><code>  &lt;div class="layout"&gt;
+    &lt;aside id="tree" aria-label="Carpetas"&gt;&lt;/aside&gt;
+    &lt;div class="page"&gt;
+      &lt;header&gt;
+        &lt;p class="kicker"&gt;&lt;span class="dot"&gt;&lt;/span&gt;EmbeddingGemma 2 · 100% local&lt;/p&gt;
+        &lt;h1&gt;Tus fotos&lt;/h1&gt;
+        &lt;form id="search" autocomplete="off"&gt;
+          &lt;div id="chip" hidden&gt;
+            &lt;img alt=""&gt;
+            &lt;span&gt;Parecidas a esta&lt;/span&gt;
+            &lt;button type="button" aria-label="Quitar"&gt;×&lt;/button&gt;
+          &lt;/div&gt;
+          &lt;input id="query" type="search" autofocus
+                 placeholder="Busca lo que quieras: «un perro», «algo para cenar»… o arrastra una foto"&gt;
+        &lt;/form&gt;
+        &lt;div class="meta"&gt;
+          &lt;span id="status"&gt;&lt;/span&gt;
+          &lt;div class="actions"&gt;
+            &lt;button id="refresh" type="button"&gt;Actualizar fotos&lt;/button&gt;
+            &lt;label class="toggle"&gt;&lt;input id="scores" type="checkbox"&gt; Puntuaciones&lt;/label&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;progress id="progress" hidden&gt;&lt;/progress&gt;
+      &lt;/header&gt;</code></pre>
 </figure>
 <ul>
+  <li><strong><code>.layout</code></strong> divide la pantalla en dos columnas (el CSS lo hace con una rejilla): a la izquierda, el árbol de carpetas; a la derecha, <code>.page</code>, con la cabecera y las fotos de siempre.</li>
+  <li><strong><code>&lt;aside id="tree"&gt;</code></strong>: <code>&lt;aside&gt;</code> es la etiqueta de HTML para un contenido «al lado» del principal, como un menú lateral. Empieza vacío: <code>app.js</code> pide el árbol a <code>/api/folders</code> y lo construye dentro. <code>aria-label="Carpetas"</code> le da un nombre para los lectores de pantalla, que de otro modo solo dirían «complementario».</li>
   <li><strong><code>&lt;form id="search"&gt;</code></strong>: usar un formulario hace que <kbd>Enter</kbd> lance la búsqueda sin código extra (<code>app.js</code> intercepta el evento <code>submit</code>). <code>autocomplete="off"</code> evita que el navegador sugiera búsquedas anteriores.</li>
   <li><strong><code>#chip</code></strong>: la «pastilla» que aparece cuando buscas por imagen («Parecidas a esta» con una miniatura y una ×). Empieza con el atributo <code>hidden</code>; <code>app.js</code> lo quita cuando hace falta.</li>
   <li><strong><code>type="button"</code></strong> en la × es importante: dentro de un <code>&lt;form&gt;</code>, un botón sin tipo es <code>submit</code> y enviaría el formulario.</li>
@@ -73,8 +78,10 @@
 
 <h3>Rejilla, visor y zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 32–47</figcaption>
-<pre data-start="32"><code>  &lt;main id="grid"&gt;&lt;/main&gt;
+<figcaption>líneas 35–52</figcaption>
+<pre data-start="35" data-hl="35-37"><code>      &lt;main id="grid"&gt;&lt;/main&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
 
   &lt;dialog id="viewer"&gt;
     &lt;img id="viewer-img" alt=""&gt;
@@ -92,7 +99,8 @@
 &lt;/html&gt;</code></pre>
 </figure>
 <ul>
-  <li><strong><code>&lt;main id="grid"&gt;</code></strong> empieza vacío: <code>app.js</code> lo rellena con las fotos que devuelve la API.</li>
+  <li><strong><code>&lt;main id="grid"&gt;</code></strong> empieza vacío: <code>app.js</code> lo rellena con las fotos que devuelve la API, sean las recientes, una búsqueda o las de una carpeta del árbol.</li>
+  <li><strong>Las líneas 36–37</strong> cierran <code>.page</code> y <code>.layout</code>. El visor y <code>#drop</code> quedan fuera a propósito: se colocan encima de toda la pantalla y no forman parte de ninguna columna.</li>
   <li><strong><code>&lt;dialog&gt;</code></strong> es el elemento nativo de HTML para ventanas modales. Con <code>showModal()</code> el navegador se encarga solo de oscurecer el fondo, bloquear el resto de la página y cerrarlo con <kbd>Esc</kbd>. Antes había que programar todo eso a mano.</li>
   <li><strong><code>#drop</code></strong> es la capa a pantalla completa que aparece al arrastrar un fichero. Está siempre en el HTML pero invisible (opacidad 0 en el CSS).</li>
   <li><strong><code>&lt;script&gt;</code> al final del <code>&lt;body&gt;</code></strong>: así, cuando se ejecuta, todos los elementos de arriba ya existen y <code>document.querySelector</code> los encuentra.</li>

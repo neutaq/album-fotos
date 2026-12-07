@@ -26,9 +26,9 @@ Buscador de fotos en local con lenguaje natural. Convierte fotos y textos en vec
 ```
 src/photosearch/
   embedder.py   Paso 1: carga el modelo; embed_images() y embed_query()
-  db.py         Paso 2: esquema, add_photo(), search() y lecturas
+  db.py         Paso 2: esquema, add_photo(), search(), lecturas y árbol de carpetas (folder_tree, folder_photos)
   indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, procesa por lotes de 16 y crea miniaturas
-  app.py        Paso 4: API FastAPI y ficheros estáticos; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso)
+  app.py        Paso 4: API FastAPI y ficheros estáticos; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…
   cli.py        comandos photosearch try | index | serve
   static/       index.html, app.js, style.css
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/

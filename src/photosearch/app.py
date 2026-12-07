@@ -1,4 +1,4 @@
-"""Paso 4 · La API y la web: buscar por texto, por foto y «más como esta»."""
+"""Paso 4 · La API y la web: buscar por texto, por foto y «más como esta», y ver las fotos por carpetas."""
 
 import io
 import os
@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db as store
 from .embedder import Embedder
-from .indexer import index_folder, load_photo
+from .indexer import index_folder, load_photo, relative_path
 
 DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
 PHOTOS_DIR = Path("fotos")
@@ -76,8 +76,15 @@ def search_by_image(file: UploadFile, k: int = 30) -> dict:
 
 
 @app.get("/api/photos")
-def latest(limit: int = 60) -> dict:
+def latest(limit: int = 60, folder: str | None = None) -> dict:
+    if folder is not None:  # las de una carpeta del árbol, en vez de las más recientes
+        return respond(store.folder_photos(state["db"], folder), time.perf_counter())
     return respond(store.latest(state["db"], limit), time.perf_counter())
+
+
+@app.get("/api/folders")
+def folders() -> dict:
+    return store.folder_tree(state["db"], relative_path(PHOTOS_DIR))
 
 
 @app.get("/api/photos/{photo_id}/original")

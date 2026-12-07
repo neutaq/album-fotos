@@ -21,7 +21,7 @@
 <h2>1. Importaciones</h2>
 <figure class="code">
 <figcaption>líneas 1–16</figcaption>
-<pre data-start="1"><code>"""Paso 4 · La API y la web: buscar por texto, por foto y «más como esta»."""
+<pre data-start="1"><code>"""Paso 4 · La API y la web: buscar por texto, por foto y «más como esta», y ver las fotos por carpetas."""
 
 import io
 import os
@@ -36,9 +36,9 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db as store
 from .embedder import Embedder
-from .indexer import index_folder, load_photo</code></pre>
+from .indexer import index_folder, load_photo, relative_path</code></pre>
 </figure>
-<p>Cuatro módulos estándar que vale la pena conocer: <code>io</code> (ficheros en memoria), <code>os</code> (variables de entorno), <code>threading</code> (hilos y cerrojos) y <code>contextlib</code> (utilidades para crear gestores de contexto). Se importan <code>load_photo</code> e <code>index_folder</code> de <code>indexer</code>; importar ese módulo ejecuta también su <code>register_heif_opener()</code>: el servidor queda preparado para HEIC sin decirlo explícitamente.</p>
+<p>Cuatro módulos estándar que vale la pena conocer: <code>io</code> (ficheros en memoria), <code>os</code> (variables de entorno), <code>threading</code> (hilos y cerrojos) y <code>contextlib</code> (utilidades para crear gestores de contexto). Se importan <code>load_photo</code>, <code>index_folder</code> y <code>relative_path</code> de <code>indexer</code>; importar ese módulo ejecuta también su <code>register_heif_opener()</code>: el servidor queda preparado para HEIC sin decirlo explícitamente.</p>
 
 <h2>2. Configuración a nivel de módulo</h2>
 <figure class="code">
@@ -264,12 +264,19 @@ def search_by_image(file: UploadFile, k: int = 30) -&gt; dict:
   <dd><p><code>embed_images([image])[0]</code>: se crea una lista de un elemento porque el método trabaja con listas, y con <code>[0]</code> se toma la primera (y única) fila de la matriz resultante.</p></dd>
 </dl>
 
-<h2>7. Devolver ficheros</h2>
+<h2>7. Fotos, carpetas y ficheros</h2>
 <figure class="code">
-<figcaption>líneas 78–94</figcaption>
-<pre data-start="78"><code>@app.get("/api/photos")
-def latest(limit: int = 60) -&gt; dict:
+<figcaption>líneas 78–101</figcaption>
+<pre data-start="78" data-hl="79-81,85-87"><code>@app.get("/api/photos")
+def latest(limit: int = 60, folder: str | None = None) -&gt; dict:
+    if folder is not None:  # las de una carpeta del árbol, en vez de las más recientes
+        return respond(store.folder_photos(state["db"], folder), time.perf_counter())
     return respond(store.latest(state["db"], limit), time.perf_counter())
+
+
+@app.get("/api/folders")
+def folders() -&gt; dict:
+    return store.folder_tree(state["db"], relative_path(PHOTOS_DIR))
 
 
 @app.get("/api/photos/{photo_id}/original")
@@ -286,13 +293,19 @@ def original(photo_id: int) -&gt; Response:
     return Response(buffer.getvalue(), media_type="image/jpeg")</code></pre>
 </figure>
 <dl class="lines">
-  <dt>80</dt>
+  <dt>79</dt>
+  <dd><p>Un parámetro opcional con tipo <code>str | None</code> y valor por defecto <code>None</code>. FastAPI lo toma de la URL (<code>?folder=fotos/viajes</code>) y, si no viene, lo deja en <code>None</code>. Además descodifica la URL por ti: <code>fotos%2Fmis%20viajes</code> llega como <code>"fotos/mis viajes"</code>.</p></dd>
+  <dt>80–81</dt>
+  <dd><p>Un retorno temprano: si se ha pedido una carpeta, se responde con sus fotos y la función termina ahí. Se compara con <code>is not None</code> y no con <code>if folder:</code> a propósito: una cadena vacía (<code>?folder=</code>) es «falsa», y con <code>if folder:</code> devolvería las recientes en vez de una lista vacía. Con <code>is not None</code> solo se distingue «viene» de «no viene».</p></dd>
+  <dt>85–87</dt>
+  <dd><p>Un endpoint que devuelve un diccionario anidado. FastAPI lo convierte a JSON de forma recursiva, con listas y diccionarios dentro de otros, sin que tengas que hacer nada. <code>relative_path(PHOTOS_DIR)</code> convierte <code>Path("fotos")</code> en el texto <code>"fotos"</code>, con la misma forma que las rutas guardadas, que es lo que <code>folder_tree</code> necesita para compararlas.</p></dd>
+  <dt>82</dt>
   <dd><p>Truco: como no hay nada que medir, se pasa como inicio «ahora mismo». El tiempo resultante es ~0 ms. Así la respuesta mantiene la misma forma que las demás y <code>respond</code> se reutiliza.</p></dd>
-  <dt>84</dt>
+  <dt>91</dt>
   <dd><p><code>-&gt; Response</code>: cuando una función devuelve un objeto <code>Response</code> (o una subclase como <code>FileResponse</code>), FastAPI lo envía tal cual, sin convertirlo a JSON.</p></dd>
-  <dt>89–90</dt>
+  <dt>96–97</dt>
   <dd><p>Otro retorno temprano: el caso normal (no HEIC) se resuelve en una línea. <code>FileResponse</code> lee el fichero del disco en trozos y deduce el tipo MIME por la extensión.</p></dd>
-  <dt>92–94</dt>
+  <dt>99–101</dt>
   <dd>
     <p>El camino contrario a la línea 72: se crea un <code>BytesIO</code> <strong>vacío</strong>, Pillow escribe el JPEG en él como si fuera un fichero, y <code>getvalue()</code> devuelve los bytes completos. Nunca se toca el disco.</p>
     <p>Aquí hay que indicar el formato (<code>"JPEG"</code>) porque un <code>BytesIO</code> no tiene extensión de la que deducirlo.</p>
@@ -301,8 +314,8 @@ def original(photo_id: int) -&gt; Response:
 
 <h2>8. Actualizar fotos: un hilo en segundo plano y un callback</h2>
 <figure class="code">
-<figcaption>líneas 97–126</figcaption>
-<pre data-start="97" data-hl="97,105,117,120,126"><code>def report_progress(done: int, total: int) -&gt; None:
+<figcaption>líneas 104–133</figcaption>
+<pre data-start="104" data-hl="104,112,124,127,133"><code>def report_progress(done: int, total: int) -&gt; None:
     refresh_state.update(done=done, total=total)
 
 
@@ -334,34 +347,34 @@ def refresh_status() -&gt; dict:
     return dict(refresh_state)  # una copia: el hilo puede cambiarlo mientras se envía</code></pre>
 </figure>
 <dl class="lines">
-  <dt>97–98</dt>
+  <dt>104–105</dt>
   <dd>
     <p>Un <strong>callback</strong>: una función que se pasa a otra para que esta la llame cuando le convenga. <code>index_folder()</code> no sabe nada de la web; solo llama a <code>progress(hechas, total)</code> después de cada lote. Pasándole <code>report_progress</code>, cada aviso acaba en <code>refresh_state</code>.</p>
     <p><code>dict.update(done=…, total=…)</code> cambia varias claves de una vez, con argumentos con nombre.</p>
   </dd>
-  <dt>101–103</dt>
+  <dt>108–110</dt>
   <dd><p><code>run_refresh</code> no es un endpoint: no lleva decorador. Es la función que ejecutará el hilo. No recibe argumentos ni devuelve nada; se comunica con el resto del programa a través de <code>refresh_state</code>.</p></dd>
-  <dt>105–106</dt>
+  <dt>112–113</dt>
   <dd><p>Los dos últimos argumentos activan los extras de <code>index_folder()</code>: <code>model_lock</code> para no usar el modelo a la vez que una búsqueda, y <code>report_progress</code> como callback. Fíjate en que se pasa <code>report_progress</code> <strong>sin paréntesis</strong>: se entrega la función, no se llama. <code>{**summary, "ms": …}</code> copia el resumen y le añade la duración.</p></dd>
-  <dt>107–108</dt>
+  <dt>114–115</dt>
   <dd><p>Aquí se captura <code>Exception</code> en general, no solo los errores de carpeta. Una excepción no capturada en un hilo solo se imprime en la terminal del servidor y el hilo muere; la web nunca se enteraría. Guardando el mensaje en <code>refresh_state["error"]</code>, la web lo puede mostrar.</p></dd>
-  <dt>109–111</dt>
+  <dt>116–118</dt>
   <dd>
     <p><code>finally</code> se ejecuta pase lo que pase: marca que ya no está en marcha y suelta el cerrojo. Sin él, un error dejaría <code>index_lock</code> cogido y el botón respondería 409 hasta reiniciar el servidor.</p>
-    <p>Detalle: el cerrojo se cogió en <strong>otro hilo</strong> (el de la petición, línea 117) y se suelta en este. <code>threading.Lock</code> lo permite: no tiene dueño. Un <code>threading.RLock</code>, en cambio, solo puede soltarlo el hilo que lo cogió.</p>
+    <p>Detalle: el cerrojo se cogió en <strong>otro hilo</strong> (el de la petición, línea 124) y se suelta en este. <code>threading.Lock</code> lo permite: no tiene dueño. Un <code>threading.RLock</code>, en cambio, solo puede soltarlo el hilo que lo cogió.</p>
   </dd>
-  <dt>114</dt>
+  <dt>121</dt>
   <dd><p><code>status_code=202</code> cambia el código de éxito por defecto (200). <strong>202 Accepted</strong> significa «he aceptado la petición, pero el trabajo todavía no está hecho».</p></dd>
-  <dt>117–118</dt>
+  <dt>124–125</dt>
   <dd><p><code>lock.acquire(blocking=False)</code> intenta coger el cerrojo <strong>sin esperar</strong> y devuelve <code>True</code> o <code>False</code>. Si ya hay una actualización en marcha, se responde al momento con <strong>409 Conflict</strong>. Con <code>with index_lock:</code> no serviría: el cerrojo tiene que seguir cogido después de que esta función termine, hasta que acabe el hilo.</p></dd>
-  <dt>119</dt>
+  <dt>126</dt>
   <dd><p>Se pone el estado a cero <em>antes</em> de lanzar el hilo. Así, si la web pregunta justo después, ya ve <code>running: true</code> y no el resultado de la actualización anterior.</p></dd>
-  <dt>120</dt>
+  <dt>127</dt>
   <dd>
     <p><code>threading.Thread(target=función)</code> crea un hilo que ejecutará <code>función()</code>, y <code>.start()</code> lo arranca. La línea siguiente se ejecuta enseguida, sin esperar a que el hilo termine: por eso la petición responde al momento.</p>
     <p><code>daemon=True</code> marca el hilo como «de fondo»: si paras el servidor, Python no espera a que termine. Lo ya confirmado con <code>commit()</code> se queda en la base de datos, y la siguiente actualización sigue por donde iba gracias al indexado incremental.</p>
   </dd>
-  <dt>121, 126</dt>
+  <dt>128, 133</dt>
   <dd><p><code>dict(refresh_state)</code> devuelve una <strong>copia</strong>. FastAPI convierte el diccionario a JSON después de que la función termine, y para entonces el hilo podría estar cambiando el original. Con una copia, la respuesta es una foto fija de ese instante.</p></dd>
 </dl>
 <div class="box py">
@@ -371,8 +384,8 @@ def refresh_status() -&gt; dict:
 
 <h2>9. Montar carpetas estáticas</h2>
 <figure class="code">
-<figcaption>líneas 129–130</figcaption>
-<pre data-start="129"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
+<figcaption>líneas 136–137</figcaption>
+<pre data-start="136"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code></pre>
 </figure>
 <p>Estas dos líneas también se ejecutan al importar el módulo, después de que los decoradores hayan registrado las rutas de la API. FastAPI comprueba las rutas <strong>en el orden en que se registraron</strong>: primero <code>/api/…</code>, luego <code>/thumbs</code> y, por último, <code>/</code>, que acepta cualquier cosa. Si <code>/</code> se montara al principio, se tragaría todas las peticiones.</p>
@@ -385,6 +398,7 @@ app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code><
   <li><strong>…llamas a <code>run_refresh()</code> directamente</strong> en vez de lanzar un hilo: funcionaría, pero la petición no respondería hasta terminar, y la web no podría preguntar por el progreso porque no tendría respuesta del <code>POST</code> hasta el final.</li>
   <li><strong>…devuelves <code>refresh_state</code> sin copiar</strong>: casi siempre funcionaría, pero de vez en cuando la respuesta podría mezclar datos de dos momentos distintos, un error de los que no se pueden reproducir.</li>
   <li><strong>…quitas el middleware <code>no_cache</code></strong>: tras cambiar <code>app.js</code>, el navegador podría seguir usando la versión antigua durante días. Es lo que pasó con el botón «Actualizar fotos», que no aparecía hasta forzar la recarga.</li>
+  <li><strong>…escribes <code>if folder:</code> en vez de <code>if folder is not None:</code></strong>: <code>/api/photos?folder=</code> devolvería las 60 más recientes en vez de una lista vacía. Parece inofensivo, pero la web mostraría fotos que no son de ninguna carpeta con el título de una.</li>
   <li><strong>…escribes <code>if vector == None:</code></strong> en <code>similar</code>: con un array de numpy obtendrías un <code>ValueError</code> en cada petición válida.</li>
 </ul>
 
@@ -392,25 +406,25 @@ app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code><
 <div class="table-wrap">
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
-  <tr><td><code>os.environ.get</code> y código que se ejecuta al importar</td><td>18–26, 129–130</td></tr>
+  <tr><td><code>os.environ.get</code> y código que se ejecuta al importar</td><td>18–26, 136–137</td></tr>
   <tr><td><code>__file__</code> para localizar ficheros del paquete</td><td>20</td></tr>
   <tr><td>Precedencia de <code>.</code> frente a <code>/</code></td><td>21</td></tr>
   <tr><td>Estado global en un diccionario (sin <code>global</code>)</td><td>23, 31–32</td></tr>
   <tr><td><code>threading.Lock</code> con <code>with</code></td><td>24–25, 55, 73</td></tr>
-  <tr><td>Decoradores (con y sin argumentos)</td><td>29, 39, 52, 60, 69, 78, 83, 114, 124</td></tr>
+  <tr><td>Decoradores (con y sin argumentos)</td><td>29, 39, 52, 60, 69, 78, 85, 90, 121, 131</td></tr>
   <tr><td>Generador asíncrono como gestor de contexto</td><td>29–33</td></tr>
   <tr><td>Funciones como argumentos</td><td>36</td></tr>
   <tr><td>Argumentos mutables modificados por la función</td><td>47–48</td></tr>
-  <tr><td>Anotaciones que el framework usa en ejecución</td><td>53, 61, 70, 79, 84</td></tr>
-  <tr><td><code>is None</code> frente a <code>== None</code></td><td>64, 86</td></tr>
-  <tr><td><code>raise</code> de excepciones</td><td>65, 87</td></tr>
-  <tr><td><code>io.BytesIO</code> para leer y escribir en memoria</td><td>72, 92–94</td></tr>
+  <tr><td>Anotaciones que el framework usa en ejecución</td><td>53, 61, 70, 79, 86, 91</td></tr>
+  <tr><td><code>is None</code> frente a <code>== None</code> (y frente a <code>if x:</code>)</td><td>64, 80, 93</td></tr>
+  <tr><td><code>raise</code> de excepciones</td><td>65, 94</td></tr>
+  <tr><td><code>io.BytesIO</code> para leer y escribir en memoria</td><td>72, 99–101</td></tr>
   <tr><td>Middleware con <code>async def</code> y <code>await</code></td><td>39–43</td></tr>
-  <tr><td>Callbacks: pasar una función para que otra la llame</td><td>97–98, 105</td></tr>
-  <tr><td><code>threading.Thread(target=…, daemon=True).start()</code></td><td>120</td></tr>
-  <tr><td><code>Lock.acquire(blocking=False)</code> y soltarlo desde otro hilo en un <code>finally</code></td><td>109–111, 117</td></tr>
-  <tr><td>Copiar un diccionario compartido con <code>dict(d)</code></td><td>121, 126</td></tr>
-  <tr><td>Desempaquetado de diccionarios con <code>**</code></td><td>106</td></tr>
+  <tr><td>Callbacks: pasar una función para que otra la llame</td><td>104–105, 112</td></tr>
+  <tr><td><code>threading.Thread(target=…, daemon=True).start()</code></td><td>127</td></tr>
+  <tr><td><code>Lock.acquire(blocking=False)</code> y soltarlo desde otro hilo en un <code>finally</code></td><td>116–118, 124</td></tr>
+  <tr><td>Copiar un diccionario compartido con <code>dict(d)</code></td><td>128, 133</td></tr>
+  <tr><td>Desempaquetado de diccionarios con <code>**</code></td><td>113</td></tr>
 </table>
 </div>
 

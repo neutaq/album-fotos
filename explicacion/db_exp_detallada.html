@@ -15,7 +15,7 @@
 <h1><code>db.py</code>, línea a línea</h1>
 <p class="lede">El módulo <code>sqlite3</code> de la biblioteca estándar a fondo: conexiones, cursores, parámetros, <code>Row</code>, transacciones. Además, f-strings multilínea, comprensiones de lista y de conjunto, uniones de tipos con <code>|</code>, numpy y el bloque <code>if __name__ == "__main__"</code>.</p>
 <ul class="tags">
-  <li>sqlite3</li><li>f-strings</li><li>parámetros SQL</li><li>X | None</li><li>comprensiones</li><li>numpy</li><li>__main__</li><li>python -m</li>
+  <li>sqlite3</li><li>f-strings</li><li>parámetros SQL</li><li>X | None</li><li>comprensiones</li><li>numpy</li><li>__main__</li><li>python -m</li><li>setdefault</li><li>recursividad</li>
 </ul>
 
 <h2>1. Docstring e importaciones: estándar, terceros y del proyecto</h2>
@@ -266,10 +266,97 @@ def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
   <dd><p><code>[dict(row) for row in rows]</code> convierte cada <code>Row</code> en un diccionario normal. Hace falta porque FastAPI sabe convertir diccionarios a JSON pero no objetos <code>sqlite3.Row</code>, y porque <code>app.py</code> les añade después la clave <code>"thumb"</code> (un <code>Row</code> no admite asignar claves).</p></dd>
 </dl>
 
-<h2>8. El bloque <code>if __name__ == "__main__"</code></h2>
+<h2>8. Las carpetas: <code>folder_photos()</code> y <code>folder_tree()</code></h2>
 <figure class="code">
-<figcaption>líneas 98–111</figcaption>
-<pre data-start="98"><code>if __name__ == "__main__":
+<figcaption>líneas 98–129</figcaption>
+<pre data-start="98" data-hl="103,119,121,129"><code>def folder_photos(db: sqlite3.Connection, folder: str) -&gt; list[dict]:
+    """Las fotos que están justo en la carpeta, sin las de sus subcarpetas."""
+    prefix = folder + "/"
+    rows = db.execute(
+        """
+        SELECT id, path, taken_at FROM photos
+        WHERE substr(path, 1, ?) = ? AND instr(substr(path, ?), '/') = 0
+        ORDER BY taken_at IS NULL, taken_at, path
+        """,
+        (len(prefix), prefix, len(prefix) + 1),  # sin LIKE: «_» y «%» en un nombre harían de comodines
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def folder_tree(db: sqlite3.Connection, root: str) -&gt; dict:
+    """Las carpetas de root que tienen fotos indexadas, sacadas de las rutas guardadas."""
+    tree = {"name": root, "path": root, "count": 0, "children": {}}
+    for path in indexed_paths(db):
+        if not path.startswith(root + "/"):
+            continue
+        node = tree
+        for name in path[len(root) + 1 :].split("/")[:-1]:  # las carpetas, sin el nombre del fichero
+            child = {"name": name, "path": f"{node['path']}/{name}", "count": 0, "children": {}}
+            node = node["children"].setdefault(name, child)
+        node["count"] += 1  # fotos justo en esta carpeta
+    return sorted_tree(tree)
+
+
+def sorted_tree(node: dict) -&gt; dict:
+    """Pasa los hijos de diccionario (para encontrarlos rápido) a lista ordenada por nombre."""
+    children = sorted(node["children"].values(), key=lambda child: child["name"].casefold())
+    return {**node, "children": [sorted_tree(child) for child in children]}</code></pre>
+</figure>
+<dl class="lines">
+  <dt>98–100</dt>
+  <dd><p><code>folder</code> llega como <code>"fotos/viajes"</code> y se le añade la barra: <code>"fotos/viajes/"</code>. Con la barra, la comparación no confunde <code>fotos/viajes</code> con <code>fotos/viajes-2023</code>, que también empieza por <code>fotos/viajes</code>.</p></dd>
+  <dt>101–107</dt>
+  <dd>
+    <p>Una consulta con tres parámetros <code>?</code>, que se rellenan en orden con la tupla de la línea 106:</p>
+    <ul>
+      <li><code>substr(path, 1, ?)</code> corta los primeros <code>len(prefix)</code> caracteres de la ruta, y <code>= ?</code> los compara con el prefijo. En SQL, <code>substr</code> empieza a contar en 1, no en 0 como Python.</li>
+      <li><code>substr(path, ?)</code> sin longitud da el resto de la ruta desde la posición <code>len(prefix) + 1</code>: el nombre del fichero si la foto está justo en la carpeta, o <code>2024/roma.jpg</code> si está en una subcarpeta.</li>
+      <li><code>instr(texto, '/')</code> da la posición de la primera <code>/</code>, o 0 si no hay ninguna. Así <code>= 0</code> deja solo las fotos que están justo en la carpeta.</li>
+    </ul>
+    <p><code>len()</code> de Python y <code>substr</code> de SQLite cuentan lo mismo, caracteres (no bytes), así que una carpeta con «ñ» o tildes funciona igual.</p>
+  </dd>
+  <dt>106</dt>
+  <dd><p>El comentario explica por qué no se usa <code>path LIKE 'fotos/viajes/%'</code>, que es lo primero que se le ocurre a cualquiera: en <code>LIKE</code>, <code>_</code> significa «un carácter cualquiera» y <code>%</code>, «cualquier texto». Una carpeta llamada <code>prueba_1</code> encontraría también las fotos de <code>pruebaX1</code>.</p></dd>
+  <dt>108</dt>
+  <dd><p>La misma conversión que en <code>latest()</code>: cada <code>Row</code> a diccionario, para que FastAPI lo pase a JSON y <code>app.py</code> pueda añadirle <code>"thumb"</code>.</p></dd>
+  <dt>114</dt>
+  <dd><p>El nodo raíz. Todos los nodos tienen la misma forma: nombre, ruta, número de fotos y <code>children</code>. Mientras se construye, <code>children</code> es un <strong>diccionario</strong> <code>{nombre: nodo}</code>, para saber al instante si una carpeta ya existe.</p></dd>
+  <dt>115–117</dt>
+  <dd><p>Recorrer un diccionario da sus claves: aquí, las rutas. Las que no están dentro de <code>root</code> se saltan con <code>continue</code>, por ejemplo fotos que se indexaron desde otra carpeta.</p></dd>
+  <dt>118</dt>
+  <dd><p><code>node = tree</code> no copia nada: las dos variables apuntan al <strong>mismo diccionario</strong>. Por eso, al modificar <code>node</code> más abajo, se modifica el árbol. Es la clave de todo el algoritmo: <code>node</code> es un «cursor» que baja por el árbol.</p></dd>
+  <dt>119</dt>
+  <dd>
+    <p>De <code>"fotos/viajes/2024/roma.jpg"</code>:</p>
+    <ul>
+      <li><code>path[len(root) + 1 :]</code> quita <code>"fotos/"</code> y deja <code>"viajes/2024/roma.jpg"</code>. El espacio antes de <code>:</code> es solo estilo: así lo escriben los formateadores cuando el límite del slice es una expresión.</li>
+      <li><code>.split("/")</code> da <code>["viajes", "2024", "roma.jpg"]</code>.</li>
+      <li><code>[:-1]</code> quita el último elemento, el nombre del fichero: quedan las carpetas <code>["viajes", "2024"]</code>.</li>
+    </ul>
+  </dd>
+  <dt>120–121</dt>
+  <dd>
+    <p><code>dict.setdefault(clave, valor)</code> hace dos cosas en una: si la clave ya existe, devuelve su valor; si no, guarda <code>valor</code> y lo devuelve. Así, la primera foto de <code>viajes</code> crea la carpeta y las siguientes la reutilizan. Después, <code>node</code> pasa a ser esa carpeta y el bucle baja un nivel.</p>
+    <p>En el f-string de la línea 120, <code>node['path']</code> lleva comillas simples porque el f-string usa dobles.</p>
+  </dd>
+  <dt>122</dt>
+  <dd><p>Al salir del bucle, <code>node</code> es la carpeta que contiene la foto, así que se le suma una. Si la foto está suelta en <code>fotos/</code>, el bucle no da ninguna vuelta y <code>node</code> sigue siendo la raíz.</p></dd>
+  <dt>126–129</dt>
+  <dd>
+    <p>Una función <strong>recursiva</strong>: para devolver un nodo ordenado, ordena antes cada una de sus hijas llamándose a sí misma. La recursión termina sola en las carpetas sin hijas, porque la comprensión de la línea 129 no tiene nada que recorrer.</p>
+    <ul>
+      <li><code>sorted(..., key=lambda child: child["name"].casefold())</code> ordena por nombre sin distinguir mayúsculas: sin <code>key</code>, «Viajes» iría antes que «boda», porque las mayúsculas van antes en Unicode. <code>casefold()</code> es como <code>lower()</code>, pero más completo (por ejemplo, convierte la «ß» alemana en «ss»).</li>
+      <li><code>{**node, "children": [...]}</code> crea un diccionario <strong>nuevo</strong> con todas las claves de <code>node</code> y, a continuación, sustituye <code>children</code> por la lista. Las claves posteriores ganan a las de <code>**node</code>.</li>
+    </ul>
+  </dd>
+</dl>
+
+<h2>9. El bloque <code>if __name__ == "__main__"</code></h2>
+<figure class="code">
+<figcaption>líneas 132–151</figcaption>
+<pre data-start="132"><code>if __name__ == "__main__":
+    import json
+
     # Prueba sin modelo: tres vectores al azar en una base de datos en memoria
     db = connect(":memory:")
     print("sqlite-vec", db.execute("SELECT vec_version()").fetchone()[0])
@@ -277,26 +364,32 @@ def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
     rng = np.random.default_rng(0)
     vectors = rng.normal(size=(3, DIMS))
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
-    for i, vector in enumerate(vectors):
-        add_photo(db, f"foto-{i}.jpg", None, vector)
+    paths = ["fotos/gato.jpg", "fotos/viajes/playa.jpg", "fotos/viajes/2024/roma.jpg"]
+    for path, vector in zip(paths, vectors):
+        add_photo(db, path, None, vector)
 
     query = vectors[1] + 0.01 * rng.normal(size=DIMS)  # casi igual que la foto 1
     for result in search(db, query / np.linalg.norm(query), k=3):
-        print(f"  {result['score']:.3f}  {result['path']}")</code></pre>
+        print(f"  {result['score']:.3f}  {result['path']}")
+
+    print(json.dumps(folder_tree(db, "fotos"), indent=2, ensure_ascii=False))  # el árbol de carpetas
+    print([photo["path"] for photo in folder_photos(db, "fotos/viajes")])  # sin las de viajes/2024</code></pre>
 </figure>
 <dl class="lines">
-  <dt>98</dt>
+  <dt>132</dt>
   <dd>
     <p>Cada módulo tiene la variable <code>__name__</code>. Si se importa, vale <code>"photosearch.db"</code>; si se ejecuta directamente, vale <code>"__main__"</code>. Así este bloque solo corre al lanzarlo como programa, nunca al importarlo desde <code>app.py</code>.</p>
     <p>Hay que lanzarlo con <code>python -m photosearch.db</code> y no con <code>python src/photosearch/db.py</code>. Con la segunda forma Python no sabe que el fichero pertenece a un paquete y la importación relativa de la línea 13 falla con <code>ImportError: attempted relative import with no known parent package</code>.</p>
   </dd>
-  <dt>101</dt>
+  <dt>133</dt>
+  <dd><p>Un <code>import</code> dentro del bloque: <code>json</code> solo hace falta para esta prueba, así que no se carga cuando <code>app.py</code> o <code>indexer.py</code> importan el módulo.</p></dd>
+  <dt>137</dt>
   <dd><p><code>.fetchone()[0]</code>: primera fila y primera columna. Encadenar así es cómodo cuando sabes que la consulta siempre devuelve exactamente un valor.</p></dd>
-  <dt>103</dt>
+  <dt>139</dt>
   <dd><p><code>default_rng(0)</code> crea un generador de números aleatorios con <strong>semilla</strong> 0: cada ejecución produce los mismos números. Imprescindible para que una prueba sea reproducible.</p></dd>
-  <dt>104</dt>
+  <dt>140</dt>
   <dd><p>Una matriz 3×768 de números con distribución normal: tres «fotos» inventadas.</p></dd>
-  <dt>105</dt>
+  <dt>141</dt>
   <dd>
     <p>Normaliza las tres filas a la vez gracias al <strong>broadcasting</strong> de numpy:</p>
     <ul>
@@ -307,20 +400,27 @@ def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
     <p>Sin <code>keepdims</code>, la división <code>(3, 768) / (3,)</code> fallaría, porque numpy alinea las formas por la derecha y 768 ≠ 3.</p>
     <p><code>/=</code> modifica el array en el sitio, sin crear otro.</p>
   </dd>
-  <dt>106–107</dt>
-  <dd><p><code>enumerate</code> da a la vez el índice y el elemento. Iterar sobre una matriz 2D de numpy recorre sus filas. El f-string genera <code>foto-0.jpg</code>, <code>foto-1.jpg</code>, <code>foto-2.jpg</code>.</p></dd>
-  <dt>109</dt>
-  <dd><p>Suma vectorial: la foto 1 más un poco de ruido (<code>0.01 *</code> escala cada número del ruido). Es una consulta que debería parecerse muchísimo a <code>foto-1.jpg</code>.</p></dd>
-  <dt>110</dt>
+  <dt>142–144</dt>
+  <dd><p>Tres rutas inventadas en carpetas, para poder probar también el árbol. <code>zip(paths, vectors)</code> empareja la primera ruta con el primer vector, la segunda con el segundo… Iterar sobre una matriz 2D de numpy recorre sus filas.</p></dd>
+  <dt>146</dt>
+  <dd><p>Suma vectorial: la foto 1 más un poco de ruido (<code>0.01 *</code> escala cada número del ruido). Es una consulta que debería parecerse muchísimo a <code>fotos/viajes/playa.jpg</code>.</p></dd>
+  <dt>147</dt>
   <dd><p>Se normaliza la consulta en la misma línea en que se pasa, porque <code>search</code> espera vectores de longitud 1 para que la distancia coseno sea coherente.</p></dd>
-  <dt>111</dt>
+  <dt>148</dt>
   <dd><p><code>{result['score']:.3f}</code>: dentro del f-string se usan comillas simples porque el f-string usa dobles. Hasta Python 3.12 no se podían repetir las mismas comillas dentro. <code>:.3f</code> es la <strong>especificación de formato</strong>: float con 3 decimales.</p></dd>
+  <dt>150</dt>
+  <dd><p><code>json.dumps</code> convierte el árbol en texto JSON, el mismo que recibirá la web. <code>indent=2</code> lo sangra para leerlo, y <code>ensure_ascii=False</code> deja las tildes y la «ñ» tal cual en vez de escribirlas como <code>\u00f1</code>.</p></dd>
+  <dt>151</dt>
+  <dd><p>Una comprensión que se queda solo con las rutas. Sale <code>['fotos/viajes/playa.jpg']</code>: <code>roma.jpg</code> no aparece porque está en la subcarpeta <code>2024</code>.</p></dd>
 </dl>
 
 <h2>Qué pasaría si…</h2>
 <ul>
   <li><strong>…indexas dos veces la misma ruta</strong>: la restricción <code>UNIQUE</code> de <code>path</code> hace que el <code>INSERT</code> lance <code>sqlite3.IntegrityError</code>. Por eso <code>indexer.py</code> filtra antes con <code>indexed_paths()</code>.</li>
   <li><strong>…en <code>delete_photo</code> solo borras de <code>photos</code></strong>: el vector huérfano sigue en <code>photo_vectors</code>. La búsqueda lo cuenta entre los k más cercanos, pero el <code>JOIN</code> lo descarta, así que recibirías menos resultados de los pedidos sin saber por qué.</li>
+  <li><strong>…en <code>folder_photos</code> usas <code>path LIKE ?</code> con <code>folder + "/%"</code></strong>: parece igual, pero <code>_</code> y <code>%</code> en el nombre de una carpeta hacen de comodines, y <code>fotos/prueba_1</code> devolvería también las fotos de <code>fotos/pruebaX1</code>. Además, sin la condición de <code>instr</code>, entrarían las de las subcarpetas.</li>
+  <li><strong>…quitas el <code>[:-1]</code> de la línea 119</strong>: el nombre del fichero se tomaría por una carpeta más, y el árbol tendría una «carpeta» <code>gato.jpg</code> por cada foto.</li>
+  <li><strong>…devuelves <code>tree</code> sin pasar por <code>sorted_tree</code></strong>: FastAPI convertiría <code>children</code> en un objeto JSON <code>{"viajes": {…}}</code>, no en una lista, y la web, que espera una lista, fallaría al recorrerlo.</li>
   <li><strong>…pasas un vector de 512 números</strong>: sqlite-vec rechaza la inserción porque la columna es <code>FLOAT[768]</code>.</li>
   <li><strong>…el primer <code>INSERT</code> funciona y el segundo falla</strong>: la excepción sube hasta <code>indexer.py</code>, que no la captura, y el programa se detiene sin llegar al <code>commit()</code>. Lo pendiente se descarta y no queda nada a medias. Pero si alguien capturase la excepción y después hiciera <code>commit()</code>, quedaría en <code>photos</code> una fila sin vector. Envolver las dos inserciones en <code>with db:</code> haría la pareja atómica pase lo que pase.</li>
 </ul>
@@ -333,14 +433,17 @@ def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
   <tr><td>f-string multilínea (y cuándo no usarlo en SQL)</td><td>15–26</td></tr>
   <tr><td>Uniones de tipos con <code>|</code></td><td>29, 39, 53, 77, 82</td></tr>
   <tr><td><code>sqlite3</code>: connect, row_factory, execute, executescript</td><td>30–35</td></tr>
-  <tr><td>Parámetros <code>?</code> y tupla de un elemento <code>(x,)</code></td><td>40, 49–50, 78, 83, 93</td></tr>
+  <tr><td>Parámetros <code>?</code> y tupla de un elemento <code>(x,)</code></td><td>40, 49–50, 78, 83, 93, 106</td></tr>
   <tr><td><code>lastrowid</code>, <code>fetchone</code>, <code>fetchall</code>, iterar un cursor</td><td>43, 68, 78, 87</td></tr>
   <tr><td>Valores por defecto y <code>None</code> como «sin valor»</td><td>53</td></tr>
-  <tr><td>Comprensión de lista con filtro / de diccionario</td><td>69–73, 87, 95</td></tr>
-  <tr><td>Slices</td><td>74</td></tr>
-  <tr><td>numpy: <code>astype</code>, <code>frombuffer</code>, broadcasting, semillas</td><td>43, 79, 103–110</td></tr>
-  <tr><td><code>if __name__ == "__main__"</code> y <code>python -m</code></td><td>98</td></tr>
-  <tr><td>Especificación de formato en f-strings</td><td>111</td></tr>
+  <tr><td>Comprensión de lista con filtro / de diccionario</td><td>69–73, 87, 95, 108, 129, 151</td></tr>
+  <tr><td>Slices</td><td>74, 119</td></tr>
+  <tr><td>Diccionarios como árbol: alias, <code>setdefault</code>, <code>{**d, …}</code></td><td>114–122, 129</td></tr>
+  <tr><td>Recursividad y <code>sorted</code> con <code>key=lambda</code></td><td>126–129</td></tr>
+  <tr><td><code>zip</code> e <code>import</code> local</td><td>133, 143</td></tr>
+  <tr><td>numpy: <code>astype</code>, <code>frombuffer</code>, broadcasting, semillas</td><td>43, 79, 139–147</td></tr>
+  <tr><td><code>if __name__ == "__main__"</code> y <code>python -m</code></td><td>132</td></tr>
+  <tr><td>Especificación de formato en f-strings</td><td>148</td></tr>
 </table>
 </div>
 

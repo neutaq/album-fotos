@@ -7,29 +7,34 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <p class="kicker"><span class="dot"></span>EmbeddingGemma 2 · 100% local</p>
-    <h1>Tus fotos</h1>
-    <form id="search" autocomplete="off">
-      <div id="chip" hidden>
-        <img alt="">
-        <span>Parecidas a esta</span>
-        <button type="button" aria-label="Quitar">×</button>
-      </div>
-      <input id="query" type="search" autofocus
-             placeholder="Busca lo que quieras: «un perro», «algo para cenar»… o arrastra una foto">
-    </form>
-    <div class="meta">
-      <span id="status"></span>
-      <div class="actions">
-        <button id="refresh" type="button">Actualizar fotos</button>
-        <label class="toggle"><input id="scores" type="checkbox"> Puntuaciones</label>
-      </div>
-    </div>
-    <progress id="progress" hidden></progress>
-  </header>
+  <div class="layout">
+    <aside id="tree" aria-label="Carpetas"></aside>
+    <div class="page">
+      <header>
+        <p class="kicker"><span class="dot"></span>EmbeddingGemma 2 · 100% local</p>
+        <h1>Tus fotos</h1>
+        <form id="search" autocomplete="off">
+          <div id="chip" hidden>
+            <img alt="">
+            <span>Parecidas a esta</span>
+            <button type="button" aria-label="Quitar">×</button>
+          </div>
+          <input id="query" type="search" autofocus
+                 placeholder="Busca lo que quieras: «un perro», «algo para cenar»… o arrastra una foto">
+        </form>
+        <div class="meta">
+          <span id="status"></span>
+          <div class="actions">
+            <button id="refresh" type="button">Actualizar fotos</button>
+            <label class="toggle"><input id="scores" type="checkbox"> Puntuaciones</label>
+          </div>
+        </div>
+        <progress id="progress" hidden></progress>
+      </header>
 
-  <main id="grid"></main>
+      <main id="grid"></main>
+    </div>
+  </div>
 
   <dialog id="viewer">
     <img id="viewer-img" alt="">

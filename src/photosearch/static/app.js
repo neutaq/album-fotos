@@ -6,6 +6,7 @@ const chip = $("#chip");
 const viewer = $("#viewer");
 
 let current = null; // foto abierta en el visor
+let currentFolder = null; // <summary> de la carpeta elegida en el árbol
 let lastRequest = 0; // para descartar respuestas de búsquedas que ya no importan
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -40,11 +41,13 @@ function setChip(src) {
 
 function showLatest() {
   setChip(null);
+  selectFolder(null);
   return load("/api/photos", {}, (d) => `${plural(d.results.length, "foto")} recientes`);
 }
 
 function searchText(text) {
   setChip(null);
+  selectFolder(null);
   if (!text.trim()) return showLatest();
   load(`/api/search?q=${encodeURIComponent(text)}`, {}, (d) => `${plural(d.results.length, "foto")} · ${d.ms} ms`);
 }
@@ -52,12 +55,14 @@ function searchText(text) {
 function searchSimilar(photo) {
   query.value = "";
   setChip(photo.thumb);
+  selectFolder(null);
   load(`/api/similar/${photo.id}`, {}, (d) => `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`);
 }
 
 function searchByImage(file) {
   query.value = "";
   setChip(URL.createObjectURL(file));
+  selectFolder(null);
   const body = new FormData();
   body.append("file", file);
   load("/api/search-by-image", { method: "POST", body }, (d) => `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`);
@@ -112,6 +117,47 @@ addEventListener("drop", (event) => {
   if (file?.type.startsWith("image/")) searchByImage(file);
 });
 
+// Árbol de carpetas: un <details> por carpeta, que el navegador abre y cierra sin JavaScript
+const tree = $("#tree");
+
+function selectFolder(summary) {
+  currentFolder?.classList.remove("current");
+  currentFolder = summary;
+  summary?.classList.add("current");
+}
+
+function showFolder(folder, summary) {
+  query.value = "";
+  setChip(null);
+  selectFolder(summary);
+  const url = `/api/photos?folder=${encodeURIComponent(folder.path)}`;
+  load(url, {}, (d) => `${plural(d.results.length, "foto")} en ${folder.name}`);
+}
+
+function folderNode(folder, open) {
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.innerHTML = "<span></span><small></small>";
+  summary.querySelector("span").textContent = folder.name; // textContent: el nombre no se lee como HTML
+  summary.querySelector("small").textContent = folder.count || "";
+  summary.title = folder.path; // la ruta entera, al pasar el ratón
+  summary.onclick = (event) => {
+    if (summary === currentFolder) return; // ya elegida: el clic solo la abre o la cierra
+    if (details.open) event.preventDefault(); // elegir una carpeta abierta no la cierra
+    showFolder(folder, summary);
+  };
+  details.open = open;
+  details.classList.toggle("leaf", !folder.children.length);
+  details.append(summary, ...folder.children.map((child) => folderNode(child, false))); // recursiva: cada hija, con las suyas
+  return details;
+}
+
+async function loadTree() {
+  const root = await fetch("/api/folders").then((response) => response.json());
+  selectFolder(null);
+  tree.replaceChildren(folderNode(root, true));
+}
+
 // Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
 const refresh = $("#refresh");
 const progress = $("#progress");
@@ -140,7 +186,7 @@ async function followRefresh() {
       return;
     }
     query.value = "";
-    await showLatest();
+    await Promise.all([showLatest(), loadTree()]);
     const { added, removed, total } = data.result;
     status.textContent = `${plural(added, "nueva")} · ${plural(removed, "quitada")} · ${plural(total, "foto")}`;
   } catch {
@@ -159,4 +205,5 @@ refresh.onclick = async () => {
 $("#scores").onchange = (event) => document.body.classList.toggle("show-scores", event.target.checked);
 
 showLatest();
+loadTree();
 refreshState().then((data) => data.running && followRefresh()); // si al abrir la página ya se estaba actualizando

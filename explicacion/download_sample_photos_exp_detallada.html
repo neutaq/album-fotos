@@ -23,7 +23,7 @@
 <figcaption>líneas 1–5</figcaption>
 <pre data-start="1"><code>"""Descarga fotos de ejemplo de Unsplash (vía picsum.photos) para probar sin usar las tuyas.
 
-    uv run scripts/download_sample_photos.py        # 400 fotos en sample-photos/
+    uv run scripts/download_sample_photos.py        # 400 fotos en fotos/
     uv run scripts/download_sample_photos.py 100    # solo 100
 """</code></pre>
 </figure>
@@ -38,14 +38,14 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-OUT = Path("sample-photos")
+OUT = Path("fotos")
 COUNT = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 400</code></pre>
 </figure>
 <dl class="lines">
   <dt>9</dt>
   <dd><p><code>import urllib.request</code> importa un <strong>submódulo</strong>. Hay que escribir el nombre completo: <code>import urllib</code> a secas no garantiza que <code>urllib.request</code> esté disponible.</p></dd>
   <dt>13</dt>
-  <dd><p><code>Path("sample-photos")</code> es una ruta <strong>relativa</strong>: se resuelve respecto al directorio desde el que ejecutas el script, no respecto a dónde está el fichero. Por eso el README lo lanza desde la raíz del proyecto. (Compara con <code>app.py</code>, que usa <code>__file__</code> precisamente para evitar esto.)</p></dd>
+  <dd><p><code>Path("fotos")</code> es una ruta <strong>relativa</strong>: se resuelve respecto al directorio desde el que ejecutas el script, no respecto a dónde está el fichero. Por eso el README lo lanza desde la raíz del proyecto. (Compara con <code>app.py</code>, que usa <code>__file__</code> precisamente para evitar esto.)</p></dd>
   <dt>14</dt>
   <dd>
     <p><code>sys.argv</code> es la lista de argumentos de la línea de comandos. <code>sys.argv[0]</code> es el nombre del script, así que el primer argumento del usuario está en <code>sys.argv[1]</code>.</p>
@@ -118,7 +118,7 @@ print(f"{len(list(OUT.glob('*.jpg')))} fotos en {OUT}/")</code></pre>
 </figure>
 <dl class="lines">
   <dt>36</dt>
-  <dd><p>Aquí no se usa <code>parents=True</code> porque <code>sample-photos</code> cuelga directamente del directorio actual, que ya existe.</p></dd>
+  <dd><p>Aquí no se usa <code>parents=True</code> porque <code>fotos</code> cuelga directamente del directorio actual, que ya existe.</p></dd>
   <dt>37</dt>
   <dd>
     <p><code>ThreadPoolExecutor(max_workers=12)</code> crea un grupo de 12 hilos reutilizables. Usarlo con <code>with</code> hace que, al salir del bloque, se espere a que terminen todas las tareas y se cierren los hilos.</p>

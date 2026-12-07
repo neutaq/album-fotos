@@ -93,7 +93,7 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     try_cmd.set_defaults(func=cmd_try)
 
     index_cmd = commands.add_parser("index", help="indexa una carpeta de fotos")
-    index_cmd.add_argument("folder")
+    index_cmd.add_argument("folder", nargs="?", default="fotos", help="por defecto, fotos")
     index_cmd.set_defaults(func=cmd_index)
 
     serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8000")
@@ -106,14 +106,15 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
 <p><code>argparse</code> es la biblioteca estándar de Python para la línea de comandos. El patrón es:</p>
 <ul>
   <li><code>--data</code> es una opción <strong>global</strong>, va antes del subcomando: <code>photosearch --data otra-carpeta index fotos/</code>.</li>
-  <li><code>add_subparsers</code> crea los subcomandos; cada uno define sus argumentos. <code>nargs="+"</code> significa «uno o más».</li>
+  <li><code>add_subparsers</code> crea los subcomandos; cada uno define sus argumentos. <code>nargs="+"</code> significa «uno o más», y <code>nargs="?"</code>, «cero o uno»: por eso <code>photosearch index</code> sin carpeta usa el <code>default</code>, <code>fotos</code>.</li>
   <li><code>set_defaults(func=...)</code> asocia cada subcomando con su función. Después de parsear, <code>args.func(args)</code> llama a la que toque. Así se evita un <code>if/elif</code> por cada comando.</li>
 </ul>
 
 <h2>Pruébalo</h2>
 <pre class="shell">uv run photosearch --help
-uv run photosearch try "un paisaje nevado" sample-photos/*.jpg | head
-uv run photosearch --data data-pruebas index sample-photos
+uv run photosearch try "un paisaje nevado" fotos/*.jpg | head
+uv run photosearch index                          # igual que: photosearch index fotos
+uv run photosearch --data data-pruebas index fotos/viajes
 uv run photosearch --data data-pruebas serve --port 8001</pre>
 
 <h2>Para pensar</h2>

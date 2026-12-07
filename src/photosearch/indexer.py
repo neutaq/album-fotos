@@ -1,5 +1,6 @@
 """Paso 3 · Indexar: recorrer una carpeta, calcular el vector de cada foto y guardarlo."""
 
+import os
 import time
 from pathlib import Path
 from typing import BinaryIO
@@ -20,7 +21,12 @@ DATE_TAKEN = 36867  # DateTimeOriginal
 
 
 def find_photos(folder: Path) -> list[Path]:
-    return sorted(path for path in folder.rglob("*") if path.suffix.lower() in EXTENSIONS)
+    return sorted(path for path in folder.rglob("*") if path.suffix.lower() in EXTENSIONS)  # rglob: también subcarpetas
+
+
+def relative_path(path: Path) -> str:
+    """Ruta relativa a la carpeta de trabajo, con «/»: vale igual en Linux, macOS y Windows."""
+    return Path(os.path.relpath(path)).as_posix()  # fotos/viajes/playa.jpg
 
 
 def load_photo(source: Path | BinaryIO) -> tuple[Image.Image, str | None]:
@@ -34,12 +40,16 @@ def load_photo(source: Path | BinaryIO) -> tuple[Image.Image, str | None]:
 
 
 def index_folder(folder: Path, data_dir: Path) -> None:
+    if not folder.is_dir():
+        raise SystemExit(f"No encuentro la carpeta {folder}")
+    if not Path(os.path.abspath(folder)).is_relative_to(Path.cwd()):  # si no, la ruta relativa empezaría por ..
+        raise SystemExit(f"La carpeta {folder} tiene que estar dentro de {Path.cwd()}")
     thumbs = data_dir / "thumbs"
     thumbs.mkdir(parents=True, exist_ok=True)
     db = store.connect(data_dir / "photos.db")
 
     already_indexed = store.indexed_paths(db)
-    pending = [path for path in find_photos(folder) if str(path.resolve()) not in already_indexed]
+    pending = [path for path in find_photos(folder) if relative_path(path) not in already_indexed]
     print(f"{len(pending)} fotos nuevas en {folder}")
     if not pending:
         return
@@ -52,14 +62,14 @@ def index_folder(folder: Path, data_dir: Path) -> None:
             try:
                 photos.append((path, *load_photo(path)))
             except Exception as error:  # archivo dañado o formato que Pillow no entiende
-                print(f"\n  Me salto {path.name}: {error}")
+                print(f"\n  Me salto {relative_path(path)}: {error}")
         if not photos:
             continue
 
         vectors = embedder.embed_images([image for _, image, _ in photos])
 
         for (path, image, taken_at), vector in zip(photos, vectors):
-            photo_id = store.add_photo(db, str(path.resolve()), taken_at, vector)
+            photo_id = store.add_photo(db, relative_path(path), taken_at, vector)
             image.thumbnail((THUMB_SIZE, THUMB_SIZE))
             image.save(thumbs / f"{photo_id}.jpg", quality=85)
         db.commit()

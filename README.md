@@ -21,22 +21,22 @@ El paso a paso está explicado en [este vídeo](https://www.youtube.com/watch?v=
 
 ```bash
 uv sync
-uv run scripts/download_sample_photos.py   # 400 fotos de Unsplash para probar
-uv run photosearch index sample-photos      # o la carpeta con tus fotos
+uv run scripts/download_sample_photos.py   # 400 fotos de Unsplash en fotos/
+uv run photosearch index                    # indexa fotos/ y todas sus subcarpetas
 uv run photosearch serve                    # http://127.0.0.1:8000
 ```
+
+Pon tus fotos dentro de `fotos/`, organizadas en las subcarpetas que quieras. En la base de datos se guardan rutas relativas con `/` (`fotos/viajes/playa.jpg`), que valen igual en Linux, macOS y Windows. Por eso hay que lanzar `index` y `serve` desde la carpeta que contiene `fotos/` y `data/`.
 
 En la web puedes buscar mientras escribes, abrir una foto y pedir «más como esta», o arrastrar una imagen desde el escritorio para encontrar las parecidas. El indexado solo procesa las fotos nuevas, así que puedes relanzarlo cuando añadas más.
 
 ## El código, paso a paso
 
-Cada paso tiene su tag (`git checkout paso-1`) y se puede ejecutar por separado.
-
 | Paso | Archivo | Qué hace |
 |---|---|---|
-| 1 | [`embedder.py`](src/photosearch/embedder.py) | Carga el modelo y convierte fotos y textos en vectores. Pruébalo con `uv run photosearch try "un perro" sample-photos/unsplash-237.jpg sample-photos/unsplash-10.jpg` |
+| 1 | [`embedder.py`](src/photosearch/embedder.py) | Carga el modelo y convierte fotos y textos en vectores. Pruébalo con `uv run photosearch try "un perro" fotos/unsplash-237.jpg fotos/unsplash-10.jpg` |
 | 2 | [`db.py`](src/photosearch/db.py) | Tabla `photos`, tabla vectorial `photo_vectors` y la búsqueda de vecinos en SQL. Pruébalo con `uv run python -m photosearch.db` |
-| 3 | [`indexer.py`](src/photosearch/indexer.py) | Recorre una carpeta, calcula los vectores por lotes y guarda miniaturas |
+| 3 | [`indexer.py`](src/photosearch/indexer.py) | Recorre `fotos/` y sus subcarpetas, calcula los vectores por lotes y guarda miniaturas |
 | 4 | [`app.py`](src/photosearch/app.py) y [`static/`](src/photosearch/static) | La API con FastAPI y la web |
 
 ## Ajustes que importan

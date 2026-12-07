@@ -41,7 +41,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
 );
 """</code></pre>
 </figure>
-<p><strong><code>photos</code></strong> es una tabla SQL de toda la vida: un identificador, la ruta absoluta del fichero (única, para no indexar dos veces la misma foto) y la fecha en que se tomó (puede ser <code>NULL</code> si la foto no tiene EXIF).</p>
+<p><strong><code>photos</code></strong> es una tabla SQL de toda la vida: un identificador, la ruta del fichero, relativa a la carpeta de trabajo y con <code>/</code> (<code>fotos/viajes/playa.jpg</code>; la calcula <code>indexer.py</code>), única para no indexar dos veces la misma foto, y la fecha en que se tomó (puede ser <code>NULL</code> si la foto no tiene EXIF).</p>
 <p><strong><code>photo_vectors</code></strong> es una <strong>tabla virtual</strong>: parece una tabla, pero por dentro la gestiona sqlite-vec con su módulo <code>vec0</code>, optimizado para vectores. Cada fila tiene el mismo <code>photo_id</code> que en <code>photos</code> y un vector de 768 floats.</p>
 <ul>
   <li><code>FLOAT[{DIMS}]</code>: el f-string mete aquí el 768 de <code>embedder.py</code>. El tamaño queda fijado al crear la tabla.</li>

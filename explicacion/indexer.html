@@ -11,24 +11,25 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/indexer.py · 69 líneas</p>
+<p class="crumb">src/photosearch/indexer.py · 79 líneas</p>
 <h1>Paso 3 · <code>indexer.py</code></h1>
 <p class="lede">El pipeline de indexado: recorre una carpeta, prepara cada foto, calcula sus vectores por lotes y los guarda junto con una miniatura.</p>
-<ul class="tags"><li>pipeline de datos</li><li>Pillow</li><li>EXIF</li><li>batching</li><li>indexado incremental</li></ul>
+<ul class="tags"><li>pipeline de datos</li><li>Pillow</li><li>EXIF</li><li>batching</li><li>indexado incremental</li><li>rutas relativas</li></ul>
 
 <h2>Dónde encaja</h2>
 <ul>
   <li><strong>Lo usan</strong>: <code>cli.py</code> (comando <code>index</code>) llama a <code>index_folder()</code>; <code>app.py</code> reutiliza <code>load_photo()</code> para las imágenes que se suben y para convertir HEIC.</li>
   <li><strong>Usa</strong>: <code>Embedder</code> de <code>embedder.py</code> y las funciones de <code>db.py</code>.</li>
-  <li><strong>Escribe</strong>: <code>data/photos.db</code> y <code>data/thumbs/&lt;id&gt;.jpg</code>.</li>
+  <li><strong>Lee</strong>: la carpeta <code>fotos/</code> (o la que le pases) y todas sus subcarpetas.</li>
+  <li><strong>Escribe</strong>: <code>data/photos.db</code>, con rutas relativas como <code>fotos/viajes/playa.jpg</code>, y <code>data/thumbs/&lt;id&gt;.jpg</code>.</li>
 </ul>
 
 <h2>Recorrido por el código</h2>
 
 <h3>Configuración</h3>
 <figure class="code">
-<figcaption>líneas 7–19</figcaption>
-<pre data-start="7"><code>from PIL import Image, ImageOps
+<figcaption>líneas 8–20</figcaption>
+<pre data-start="8"><code>from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 
 from . import db as store
@@ -50,16 +51,33 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Encontrar las fotos</h3>
 <figure class="code">
-<figcaption>líneas 22–23</figcaption>
-<pre data-start="22"><code>def find_photos(folder: Path) -&gt; list[Path]:
-    return sorted(path for path in folder.rglob("*") if path.suffix.lower() in EXTENSIONS)</code></pre>
+<figcaption>líneas 23–24</figcaption>
+<pre data-start="23"><code>def find_photos(folder: Path) -&gt; list[Path]:
+    return sorted(path for path in folder.rglob("*") if path.suffix.lower() in EXTENSIONS)  # rglob: también subcarpetas</code></pre>
 </figure>
-<p><code>rglob("*")</code> recorre la carpeta <strong>y todas sus subcarpetas</strong>. Se filtra por extensión (en minúsculas, para aceptar <code>.JPG</code>) y se ordena para que el proceso sea predecible.</p>
+<p><code>rglob("*")</code> recorre la carpeta <strong>y todas sus subcarpetas</strong>, a cualquier profundidad: <code>fotos/a.jpg</code>, <code>fotos/viajes/b.jpg</code> y <code>fotos/viajes/2024/c.jpg</code> salen todas. Se filtra por extensión (en minúsculas, para aceptar <code>.JPG</code>) y se ordena para que el proceso sea predecible.</p>
+
+<h3>Guardar rutas relativas</h3>
+<figure class="code">
+<figcaption>líneas 27–29</figcaption>
+<pre data-start="27" data-hl="29"><code>def relative_path(path: Path) -&gt; str:
+    """Ruta relativa a la carpeta de trabajo, con «/»: vale igual en Linux, macOS y Windows."""
+    return Path(os.path.relpath(path)).as_posix()  # fotos/viajes/playa.jpg</code></pre>
+</figure>
+<p>Esta función decide <strong>qué texto se guarda</strong> en la columna <code>path</code> de la base de datos. Hace dos cosas:</p>
+<ol class="steps">
+  <li><strong><code>os.path.relpath(path)</code></strong> expresa la ruta respecto a la <strong>carpeta de trabajo</strong> (desde la que lanzas el programa, la que contiene <code>fotos/</code> y <code>data/</code>). Además la normaliza: <code>./fotos/a.jpg</code> y <code>fotos/a.jpg</code> quedan igual, así el indexado incremental no las cuenta como dos fotos distintas.</li>
+  <li><strong><code>.as_posix()</code></strong> escribe la ruta con <code>/</code> aunque estés en Windows, donde el separador nativo es <code>\</code>. Python y Windows aceptan <code>/</code>, así que <code>fotos/viajes/playa.jpg</code> funciona en los dos sistemas.</li>
+</ol>
+<div class="box info">
+  <span class="label">Por qué relativas</span>
+  <p>Una ruta absoluta (<code>/home/ana/proyecto/fotos/a.jpg</code>) deja de valer en cuanto mueves la carpeta, la copias a otro ordenador o empaquetas el programa como ejecutable. Una relativa (<code>fotos/a.jpg</code>) solo depende de que <code>fotos/</code> y <code>data/</code> sigan juntas. A cambio, el programa tiene que arrancarse siempre desde esa carpeta: <code>app.py</code> abre <code>Path(photo["path"])</code>, que Python resuelve respecto a la carpeta de trabajo.</p>
+</div>
 
 <h3>Abrir y preparar una foto</h3>
 <figure class="code">
-<figcaption>líneas 26–33</figcaption>
-<pre data-start="26" data-hl="28,32"><code>def load_photo(source: Path | BinaryIO) -&gt; tuple[Image.Image, str | None]:
+<figcaption>líneas 32–39</figcaption>
+<pre data-start="32" data-hl="34,38"><code>def load_photo(source: Path | BinaryIO) -&gt; tuple[Image.Image, str | None]:
     image = Image.open(source)
     image.draft("RGB", (1024, 1024))  # en JPEG decodifica ya reducida: mucho más rápido
     taken_at = image.getexif().get_ifd(EXIF_IFD).get(DATE_TAKEN)  # "2026:07:15 18:32:10"
@@ -83,24 +101,29 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>El bucle de indexado</h3>
 <figure class="code">
-<figcaption>líneas 36–45 · preparación e indexado incremental</figcaption>
-<pre data-start="36" data-hl="41-42"><code>def index_folder(folder: Path, data_dir: Path) -&gt; None:
+<figcaption>líneas 42–55 · comprobaciones, preparación e indexado incremental</figcaption>
+<pre data-start="42" data-hl="45,51-52"><code>def index_folder(folder: Path, data_dir: Path) -&gt; None:
+    if not folder.is_dir():
+        raise SystemExit(f"No encuentro la carpeta {folder}")
+    if not Path(os.path.abspath(folder)).is_relative_to(Path.cwd()):  # si no, la ruta relativa empezaría por ..
+        raise SystemExit(f"La carpeta {folder} tiene que estar dentro de {Path.cwd()}")
     thumbs = data_dir / "thumbs"
     thumbs.mkdir(parents=True, exist_ok=True)
     db = store.connect(data_dir / "photos.db")
 
     already_indexed = store.indexed_paths(db)
-    pending = [path for path in find_photos(folder) if str(path.resolve()) not in already_indexed]
+    pending = [path for path in find_photos(folder) if relative_path(path) not in already_indexed]
     print(f"{len(pending)} fotos nuevas en {folder}")
     if not pending:
         return</code></pre>
 </figure>
-<p><strong>Indexado incremental</strong>: se comparan las rutas encontradas con las ya guardadas y solo se procesan las nuevas. <code>path.resolve()</code> convierte la ruta en absoluta, para que <code>sample-photos/a.jpg</code> y <code>./sample-photos/a.jpg</code> cuenten como la misma.</p>
+<p><strong>Comprobaciones</strong>: antes de nada se mira que la carpeta exista y que esté <strong>dentro</strong> de la carpeta de trabajo. Si estuviera fuera (<code>/media/disco/fotos</code>), su ruta relativa empezaría por <code>../</code> y dejaría de tener sentido en cuanto arrancaras el programa desde otro sitio. <code>SystemExit</code> termina el programa con el mensaje, sin el volcado de error de una excepción normal.</p>
+<p><strong>Indexado incremental</strong>: se comparan las rutas encontradas con las ya guardadas y solo se procesan las nuevas. Las dos se escriben con <code>relative_path()</code>, así que <code>fotos/a.jpg</code> y <code>./fotos/a.jpg</code> cuentan como la misma.</p>
 <p>Fíjate en que el <code>Embedder</code> se crea <strong>después</strong> de este <code>return</code>: si no hay nada que hacer, no se pierde tiempo cargando el modelo.</p>
 
 <figure class="code">
-<figcaption>líneas 47–69 · lotes, vectores, guardado y progreso</figcaption>
-<pre data-start="47" data-hl="59,65"><code>    embedder = Embedder()
+<figcaption>líneas 57–79 · lotes, vectores, guardado y progreso</figcaption>
+<pre data-start="57" data-hl="69,75"><code>    embedder = Embedder()
     start = time.perf_counter()
     for i in range(0, len(pending), BATCH_SIZE):
         photos = []
@@ -108,14 +131,14 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
             try:
                 photos.append((path, *load_photo(path)))
             except Exception as error:  # archivo dañado o formato que Pillow no entiende
-                print(f"\n  Me salto {path.name}: {error}")
+                print(f"\n  Me salto {relative_path(path)}: {error}")
         if not photos:
             continue
 
         vectors = embedder.embed_images([image for _, image, _ in photos])
 
         for (path, image, taken_at), vector in zip(photos, vectors):
-            photo_id = store.add_photo(db, str(path.resolve()), taken_at, vector)
+            photo_id = store.add_photo(db, relative_path(path), taken_at, vector)
             image.thumbnail((THUMB_SIZE, THUMB_SIZE))
             image.save(thumbs / f"{photo_id}.jpg", quality=85)
         db.commit()
@@ -126,11 +149,11 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 </figure>
 <ol class="steps">
   <li><strong>Lotes de 16</strong>: <code>range(0, n, 16)</code> da 0, 16, 32… y <code>pending[i : i + 16]</code> coge cada trozo.</li>
-  <li><strong>Tolerancia a errores</strong>: si una foto está dañada se avisa y se sigue. Con miles de fotos personales, siempre hay alguna rota; sin este <code>try</code> el indexado moriría a mitad.</li>
+  <li><strong>Tolerancia a errores</strong>: si una foto está dañada se avisa (con su ruta relativa, para que sepas en qué subcarpeta está) y se sigue. Con miles de fotos personales, siempre hay alguna rota; sin este <code>try</code> el indexado moriría a mitad.</li>
   <li><strong><code>(path, *load_photo(path))</code></strong>: el <code>*</code> desempaqueta la tupla <code>(imagen, fecha)</code>, así cada elemento queda <code>(ruta, imagen, fecha)</code>.</li>
-  <li><strong>Una llamada al modelo por lote</strong> (línea 59): las 16 imágenes pasan juntas por la GPU.</li>
+  <li><strong>Una llamada al modelo por lote</strong> (línea 69): las 16 imágenes pasan juntas por la GPU.</li>
   <li><strong>Guardado</strong>: <code>zip</code> empareja cada foto con su vector. La miniatura se llama como el id de la base de datos, así la web la encuentra en <code>/thumbs/&lt;id&gt;.jpg</code> sin guardar su ruta. <code>thumbnail()</code> reduce manteniendo la proporción (el lado mayor queda en 512 px).</li>
-  <li><strong><code>commit()</code> por lote</strong> (línea 65): si interrumpes con <kbd>Ctrl</kbd>+<kbd>C</kbd> no pierdes lo ya hecho, y al relanzar el indexado incremental sigue por donde iba.</li>
+  <li><strong><code>commit()</code> por lote</strong> (línea 75): si interrumpes con <kbd>Ctrl</kbd>+<kbd>C</kbd> no pierdes lo ya hecho, y al relanzar el indexado incremental sigue por donde iba.</li>
   <li><strong>Progreso</strong>: <code>\r</code> vuelve al principio de la línea y la sobrescribe, y <code>flush=True</code> lo muestra al momento.</li>
 </ol>
 
@@ -140,16 +163,25 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 </div>
 
 <h2>Pruébalo</h2>
-<pre class="shell">uv run photosearch index sample-photos
-# 400 fotos nuevas en sample-photos
+<pre class="shell">uv run photosearch index              # sin carpeta: usa fotos/
+# 400 fotos nuevas en fotos
 #   400/400 · 26.1 fotos/s
 
-uv run photosearch index sample-photos
-# 0 fotos nuevas en sample-photos     ← incremental: no repite trabajo</pre>
+uv run photosearch index
+# 0 fotos nuevas en fotos     ← incremental: no repite trabajo
+
+mkdir -p fotos/viajes/2024 &amp;&amp; cp fotos/unsplash-0.jpg fotos/viajes/2024/copia.jpg
+uv run photosearch index
+# 1 fotos nuevas en fotos     ← la encuentra en la subcarpeta
+
+uv run photosearch index /tmp
+# La carpeta /tmp tiene que estar dentro de …</pre>
+<p>Para ver qué rutas se han guardado: <code>sqlite3 data/photos.db "SELECT path FROM photos LIMIT 5"</code>. Todas empiezan por <code>fotos/</code>.</p>
 
 <h2>Para pensar</h2>
 <ul>
   <li>Ahora mismo la CPU abre las fotos y luego la GPU las procesa, por turnos. ¿Cómo usarías un <code>ThreadPoolExecutor</code> para ir abriendo el siguiente lote mientras la GPU calcula el actual?</li>
+  <li>Si mueves una foto de <code>fotos/</code> a <code>fotos/viajes/</code>, su ruta cambia y se indexa otra vez como nueva, mientras la fila vieja apunta a un fichero que ya no existe. ¿Cómo limpiarías las filas huérfanas?</li>
   <li>Si cambias una foto sin cambiarle el nombre, no se reindexa. ¿Qué guardarías en la tabla para detectarlo? (Pista: fecha de modificación o un hash.)</li>
   <li>Prueba distintos <code>BATCH_SIZE</code> (4, 16, 64) y mide fotos/s. ¿Dónde está el punto óptimo en tu máquina?</li>
 </ul>

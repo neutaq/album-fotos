@@ -17,7 +17,7 @@
 <ul class="tags"><li>urllib</li><li>paginación</li><li>ThreadPoolExecutor</li><li>datos de prueba</li></ul>
 
 <h2>Dónde encaja</h2>
-<p>No forma parte del paquete <code>photosearch</code>: vive en <code>scripts/</code> y no importa nada del proyecto. Solo usa la biblioteca estándar de Python, así que funciona sin instalar nada. Crea la carpeta <code>sample-photos/</code>, que después indexas con <code>photosearch index sample-photos</code>.</p>
+<p>No forma parte del paquete <code>photosearch</code>: vive en <code>scripts/</code> y no importa nada del proyecto. Solo usa la biblioteca estándar de Python, así que funciona sin instalar nada. Crea la carpeta <code>fotos/</code>, que después indexas con <code>photosearch index</code>. Es la misma carpeta donde puedes poner tus propias fotos, organizadas en subcarpetas si quieres.</p>
 
 <div class="box ai">
   <span class="label">Por qué importa</span>
@@ -31,7 +31,7 @@
 <figcaption>líneas 1–14</figcaption>
 <pre data-start="1"><code>"""Descarga fotos de ejemplo de Unsplash (vía picsum.photos) para probar sin usar las tuyas.
 
-    uv run scripts/download_sample_photos.py        # 400 fotos en sample-photos/
+    uv run scripts/download_sample_photos.py        # 400 fotos en fotos/
     uv run scripts/download_sample_photos.py 100    # solo 100
 """
 
@@ -41,7 +41,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-OUT = Path("sample-photos")
+OUT = Path("fotos")
 COUNT = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 400</code></pre>
 </figure>
 <p><code>sys.argv</code> es la lista de argumentos de la línea de comandos (<code>sys.argv[0]</code> es el nombre del script). Si pasas un número, se descargan esas fotos; si no, 400. Para algo tan simple no hace falta <code>argparse</code>.</p>
@@ -86,7 +86,7 @@ print(f"{len(list(OUT.glob('*.jpg')))} fotos en {OUT}/")</code></pre>
 
 <h2>Pruébalo</h2>
 <pre class="shell">uv run scripts/download_sample_photos.py 50
-# 50 fotos en sample-photos/</pre>
+# 50 fotos en fotos/</pre>
 
 </main>
 </div>

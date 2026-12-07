@@ -5,4 +5,4 @@ __pycache__/
 
 # Índice, miniaturas y fotos de ejemplo: se generan en local
 data/
-sample-photos/
+fotos/

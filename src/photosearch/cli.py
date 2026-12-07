@@ -54,7 +54,7 @@ def main() -> None:
     try_cmd.set_defaults(func=cmd_try)
 
     index_cmd = commands.add_parser("index", help="indexa una carpeta de fotos")
-    index_cmd.add_argument("folder")
+    index_cmd.add_argument("folder", nargs="?", default="fotos", help="por defecto, fotos")
     index_cmd.set_defaults(func=cmd_index)
 
     serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8000")

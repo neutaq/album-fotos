@@ -31,7 +31,8 @@ src/photosearch/
   app.py        Paso 4: API FastAPI y ficheros estáticos
   cli.py        comandos photosearch try | index | serve
   static/       index.html, app.js, style.css
-scripts/download_sample_photos.py   400 fotos de prueba en sample-photos/
+scripts/download_sample_photos.py   400 fotos de prueba en fotos/
+fotos/          fotos que se indexan, con subcarpetas; no está en git
 data/           photos.db y thumbs/<id>.jpg; se genera al indexar y no está en git
 
 explicacion/
@@ -49,7 +50,7 @@ explicacion/
 uv sync
 uv run scripts/download_sample_photos.py      # fotos de prueba
 uv run photosearch try "un perro" foto1.jpg foto2.jpg
-uv run photosearch index sample-photos
+uv run photosearch index                      # por defecto, fotos/ y sus subcarpetas
 uv run photosearch serve                      # http://127.0.0.1:8000
 uv run python -m photosearch.db               # prueba de db.py sin modelo
 ```
@@ -62,7 +63,7 @@ uv run python -m photosearch.db               # prueba de db.py sin modelo
 - Los identificadores del código están en inglés (`embed_query`, `photo_id`, `pending`).
 - Comillas angulares para citar: «un perro en la playa», «más como esta».
 - Coma decimal en la prosa («1,6 GB», «0,60 a 0,75»). En el código, punto.
-- Los commits siguen los pasos del proyecto («Paso 3: indexar una carpeta de fotos»), y cada paso tiene un tag `paso-N`.
+- La historia de git empieza en un único commit, «Código origen de Antonio Leiva», en `main`. El trabajo propio va en ramas aparte.
 
 ### Código de la aplicación
 
@@ -71,6 +72,7 @@ uv run python -m photosearch.db               # prueba de db.py sin modelo
 - Anotaciones de tipo modernas (`Path | str`, `list[dict]`, `X | None`).
 - Las importaciones pesadas (torch, Pillow, uvicorn) van dentro de las funciones de `cli.py`.
 - SQL siempre con parámetros `?`. Las f-strings solo se usan en SQL para constantes del propio código (`DIMS`).
+- Las rutas de `photos.path` son relativas a la carpeta de trabajo y usan `/` (`fotos/viajes/playa.jpg`); las calcula `relative_path()` en `indexer.py`. Nunca se guardan rutas absolutas, para que la base de datos valga en Linux y en Windows y en un futuro ejecutable.
 - `DIMS` solo se define en `embedder.py`. Si cambia, hay que borrar `data/` y volver a indexar.
 
 ### Manual (`explicacion/`)

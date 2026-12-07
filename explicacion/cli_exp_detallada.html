@@ -141,7 +141,7 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     try_cmd.set_defaults(func=cmd_try)
 
     index_cmd = commands.add_parser("index", help="indexa una carpeta de fotos")
-    index_cmd.add_argument("folder")
+    index_cmd.add_argument("folder", nargs="?", default="fotos", help="por defecto, fotos")
     index_cmd.set_defaults(func=cmd_index)
 
     serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8000")
@@ -171,6 +171,11 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
   </dd>
   <dt>54</dt>
   <dd><p><code>set_defaults(func=cmd_try)</code> añade a <code>args</code> un atributo <code>func</code> cuyo valor es <strong>la propia función</strong> (sin paréntesis: no se llama, se guarda). En Python las funciones son objetos como cualquier otro.</p></dd>
+  <dt>57</dt>
+  <dd>
+    <p><code>nargs="?"</code> convierte <code>folder</code> en un posicional <strong>opcional</strong>: puede aparecer una vez o ninguna. Si no aparece, vale <code>default</code>. Así <code>photosearch index</code> indexa <code>fotos</code>, y <code>photosearch index fotos/viajes</code> solo esa subcarpeta.</p>
+    <p><code>help</code> es el texto que muestra <code>photosearch index --help</code> junto al argumento. El valor por defecto es <code>"fotos"</code>, una ruta relativa: se busca en la carpeta desde la que lanzas el programa, que es también la que <code>indexer.py</code> usa como base para guardar las rutas.</p>
+  </dd>
   <dt>61</dt>
   <dd><p><code>type=int</code>: argparse llama a <code>int("8001")</code> por ti. Si escribes <code>--port abc</code>, muestra un error claro. <code>type</code> acepta cualquier función que reciba una cadena: también podrías poner <code>type=Path</code>.</p></dd>
 </dl>

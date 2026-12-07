@@ -1,6 +1,6 @@
 """Descarga fotos de ejemplo de Unsplash (vía picsum.photos) para probar sin usar las tuyas.
 
-    uv run scripts/download_sample_photos.py        # 400 fotos en sample-photos/
+    uv run scripts/download_sample_photos.py        # 400 fotos en fotos/
     uv run scripts/download_sample_photos.py 100    # solo 100
 """
 
@@ -10,7 +10,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-OUT = Path("sample-photos")
+OUT = Path("fotos")
 COUNT = int(sys.argv[1]) if len(sys.argv) > 1 else 400
 
 

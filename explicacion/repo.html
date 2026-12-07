@@ -53,14 +53,14 @@ __pycache__/
 
 # Índice, miniaturas y fotos de ejemplo: se generan en local
 data/
-sample-photos/</code></pre>
+fotos/</code></pre>
 </figure>
 <ul>
   <li><strong><code>.venv/</code></strong>: el entorno virtual con todas las bibliotecas (varios GB con PyTorch). Se recrea con <code>uv sync</code>.</li>
   <li><strong><code>__pycache__/</code>, <code>*.pyc</code></strong>: bytecode que Python genera para arrancar más rápido.</li>
   <li><strong><code>.DS_Store</code></strong>: ficheros ocultos que crea el Finder de macOS.</li>
   <li><strong><code>data/</code></strong>: la base de datos y las miniaturas. Se generan al indexar, dependen de las fotos de cada uno y pueden contener rutas personales.</li>
-  <li><strong><code>sample-photos/</code></strong>: las fotos de ejemplo. Se descargan con el script y no se redistribuyen en el repositorio.</li>
+  <li><strong><code>fotos/</code></strong>: las fotos que se indexan, las de ejemplo o las tuyas. Las de ejemplo se descargan con el script y no se redistribuyen en el repositorio; las tuyas son personales.</li>
 </ul>
 <p>La regla general: a git va lo que <em>no se puede regenerar</em> (código, configuración, <code>uv.lock</code>); fuera queda lo que se genera (entornos, cachés, índices, datos descargados). El modelo tampoco se sube: lo guarda la caché de Hugging Face fuera del proyecto.</p>
 

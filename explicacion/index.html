@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manual · Local Photo Search</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">explicacion / index.html</p>
+<h1>Local Photo Search: cómo funciona por dentro</h1>
+<p class="lede">Un buscador de fotos que entiende frases como «un perro en la playa» y funciona entero en tu ordenador. Este manual recorre el proyecto fichero a fichero y explica las ideas de ingeniería de IA que hay detrás.</p>
+<ul class="tags">
+  <li>embeddings multimodales</li><li>búsqueda vectorial</li><li>SQLite + sqlite-vec</li><li>FastAPI</li><li>HTML/JS sin frameworks</li>
+</ul>
+
+<h2>Qué hace la aplicación</h2>
+<p>Le das una carpeta con fotos. La aplicación las «lee» con un modelo de IA y guarda, por cada foto, una lista de 768 números que resume su contenido. Después puedes:</p>
+<ul>
+  <li><strong>Buscar por texto</strong>: escribes «algo para cenar» y aparecen fotos de comida, aunque ninguna se llame así ni tenga etiquetas.</li>
+  <li><strong>Buscar «más como esta»</strong>: abres una foto y pides las parecidas.</li>
+  <li><strong>Buscar por imagen</strong>: arrastras una foto desde el escritorio y aparecen las de tu colección que se le parecen.</li>
+</ul>
+<p>Nada sale de tu máquina: el modelo (EmbeddingGemma 2, de Google) se descarga una vez y se ejecuta en local. Los datos viven en un único fichero SQLite.</p>
+
+<h2>La idea clave en un párrafo</h2>
+<p>El modelo convierte <em>cualquier</em> cosa, sea una frase o una foto, en un <strong>vector</strong>: un punto en un espacio de 768 dimensiones. Está entrenado para que las cosas que significan lo mismo caigan cerca, da igual si son texto o imagen. Buscar es entonces un problema geométrico: convierte la consulta en un punto y devuelve las fotos cuyos puntos están más cerca. Esto se llama <strong>búsqueda semántica</strong> o <strong>búsqueda vectorial</strong>, y es la misma pieza que usan los sistemas RAG con documentos.</p>
+<p>Si estos términos te suenan nuevos, lee primero <a href="conceptos.html">Conceptos de IA</a>.</p>
+
+<h2>Arquitectura</h2>
+<p>La aplicación tiene dos momentos bien separados: <strong>indexar</strong> (lento, se hace una vez por foto) y <strong>buscar</strong> (rápido, se hace muchas veces).</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 860 400" role="img" aria-label="Diagrama de flujo de indexado y búsqueda">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="arrowhead" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+
+  <text class="tm" x="10" y="22">INDEXAR · photosearch index &lt;carpeta&gt;</text>
+  <rect class="n" x="10" y="36" width="140" height="62" rx="8"/>
+  <text class="tb" x="80" y="62" text-anchor="middle">Carpeta</text>
+  <text class="tm" x="80" y="82" text-anchor="middle">.jpg .png .heic…</text>
+
+  <rect class="n" x="190" y="36" width="140" height="62" rx="8"/>
+  <text class="tb" x="260" y="62" text-anchor="middle">indexer.py</text>
+  <text class="tm" x="260" y="82" text-anchor="middle">abre, endereza, lotes</text>
+
+  <rect class="n-ai" x="370" y="36" width="160" height="62" rx="8"/>
+  <text class="tb" x="450" y="62" text-anchor="middle">embedder.py</text>
+  <text class="tm" x="450" y="82" text-anchor="middle">EmbeddingGemma 2</text>
+
+  <rect class="n-ok" x="570" y="36" width="170" height="62" rx="8"/>
+  <text class="tb" x="655" y="62" text-anchor="middle">db.py</text>
+  <text class="tm" x="655" y="82" text-anchor="middle">data/photos.db</text>
+
+  <path class="a" d="M150,67 H186"/>
+  <path class="a" d="M330,67 H366"/>
+  <path class="a" d="M530,67 H566"/>
+  <text class="tm" x="548" y="30" text-anchor="middle">768 nº</text>
+  <path class="a" d="M260,98 V130 H655 V102" stroke-dasharray="4 3"/>
+  <text class="tm" x="460" y="146" text-anchor="middle">miniaturas → data/thumbs/&lt;id&gt;.jpg</text>
+
+  <text class="tm" x="10" y="196">BUSCAR · photosearch serve → http://127.0.0.1:8000</text>
+  <rect class="n" x="10" y="210" width="140" height="70" rx="8"/>
+  <text class="tb" x="80" y="236" text-anchor="middle">Navegador</text>
+  <text class="tm" x="80" y="256" text-anchor="middle">static/ (HTML+JS)</text>
+
+  <rect class="n" x="190" y="210" width="140" height="70" rx="8"/>
+  <text class="tb" x="260" y="236" text-anchor="middle">app.py</text>
+  <text class="tm" x="260" y="256" text-anchor="middle">API FastAPI</text>
+
+  <rect class="n-ai" x="370" y="210" width="160" height="70" rx="8"/>
+  <text class="tb" x="450" y="236" text-anchor="middle">embedder.py</text>
+  <text class="tm" x="450" y="256" text-anchor="middle">texto o imagen → vector</text>
+
+  <rect class="n-ok" x="570" y="210" width="170" height="70" rx="8"/>
+  <text class="tb" x="655" y="236" text-anchor="middle">db.py · search()</text>
+  <text class="tm" x="655" y="256" text-anchor="middle">k vecinos más cercanos</text>
+
+  <path class="a" d="M150,235 H186"/>
+  <text class="tm" x="168" y="228" text-anchor="middle">GET</text>
+  <path class="a" d="M330,235 H366"/>
+  <path class="a" d="M530,235 H566"/>
+  <path class="a" d="M655,280 V320 H80 V284"/>
+  <text class="tm" x="368" y="338" text-anchor="middle">JSON: [{id, path, score, thumb}, …] → rejilla de fotos</text>
+
+  <path class="a" d="M260,280 V300 H600 V284" stroke-dasharray="4 3"/>
+  <text class="tm" x="430" y="296" text-anchor="middle">«más como esta»: el vector ya está guardado, no usa el modelo</text>
+
+  <text class="tm" x="760" y="62">cli.py lanza</text>
+  <text class="tm" x="760" y="78">ambos flujos</text>
+  <text class="tm" x="760" y="240">uvicorn sirve</text>
+  <text class="tm" x="760" y="256">app.py</text>
+</svg>
+<figcaption>Arriba, el indexado: cada foto pasa por el modelo una sola vez. Abajo, la búsqueda: solo la consulta pasa por el modelo; las fotos ya tienen su vector en la base de datos.</figcaption>
+</figure>
+
+<h3>El flujo de indexado, paso a paso</h3>
+<ol class="steps">
+  <li><code>cli.py</code> recibe <code>photosearch index sample-photos</code> y llama a <code>index_folder()</code>.</li>
+  <li><code>indexer.py</code> busca todas las imágenes de la carpeta y descarta las que ya están en la base de datos (indexado incremental).</li>
+  <li>Las abre de 16 en 16, las endereza según el EXIF del móvil y lee la fecha en que se tomaron.</li>
+  <li><code>embedder.py</code> pasa el lote por EmbeddingGemma 2 y devuelve 16 vectores de 768 números.</li>
+  <li><code>db.py</code> guarda la ruta y la fecha en la tabla <code>photos</code> y el vector en la tabla vectorial <code>photo_vectors</code>.</li>
+  <li>Se guarda una miniatura de 512 px para que la web cargue rápido.</li>
+</ol>
+
+<h3>El flujo de búsqueda, paso a paso</h3>
+<ol class="steps">
+  <li>Escribes en la caja; <code>app.js</code> espera 200 ms a que dejes de teclear y llama a <code>/api/search?q=…</code>.</li>
+  <li><code>app.py</code> le pide a <code>embedder.py</code> el vector de la frase (con el prefijo de consulta que el modelo espera).</li>
+  <li><code>db.py</code> lanza una consulta SQL con <code>MATCH</code> que devuelve las 30 fotos más cercanas por distancia coseno.</li>
+  <li>La API responde con JSON, y <code>app.js</code> pinta la rejilla con las miniaturas.</li>
+</ol>
+
+<h2>Mapa de ficheros</h2>
+<p>Te recomiendo leerlos en este orden, que coincide con los «pasos» del README y con los commits del repositorio:</p>
+
+<div class="cards">
+  <a href="embedder.html"><strong>embedder.py</strong><span>Carga el modelo y convierte fotos y textos en vectores.</span><em>Paso 1 · IA</em></a>
+  <a href="db.html"><strong>db.py</strong><span>SQLite con sqlite-vec: guarda vectores y busca vecinos con SQL.</span><em>Paso 2 · Datos</em></a>
+  <a href="indexer.html"><strong>indexer.py</strong><span>Recorre la carpeta, procesa por lotes y crea miniaturas.</span><em>Paso 3 · Pipeline</em></a>
+  <a href="app.html"><strong>app.py</strong><span>La API HTTP: buscar por texto, por imagen y «más como esta».</span><em>Paso 4 · Servidor</em></a>
+  <a href="cli.html"><strong>cli.py</strong><span>Los comandos <code>try</code>, <code>index</code> y <code>serve</code>.</span><em>Entrada</em></a>
+  <a href="static-index.html"><strong>static/index.html</strong><span>La estructura de la página web.</span><em>Web</em></a>
+  <a href="static-app.html"><strong>static/app.js</strong><span>La lógica del navegador: búsqueda al teclear, visor, arrastrar.</span><em>Web</em></a>
+  <a href="static-style.html"><strong>static/style.css</strong><span>El aspecto visual: rejilla, visor, modo oscuro.</span><em>Web</em></a>
+  <a href="download-sample-photos.html"><strong>download_sample_photos.py</strong><span>Descarga 400 fotos de prueba en paralelo.</span><em>Utilidad</em></a>
+  <a href="pyproject.html"><strong>pyproject.toml</strong><span>Dependencias y el comando <code>photosearch</code>.</span><em>Configuración</em></a>
+  <a href="uv-lock.html"><strong>uv.lock · .python-version</strong><span>Versiones exactas y reproducibles.</span><em>Configuración</em></a>
+  <a href="repo.html"><strong>README · LICENSE · .gitignore</strong><span>Documentación, licencia y qué no se sube a git.</span><em>Repositorio</em></a>
+  <a href="init.html"><strong>__init__.py</strong><span>Marca la carpeta como paquete de Python.</span><em>Paquete</em></a>
+</div>
+
+<h3>Estructura de carpetas</h3>
+<pre class="shell">local-photo-search/
+├── pyproject.toml              ← dependencias y comando «photosearch»
+├── uv.lock                     ← versiones exactas (lo genera uv)
+├── .python-version             ← Python 3.13
+├── scripts/
+│   └── download_sample_photos.py
+├── src/photosearch/            ← el paquete
+│   ├── __init__.py
+│   ├── embedder.py             ← Paso 1: el modelo
+│   ├── db.py                   ← Paso 2: la base de datos vectorial
+│   ├── indexer.py              ← Paso 3: indexar una carpeta
+│   ├── app.py                  ← Paso 4: la API
+│   ├── cli.py                  ← los comandos
+│   └── static/                 ← la web
+│       ├── index.html
+│       ├── app.js
+│       └── style.css
+└── data/                       ← se crea al indexar (no está en git)
+    ├── photos.db
+    └── thumbs/&lt;id&gt;.jpg</pre>
+
+<h2>Decisiones de diseño que merece la pena notar</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Decisión</th><th>Por qué</th><th>Alternativa habitual</th></tr>
+  <tr><td>Modelo local (EmbeddingGemma 2)</td><td>Privacidad total y coste cero por consulta. Funciona sin conexión.</td><td>Una API de embeddings en la nube (OpenAI, Voyage, Cohere…).</td></tr>
+  <tr><td>Un único modelo para texto e imagen</td><td>Al compartir espacio vectorial se puede comparar una frase con una foto directamente.</td><td>CLIP o SigLIP, que hacen lo mismo con dos codificadores.</td></tr>
+  <tr><td>SQLite + sqlite-vec</td><td>Un fichero, sin servidor, con SQL normal. Sobra para miles o decenas de miles de fotos.</td><td>Bases vectoriales dedicadas: Qdrant, Milvus, pgvector, Chroma…</td></tr>
+  <tr><td>Búsqueda exacta (fuerza bruta)</td><td>Con pocas fotos comparar contra todas tarda milisegundos y no pierde resultados.</td><td>Índices aproximados (HNSW, IVF) para millones de vectores.</td></tr>
+  <tr><td>70 tokens por imagen</td><td>Indexa unas 8 veces más rápido que con 280 y, para fotos, la calidad es casi igual.</td><td>Más tokens si importan detalles pequeños (texto en la imagen, documentos).</td></tr>
+  <tr><td>Web sin frameworks</td><td>Tres ficheros estáticos que sirve el propio FastAPI. Nada que compilar.</td><td>React, Vue, Svelte…</td></tr>
+</table>
+</div>
+
+<h2>Cómo ponerlo en marcha</h2>
+<pre class="shell">uv sync                                     # instala dependencias en .venv/
+uv run scripts/download_sample_photos.py    # 400 fotos de prueba en sample-photos/
+uv run photosearch index sample-photos      # calcula los vectores (la 1.ª vez descarga el modelo)
+uv run photosearch serve                    # abre http://127.0.0.1:8000</pre>
+
+<div class="box tip">
+  <span class="label">Para aprender</span>
+  <p>Antes de indexar todo, prueba el modelo aislado con <code>uv run photosearch try "un perro" sample-photos/unsplash-237.jpg sample-photos/unsplash-10.jpg</code>. Verás las puntuaciones en crudo y entenderás qué hace la base de datos después.</p>
+</div>
+
+<h2>Limitaciones (y lo que enseñan)</h2>
+<ul>
+  <li><strong>No sabe contar</strong>: «tres personas» puede devolver tres tenedores. Un embedding resume el «tema» de la imagen, no hace razonamiento numérico.</li>
+  <li><strong>Las negaciones fallan</strong>: «playa sin gente» se parece mucho a «playa con gente», porque las dos frases comparten casi todas las palabras y el vector apenas cambia.</li>
+  <li><strong>Siempre devuelve algo</strong>: la búsqueda de vecinos siempre encuentra los k más cercanos, aunque estén lejos. Las puntuaciones se mueven entre 0,60 y 0,75, así que importa más el orden que el valor absoluto.</li>
+</ul>
+<p>Estas tres limitaciones aparecen en casi cualquier sistema de búsqueda por embeddings, también en RAG. Por eso en producción se combinan con filtros, búsqueda por palabras clave o un modelo de <em>reranking</em>.</p>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

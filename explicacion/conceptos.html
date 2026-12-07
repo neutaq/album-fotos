@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conceptos de IA · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">explicacion / conceptos.html</p>
+<h1>Conceptos de IA que usa el proyecto</h1>
+<p class="lede">Lo mínimo que necesitas para entender el código: qué es un embedding, cómo se mide la similitud y qué significan los ajustes del modelo.</p>
+
+<h2>1. Embedding</h2>
+<p>Un <strong>embedding</strong> es una lista de números (un vector) que representa el significado de algo. En este proyecto cada foto y cada frase de búsqueda se convierten en 768 números con decimales, por ejemplo <code>[0.021, -0.113, 0.045, …]</code>.</p>
+<p>Ningún número por separado significa nada que podamos interpretar («el 17 es perro» no existe). Lo que importa es la <strong>posición relativa</strong>: el modelo se ha entrenado con millones de pares imagen-texto para que las cosas parecidas acaben cerca y las distintas, lejos.</p>
+
+<div class="box ai">
+  <span class="label">Intuición</span>
+  <p>Imagina un mapa en el que cada foto es un punto. Las de playas forman un barrio, las de comida otro y las de perros otro. Una frase como «perro en la playa» cae entre el barrio de los perros y el de las playas. Con 768 dimensiones en lugar de 2 caben muchísimos más «barrios» y matices.</p>
+</div>
+
+<h2>2. Modelo multimodal y espacio compartido</h2>
+<p>EmbeddingGemma 2 es <strong>multimodal</strong>: acepta texto, imágenes (y audio, que aquí se desactiva). Lo importante es que todos van al <strong>mismo espacio vectorial</strong>. Por eso puedes comparar directamente el vector de «un perro» con el de una foto de un perro: es como si las dos cosas hablaran el mismo idioma.</p>
+<p>Esto permite tres búsquedas con la misma maquinaria:</p>
+<ul>
+  <li>texto → fotos (<code>/api/search</code>)</li>
+  <li>foto → fotos (<code>/api/similar</code> y <code>/api/search-by-image</code>)</li>
+</ul>
+
+<h2>3. Similitud coseno</h2>
+<p>Para medir lo «cerca» que están dos vectores se usa el <strong>coseno del ángulo</strong> entre ellos:</p>
+<ul>
+  <li><strong>1</strong>: apuntan en la misma dirección (significado idéntico).</li>
+  <li><strong>0</strong>: perpendiculares (sin relación).</li>
+  <li><strong>−1</strong>: opuestos (en la práctica, casi nunca ocurre con embeddings).</li>
+</ul>
+<p>La <strong>distancia coseno</strong> es <code>1 − similitud</code>, así que 0 significa idéntico. sqlite-vec devuelve distancias, y <code>db.py</code> las convierte de nuevo en puntuación con <code>score = 1 - distance</code>.</p>
+
+<h3>Normalizar</h3>
+<p>Si todos los vectores tienen longitud 1 (están <strong>normalizados</strong>), el coseno es simplemente el <strong>producto escalar</strong>: multiplicar elemento a elemento y sumar. Por eso en <code>cli.py</code> basta con <code>vectors @ query</code> para obtener las similitudes. El modelo se llama con <code>normalize_embeddings=True</code> para garantizarlo.</p>
+
+<figure class="code">
+<figcaption>Ejemplo en Python con numpy</figcaption>
+<pre><code>import numpy as np
+a = np.array([0.6, 0.8])          # longitud 1
+b = np.array([0.8, 0.6])          # longitud 1
+similitud = a @ b                 # 0.6*0.8 + 0.8*0.6 = 0.96 → muy parecidos
+distancia = 1 - similitud         # 0.04</code></pre>
+</figure>
+
+<h2>4. Búsqueda de vecinos más cercanos (k-NN)</h2>
+<p>Buscar es: «dame los <em>k</em> vectores más cercanos a este». Hay dos formas de hacerlo:</p>
+<ul>
+  <li><strong>Exacta (fuerza bruta)</strong>: compara la consulta con todos los vectores. Es lo que hace la tabla <code>vec0</code> de sqlite-vec. Con miles de fotos tarda milisegundos.</li>
+  <li><strong>Aproximada (ANN)</strong>: estructuras como HNSW o IVF que miran solo una parte. Hacen falta con millones de vectores, a cambio de perder algún resultado.</li>
+</ul>
+
+<h2>5. Búsqueda asimétrica y prefijos de tarea</h2>
+<p>Una consulta («perro») y lo que buscas (una foto de un perro jugando en el césped) no son el mismo tipo de cosa: la consulta es corta y la foto tiene mucha información. Muchos modelos de embeddings se entrenan con <strong>instrucciones</strong> o <strong>prefijos</strong> que les dicen qué papel juega cada texto. EmbeddingGemma espera que la consulta empiece por <code>task: search result | query: </code>; en el código eso lo pone <code>prompt_name="SearchQuery"</code>. Las imágenes van sin prefijo.</p>
+<div class="box warn">
+  <span class="label">Error típico</span>
+  <p>Olvidar el prefijo no da ningún error: simplemente los resultados son algo peores. Revisa siempre la ficha del modelo (<em>model card</em>) para ver qué prefijos espera.</p>
+</div>
+
+<h2>6. Matryoshka: recortar el vector</h2>
+<p>Algunos modelos se entrenan con <strong>Matryoshka Representation Learning</strong>, como las muñecas rusas: los primeros números del vector contienen la información más importante. Puedes quedarte con los primeros 512, 256 o 128 y sigue funcionando, solo que con algo menos de precisión. Ocupa menos espacio y la búsqueda es más rápida.</p>
+<p>En el código lo controla <code>DIMS</code> en <code>embedder.py</code> y se aplica con <code>truncate_dim=DIMS</code>. Tras recortar hay que volver a normalizar, y <code>normalize_embeddings=True</code> lo hace.</p>
+
+<h2>7. Tokens de visión</h2>
+<p>Un modelo de lenguaje procesa <strong>tokens</strong>. Para «ver» una imagen, la parte de visión del modelo la convierte en un número de tokens (<em>soft tokens</em>). Más tokens = más detalle, pero más cálculo. EmbeddingGemma 2 admite 70, 140, 280 (por defecto), 560 o 1120. Este proyecto usa 70: para fotos cotidianas apenas se nota y el indexado va unas 8 veces más rápido.</p>
+
+<h2>8. Precisión numérica: float32, bfloat16, float16</h2>
+<p>Los pesos del modelo se pueden guardar con distinta precisión:</p>
+<div class="table-wrap">
+<table>
+  <tr><th>Tipo</th><th>Bytes</th><th>Notas</th></tr>
+  <tr><td><code>float32</code></td><td>4</td><td>Máxima precisión. Lo que se usa en CPU.</td></tr>
+  <tr><td><code>bfloat16</code></td><td>2</td><td>Mitad de memoria, mismo rango que float32. Lo que se usa en GPU.</td></tr>
+  <tr><td><code>float16</code></td><td>2</td><td>Rango más pequeño: con este modelo los números se desbordan. Google lo desaconseja.</td></tr>
+</table>
+</div>
+
+<h2>9. Inferencia por lotes (batching)</h2>
+<p>Una GPU es mucho más eficiente procesando varias imágenes a la vez que una detrás de otra. Por eso <code>indexer.py</code> agrupa las fotos de 16 en 16. El tamaño del lote es un equilibrio entre velocidad y memoria.</p>
+
+<h2>10. Dispositivos: CUDA, MPS y CPU</h2>
+<p>PyTorch puede ejecutar el modelo en una GPU NVIDIA (<code>cuda</code>), en el chip de un Mac con Apple Silicon (<code>mps</code>, <em>Metal Performance Shaders</em>) o en el procesador (<code>cpu</code>, mucho más lento). <code>pick_device()</code> elige automáticamente el mejor disponible.</p>
+
+<h2>Glosario rápido</h2>
+<dl class="glossary">
+  <dt>Vector / embedding</dt><dd>Lista de números que representa el significado de un texto o una imagen.</dd>
+  <dt>Dimensión</dt><dd>Cuántos números tiene el vector (aquí 768).</dd>
+  <dt>Indexar</dt><dd>Calcular y guardar los vectores de tu colección para poder buscar después.</dd>
+  <dt>Consulta (query)</dt><dd>Lo que el usuario busca, convertido en vector.</dd>
+  <dt>k</dt><dd>Cuántos resultados se piden (aquí 30).</dd>
+  <dt>Inferencia</dt><dd>Usar un modelo ya entrenado para obtener una salida. Aquí no se entrena nada.</dd>
+  <dt>Hugging Face</dt><dd>Repositorio de modelos abiertos. <code>sentence-transformers</code> descarga de ahí el modelo la primera vez.</dd>
+  <dt>sentence-transformers</dt><dd>Biblioteca de Python que simplifica sacar embeddings de un modelo con <code>model.encode(...)</code>.</dd>
+  <dt>RAG</dt><dd><em>Retrieval-Augmented Generation</em>: buscar documentos relevantes con embeddings y dárselos a un LLM. La parte de «retrieval» es exactamente lo que hace este proyecto, pero con fotos.</dd>
+  <dt>Reranking</dt><dd>Segundo paso que reordena los primeros resultados con un modelo más caro y preciso.</dd>
+</dl>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

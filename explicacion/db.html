@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>db.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/db.py · 106 líneas</p>
+<h1>Paso 2 · <code>db.py</code></h1>
+<p class="lede">La base de datos vectorial. Usa SQLite, que viene con Python, y le añade la extensión sqlite-vec para guardar vectores y buscar los más cercanos con SQL.</p>
+<ul class="tags"><li>SQLite</li><li>sqlite-vec</li><li>tabla virtual vec0</li><li>k-NN</li></ul>
+
+<h2>Dónde encaja</h2>
+<ul>
+  <li><strong>Lo usan</strong>: <code>indexer.py</code> (escribe fotos) y <code>app.py</code> (lee y busca). Ambos lo importan como <code>from . import db as store</code>.</li>
+  <li><strong>Depende de</strong>: <code>DIMS</code> de <code>embedder.py</code>, para saber de qué tamaño son los vectores.</li>
+  <li><strong>Crea</strong>: el fichero <code>data/photos.db</code>.</li>
+</ul>
+
+<h2>Recorrido por el código</h2>
+
+<h3>El esquema: dos tablas</h3>
+<figure class="code">
+<figcaption>líneas 15–26</figcaption>
+<pre data-start="15" data-hl="22-25"><code>SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS photos (
+    id        INTEGER PRIMARY KEY,
+    path      TEXT NOT NULL UNIQUE,
+    taken_at  TEXT
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
+    photo_id  INTEGER PRIMARY KEY,
+    embedding FLOAT[{DIMS}] distance_metric=cosine
+);
+"""</code></pre>
+</figure>
+<p><strong><code>photos</code></strong> es una tabla SQL de toda la vida: un identificador, la ruta absoluta del fichero (única, para no indexar dos veces la misma foto) y la fecha en que se tomó (puede ser <code>NULL</code> si la foto no tiene EXIF).</p>
+<p><strong><code>photo_vectors</code></strong> es una <strong>tabla virtual</strong>: parece una tabla, pero por dentro la gestiona sqlite-vec con su módulo <code>vec0</code>, optimizado para vectores. Cada fila tiene el mismo <code>photo_id</code> que en <code>photos</code> y un vector de 768 floats.</p>
+<ul>
+  <li><code>FLOAT[{DIMS}]</code>: el f-string mete aquí el 768 de <code>embedder.py</code>. El tamaño queda fijado al crear la tabla.</li>
+  <li><code>distance_metric=cosine</code>: le dice a sqlite-vec que mida distancias con coseno (por defecto usaría distancia euclídea).</li>
+  <li><code>IF NOT EXISTS</code>: el esquema se ejecuta en cada conexión sin romper nada si las tablas ya existen.</li>
+</ul>
+
+<div class="box info">
+  <span class="label">¿Por qué dos tablas?</span>
+  <p>Separar los metadatos de los vectores es un patrón habitual: la tabla normal admite cualquier columna, índices y consultas SQL; la tabla vectorial solo hace una cosa, buscar vecinos, pero la hace rápido. Se unen con un <code>JOIN</code> por el id.</p>
+</div>
+
+<h3>Conectar y cargar la extensión</h3>
+<figure class="code">
+<figcaption>líneas 29–36</figcaption>
+<pre data-start="29"><code>def connect(path: Path | str) -&gt; sqlite3.Connection:
+    db = sqlite3.connect(path, check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.enable_load_extension(True)
+    sqlite_vec.load(db)  # añade a SQLite los tipos y funciones de vectores
+    db.enable_load_extension(False)
+    db.executescript(SCHEMA)
+    return db</code></pre>
+</figure>
+<ul>
+  <li><code>check_same_thread=False</code>: por defecto Python no deja usar una conexión desde un hilo distinto al que la creó. FastAPI ejecuta las funciones <code>def</code> (no <code>async</code>) en un grupo de hilos, así que hay que permitirlo. Funciona porque aquí casi todo son lecturas.</li>
+  <li><code>row_factory = sqlite3.Row</code>: permite leer columnas por nombre (<code>row["path"]</code>) en vez de por posición.</li>
+  <li><code>enable_load_extension(True)</code> → <code>sqlite_vec.load(db)</code> → <code>enable_load_extension(False)</code>: se habilita la carga de extensiones solo el instante necesario. Es una medida de seguridad: cargar extensiones es ejecutar código nativo.</li>
+</ul>
+
+<h3>Guardar una foto</h3>
+<figure class="code">
+<figcaption>líneas 39–45</figcaption>
+<pre data-start="39"><code>def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, vector: np.ndarray) -&gt; int:
+    cursor = db.execute("INSERT INTO photos (path, taken_at) VALUES (?, ?)", (path, taken_at))
+    db.execute(
+        "INSERT INTO photo_vectors (photo_id, embedding) VALUES (?, ?)",
+        (cursor.lastrowid, vector.astype(np.float32)),
+    )
+    return cursor.lastrowid</code></pre>
+</figure>
+<p>Inserta primero en <code>photos</code> para obtener el id nuevo (<code>lastrowid</code>) y lo reutiliza como <code>photo_id</code> del vector. Así ambas tablas quedan enlazadas.</p>
+<p><code>vector.astype(np.float32)</code> es importante: el modelo puede devolver otros tipos y sqlite-vec espera floats de 32 bits. sqlite-vec acepta el array de numpy directamente porque lo lee como bytes.</p>
+<p>Los <code>?</code> son <strong>parámetros</strong>: nunca se construye SQL pegando cadenas, lo que evita inyecciones SQL.</p>
+<p>Fíjate en que no hace <code>commit()</code>: lo hace quien llama (<code>indexer.py</code>) una vez por lote, que es mucho más rápido que confirmar foto a foto.</p>
+
+<h3>Buscar los vecinos más cercanos</h3>
+<figure class="code">
+<figcaption>líneas 48–69</figcaption>
+<pre data-start="48" data-hl="52-56,62"><code>def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None) -&gt; list[dict]:
+    """Las k fotos más cercanas al vector. Distancia coseno: 0 es idéntico."""
+    rows = db.execute(
+        """
+        WITH nearest AS (
+            SELECT photo_id, distance
+            FROM photo_vectors
+            WHERE embedding MATCH ? AND k = ?
+        )
+        SELECT photos.id, photos.path, photos.taken_at, nearest.distance
+        FROM nearest
+        JOIN photos ON photos.id = nearest.photo_id
+        ORDER BY nearest.distance
+        """,
+        (vector.astype(np.float32), k + 1),
+    ).fetchall()
+    results = [
+        {"id": r["id"], "path": r["path"], "taken_at": r["taken_at"], "score": round(1 - r["distance"], 4)}
+        for r in rows
+        if r["id"] != exclude
+    ]
+    return results[:k]</code></pre>
+</figure>
+<p>El corazón de la búsqueda. Léelo por partes:</p>
+<ol class="steps">
+  <li><strong><code>WHERE embedding MATCH ? AND k = ?</code></strong>: esta es la sintaxis de sqlite-vec para «dame los k vectores más cercanos a este». Devuelve <code>photo_id</code> y una columna especial <code>distance</code>.</li>
+  <li><strong><code>WITH nearest AS (...)</code></strong>: es una CTE, una subconsulta con nombre. Primero se obtienen los vecinos y después se cruzan con <code>photos</code> para añadir la ruta y la fecha.</li>
+  <li><strong><code>k + 1</code></strong>: se pide uno de más. En «más como esta» la foto de partida siempre es la más cercana a sí misma (distancia 0), y luego se descarta con <code>exclude</code>. Pidiendo uno extra siguen quedando k resultados.</li>
+  <li><strong><code>score = 1 - distance</code></strong>: convierte la distancia coseno (0 = idéntico) en similitud (1 = idéntico), que es más intuitiva para mostrar.</li>
+  <li><strong><code>results[:k]</code></strong>: si no se excluyó nada, sobra el elemento extra y se recorta.</li>
+</ol>
+
+<div class="box ai">
+  <span class="label">Concepto de IA</span>
+  <p>Esta búsqueda es <strong>exacta</strong>: <code>vec0</code> compara la consulta con todos los vectores. Con 400 fotos son 400 productos escalares de 768 números: nada para un ordenador moderno. A partir de cientos de miles de vectores empezaría a interesar un índice aproximado (HNSW, IVF).</p>
+</div>
+
+<h3>Funciones de apoyo</h3>
+<figure class="code">
+<figcaption>líneas 72–90</figcaption>
+<pre data-start="72"><code>def get_vector(db: sqlite3.Connection, photo_id: int) -&gt; np.ndarray | None:
+    row = db.execute("SELECT embedding FROM photo_vectors WHERE photo_id = ?", (photo_id,)).fetchone()
+    return np.frombuffer(row["embedding"], dtype=np.float32) if row else None
+
+
+def get_photo(db: sqlite3.Connection, photo_id: int) -&gt; sqlite3.Row | None:
+    return db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
+
+
+def indexed_paths(db: sqlite3.Connection) -&gt; set[str]:
+    return {row["path"] for row in db.execute("SELECT path FROM photos")}
+
+
+def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
+    rows = db.execute(
+        "SELECT id, path, taken_at FROM photos ORDER BY taken_at IS NULL, taken_at DESC, id DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+    return [dict(row) for row in rows]</code></pre>
+</figure>
+<ul>
+  <li><strong><code>get_vector</code></strong>: recupera el vector guardado de una foto. sqlite-vec lo devuelve como bytes y <code>np.frombuffer</code> lo convierte en array sin copiar. Es lo que hace que «más como esta» tarde 1 ms: no hay que pasar la foto por el modelo otra vez.</li>
+  <li><strong><code>get_photo</code></strong>: los datos de una foto por id (para servir el original).</li>
+  <li><strong><code>indexed_paths</code></strong>: el conjunto de rutas ya indexadas. Un <code>set</code> permite comprobar «¿está ya?» en tiempo constante; <code>indexer.py</code> lo usa para el indexado incremental.</li>
+  <li><strong><code>latest</code></strong>: las fotos más recientes para la pantalla inicial. El truco <code>ORDER BY taken_at IS NULL</code> manda al final las fotos sin fecha (<code>IS NULL</code> vale 0 o 1, y 0 va antes).</li>
+</ul>
+
+<h3>Prueba sin modelo</h3>
+<figure class="code">
+<figcaption>líneas 93–106</figcaption>
+<pre data-start="93"><code>if __name__ == "__main__":
+    # Prueba sin modelo: tres vectores al azar en una base de datos en memoria
+    db = connect(":memory:")
+    print("sqlite-vec", db.execute("SELECT vec_version()").fetchone()[0])
+
+    rng = np.random.default_rng(0)
+    vectors = rng.normal(size=(3, DIMS))
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    for i, vector in enumerate(vectors):
+        add_photo(db, f"foto-{i}.jpg", None, vector)
+
+    query = vectors[1] + 0.01 * rng.normal(size=DIMS)  # casi igual que la foto 1
+    for result in search(db, query / np.linalg.norm(query), k=3):
+        print(f"  {result['score']:.3f}  {result['path']}")</code></pre>
+</figure>
+<p>Este bloque solo se ejecuta si lanzas el fichero directamente. Es una forma excelente de probar una pieza sin depender del resto:</p>
+<ul>
+  <li><code>":memory:"</code> crea una base de datos que vive solo en RAM.</li>
+  <li>Genera 3 vectores aleatorios y los <strong>normaliza</strong> dividiendo por su norma (longitud).</li>
+  <li>Crea una consulta que es «la foto 1 con un poco de ruido» y comprueba que <code>foto-1.jpg</code> sale primera con una puntuación cercana a 1.</li>
+</ul>
+
+<h2>Pruébalo</h2>
+<pre class="shell">uv run python -m photosearch.db</pre>
+<p>Y después de indexar, puedes inspeccionar la base de datos real:</p>
+<pre class="shell">uv run python
+&gt;&gt;&gt; from photosearch import db
+&gt;&gt;&gt; con = db.connect("data/photos.db")
+&gt;&gt;&gt; con.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
+&gt;&gt;&gt; v = db.get_vector(con, 1)
+&gt;&gt;&gt; v.shape, (v @ v)        # (768,) y ~1.0 porque está normalizado
+&gt;&gt;&gt; db.search(con, v, k=5)  # la primera es la propia foto 1</pre>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Si borras una foto del disco, sigue en la base de datos. ¿Cómo añadirías una función que limpie las que ya no existen? (Recuerda borrar de las dos tablas.)</li>
+  <li>¿Cómo filtrarías por fecha, por ejemplo «perros en 2024»? Pista: sqlite-vec permite columnas de metadatos en <code>vec0</code>, o puedes pedir más vecinos y filtrar después del <code>JOIN</code>.</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

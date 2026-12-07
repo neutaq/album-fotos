@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>uv.lock y .python-version · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">uv.lock · 1853 líneas &nbsp;·&nbsp; .python-version · 1 línea</p>
+<h1><code>uv.lock</code> y <code>.python-version</code></h1>
+<p class="lede">Dos ficheros que hacen que el proyecto se instale igual en cualquier máquina: las versiones exactas de todas las bibliotecas y la versión de Python.</p>
+<ul class="tags"><li>reproducibilidad</li><li>lockfile</li><li>hashes</li></ul>
+
+<h2><code>.python-version</code></h2>
+<figure class="code">
+<figcaption>el fichero completo</figcaption>
+<pre data-start="1"><code>3.13</code></pre>
+</figure>
+<p>Le dice a <code>uv</code> qué versión de Python usar para crear el entorno virtual. Si no la tienes instalada, <code>uv</code> la descarga sola. Es compatible con el <code>requires-python = "&gt;=3.11"</code> de <code>pyproject.toml</code>: el mínimo es 3.11, pero el proyecto se desarrolla y prueba con 3.13.</p>
+
+<h2><code>uv.lock</code></h2>
+<p>Lo genera <code>uv</code> automáticamente; <strong>no se edita a mano</strong>. Mientras que <code>pyproject.toml</code> dice «quiero <code>torch&gt;=2.9</code>», el lockfile apunta la versión exacta que se resolvió y la de <em>todas</em> sus dependencias indirectas: 78 paquetes en total, aunque el proyecto solo pide 10.</p>
+
+<h3>Qué contiene cada entrada</h3>
+<figure class="code">
+<figcaption>fragmento del principio del fichero (URLs y hashes recortados)</figcaption>
+<pre data-start="1"><code>version = 1
+revision = 5
+requires-python = "&gt;=3.11"
+resolution-markers = [
+    "python_full_version &gt;= '3.12'",
+    "python_full_version &lt; '3.12'",
+]
+
+[[package]]
+name = "annotated-doc"
+version = "0.0.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/…/annotated_doc-0.0.5.tar.gz", hash = "sha256:c7e58c…", size = 10758 }
+wheels = [
+    { url = "https://files.pythonhosted.org/…/annotated_doc-0.0.5-py3-none-any.whl", hash = "sha256:117bac…", size = 5302 },
+]</code></pre>
+</figure>
+<ul>
+  <li><strong><code>version</code></strong>: la versión exacta elegida.</li>
+  <li><strong><code>source</code></strong>: de dónde se descarga (PyPI).</li>
+  <li><strong><code>sdist</code> y <code>wheels</code></strong>: el código fuente y los paquetes precompilados para cada plataforma (Linux, Mac, Windows…).</li>
+  <li><strong><code>hash</code></strong>: la huella SHA-256 de cada fichero. Si alguien manipulara un paquete en el servidor, el hash no coincidiría y la instalación fallaría. Es una defensa contra ataques a la cadena de suministro.</li>
+  <li><strong><code>resolution-markers</code></strong>: algunas dependencias se resuelven distinto según la versión de Python, y el lockfile guarda ambas variantes.</li>
+</ul>
+
+<div class="box ai">
+  <span class="label">Por qué importa en IA</span>
+  <p>En proyectos de IA la reproducibilidad es crítica: una versión distinta de <code>transformers</code> o <code>torch</code> puede cambiar ligeramente los vectores o el rendimiento, y entonces los resultados no son comparables. El lockfile garantiza que todos usan exactamente lo mismo. Por eso se sube a git.</p>
+</div>
+
+<h2>Comandos</h2>
+<pre class="shell">uv sync              # instala exactamente lo que dice uv.lock
+uv lock --upgrade    # busca versiones nuevas y regenera el lockfile
+uv run python -V     # comprueba qué Python se está usando</pre>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

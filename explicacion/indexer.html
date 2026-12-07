@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>indexer.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/indexer.py · 69 líneas</p>
+<h1>Paso 3 · <code>indexer.py</code></h1>
+<p class="lede">El pipeline de indexado: recorre una carpeta, prepara cada foto, calcula sus vectores por lotes y los guarda junto con una miniatura.</p>
+<ul class="tags"><li>pipeline de datos</li><li>Pillow</li><li>EXIF</li><li>batching</li><li>indexado incremental</li></ul>
+
+<h2>Dónde encaja</h2>
+<ul>
+  <li><strong>Lo usan</strong>: <code>cli.py</code> (comando <code>index</code>) llama a <code>index_folder()</code>; <code>app.py</code> reutiliza <code>load_photo()</code> para las imágenes que se suben y para convertir HEIC.</li>
+  <li><strong>Usa</strong>: <code>Embedder</code> de <code>embedder.py</code> y las funciones de <code>db.py</code>.</li>
+  <li><strong>Escribe</strong>: <code>data/photos.db</code> y <code>data/thumbs/&lt;id&gt;.jpg</code>.</li>
+</ul>
+
+<h2>Recorrido por el código</h2>
+
+<h3>Configuración</h3>
+<figure class="code">
+<figcaption>líneas 7–19</figcaption>
+<pre data-start="7"><code>from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
+
+from . import db as store
+from .embedder import Embedder
+
+register_heif_opener()  # para abrir .heic (iPhone y algunas descargas de Google Fotos)
+
+EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
+BATCH_SIZE = 16
+THUMB_SIZE = 512
+EXIF_IFD = 0x8769
+DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
+</figure>
+<ul>
+  <li><code>register_heif_opener()</code> enseña a Pillow a abrir ficheros HEIC, el formato del iPhone. Se llama una vez al importar el módulo.</li>
+  <li><code>from . import db as store</code>: el punto significa «del mismo paquete». Se renombra a <code>store</code> para no confundirlo con la variable <code>db</code> (la conexión).</li>
+  <li><code>EXIF_IFD</code> y <code>DATE_TAKEN</code> son códigos numéricos del estándar EXIF. Los metadatos de una foto se organizan en bloques (IFD); la fecha de captura (<code>DateTimeOriginal</code>, etiqueta 36867) está en el bloque EXIF (0x8769).</li>
+</ul>
+
+<h3>Encontrar las fotos</h3>
+<figure class="code">
+<figcaption>líneas 22–23</figcaption>
+<pre data-start="22"><code>def find_photos(folder: Path) -&gt; list[Path]:
+    return sorted(path for path in folder.rglob("*") if path.suffix.lower() in EXTENSIONS)</code></pre>
+</figure>
+<p><code>rglob("*")</code> recorre la carpeta <strong>y todas sus subcarpetas</strong>. Se filtra por extensión (en minúsculas, para aceptar <code>.JPG</code>) y se ordena para que el proceso sea predecible.</p>
+
+<h3>Abrir y preparar una foto</h3>
+<figure class="code">
+<figcaption>líneas 26–33</figcaption>
+<pre data-start="26" data-hl="28,32"><code>def load_photo(source: Path | BinaryIO) -&gt; tuple[Image.Image, str | None]:
+    image = Image.open(source)
+    image.draft("RGB", (1024, 1024))  # en JPEG decodifica ya reducida: mucho más rápido
+    taken_at = image.getexif().get_ifd(EXIF_IFD).get(DATE_TAKEN)  # "2026:07:15 18:32:10"
+    if taken_at:
+        taken_at = taken_at.replace(":", "-", 2).replace(" ", "T")
+    image = ImageOps.exif_transpose(image).convert("RGB")  # endereza las fotos del móvil
+    return image, taken_at</code></pre>
+</figure>
+<p>Acepta tanto una ruta como un fichero en memoria (<code>BinaryIO</code>), por eso <code>app.py</code> puede reutilizarla con las imágenes que le llegan por HTTP.</p>
+<ol class="steps">
+  <li><strong><code>image.draft(...)</code></strong>: una optimización poco conocida. Con JPEG, Pillow puede decodificar la imagen directamente a 1/2, 1/4 u 1/8 de su tamaño. Una foto de móvil de 12 megapíxeles se carga mucho más rápido, y el modelo no necesita tanta resolución (con 70 tokens de visión, desde luego que no).</li>
+  <li><strong>Fecha EXIF</strong>: viene como <code>"2026:07:15 18:32:10"</code>. Cambiando los dos primeros <code>:</code> por <code>-</code> y el espacio por <code>T</code> queda <code>"2026-07-15T18:32:10"</code>, formato ISO 8601: se ordena bien como texto y JavaScript lo entiende con <code>new Date()</code>.</li>
+  <li><strong><code>exif_transpose</code></strong>: los móviles guardan la foto «tumbada» y anotan en el EXIF cómo girarla. Si no la enderezas, el modelo vería la foto de lado.</li>
+  <li><strong><code>convert("RGB")</code></strong>: unifica el formato. Un PNG puede tener transparencia (RGBA) o estar en escala de grises; el modelo espera 3 canales.</li>
+</ol>
+
+<div class="box ai">
+  <span class="label">Concepto de IA</span>
+  <p>Este es el <strong>preprocesado</strong>: preparar los datos para que lleguen al modelo como espera. En proyectos reales, gran parte de los errores de calidad vienen de aquí (fotos giradas, colores mal convertidos, textos mal limpiados) y no del modelo en sí.</p>
+</div>
+
+<h3>El bucle de indexado</h3>
+<figure class="code">
+<figcaption>líneas 36–45 · preparación e indexado incremental</figcaption>
+<pre data-start="36" data-hl="41-42"><code>def index_folder(folder: Path, data_dir: Path) -&gt; None:
+    thumbs = data_dir / "thumbs"
+    thumbs.mkdir(parents=True, exist_ok=True)
+    db = store.connect(data_dir / "photos.db")
+
+    already_indexed = store.indexed_paths(db)
+    pending = [path for path in find_photos(folder) if str(path.resolve()) not in already_indexed]
+    print(f"{len(pending)} fotos nuevas en {folder}")
+    if not pending:
+        return</code></pre>
+</figure>
+<p><strong>Indexado incremental</strong>: se comparan las rutas encontradas con las ya guardadas y solo se procesan las nuevas. <code>path.resolve()</code> convierte la ruta en absoluta, para que <code>sample-photos/a.jpg</code> y <code>./sample-photos/a.jpg</code> cuenten como la misma.</p>
+<p>Fíjate en que el <code>Embedder</code> se crea <strong>después</strong> de este <code>return</code>: si no hay nada que hacer, no se pierde tiempo cargando el modelo.</p>
+
+<figure class="code">
+<figcaption>líneas 47–69 · lotes, vectores, guardado y progreso</figcaption>
+<pre data-start="47" data-hl="59,65"><code>    embedder = Embedder()
+    start = time.perf_counter()
+    for i in range(0, len(pending), BATCH_SIZE):
+        photos = []
+        for path in pending[i : i + BATCH_SIZE]:
+            try:
+                photos.append((path, *load_photo(path)))
+            except Exception as error:  # archivo dañado o formato que Pillow no entiende
+                print(f"\n  Me salto {path.name}: {error}")
+        if not photos:
+            continue
+
+        vectors = embedder.embed_images([image for _, image, _ in photos])
+
+        for (path, image, taken_at), vector in zip(photos, vectors):
+            photo_id = store.add_photo(db, str(path.resolve()), taken_at, vector)
+            image.thumbnail((THUMB_SIZE, THUMB_SIZE))
+            image.save(thumbs / f"{photo_id}.jpg", quality=85)
+        db.commit()
+
+        done = min(i + BATCH_SIZE, len(pending))
+        print(f"\r  {done}/{len(pending)} · {done / (time.perf_counter() - start):.1f} fotos/s", end="", flush=True)
+    print()</code></pre>
+</figure>
+<ol class="steps">
+  <li><strong>Lotes de 16</strong>: <code>range(0, n, 16)</code> da 0, 16, 32… y <code>pending[i : i + 16]</code> coge cada trozo.</li>
+  <li><strong>Tolerancia a errores</strong>: si una foto está dañada se avisa y se sigue. Con miles de fotos personales, siempre hay alguna rota; sin este <code>try</code> el indexado moriría a mitad.</li>
+  <li><strong><code>(path, *load_photo(path))</code></strong>: el <code>*</code> desempaqueta la tupla <code>(imagen, fecha)</code>, así cada elemento queda <code>(ruta, imagen, fecha)</code>.</li>
+  <li><strong>Una llamada al modelo por lote</strong> (línea 59): las 16 imágenes pasan juntas por la GPU.</li>
+  <li><strong>Guardado</strong>: <code>zip</code> empareja cada foto con su vector. La miniatura se llama como el id de la base de datos, así la web la encuentra en <code>/thumbs/&lt;id&gt;.jpg</code> sin guardar su ruta. <code>thumbnail()</code> reduce manteniendo la proporción (el lado mayor queda en 512 px).</li>
+  <li><strong><code>commit()</code> por lote</strong> (línea 65): si interrumpes con <kbd>Ctrl</kbd>+<kbd>C</kbd> no pierdes lo ya hecho, y al relanzar el indexado incremental sigue por donde iba.</li>
+  <li><strong>Progreso</strong>: <code>\r</code> vuelve al principio de la línea y la sobrescribe, y <code>flush=True</code> lo muestra al momento.</li>
+</ol>
+
+<div class="box warn">
+  <span class="label">Detalle sutil</span>
+  <p>El orden importa: primero se calcula el vector con la imagen a ~1024 px y <strong>después</strong> se reduce a miniatura. <code>thumbnail()</code> modifica la imagen en el sitio; si se hiciera antes, el modelo vería la versión pequeña.</p>
+</div>
+
+<h2>Pruébalo</h2>
+<pre class="shell">uv run photosearch index sample-photos
+# 400 fotos nuevas en sample-photos
+#   400/400 · 26.1 fotos/s
+
+uv run photosearch index sample-photos
+# 0 fotos nuevas en sample-photos     ← incremental: no repite trabajo</pre>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Ahora mismo la CPU abre las fotos y luego la GPU las procesa, por turnos. ¿Cómo usarías un <code>ThreadPoolExecutor</code> para ir abriendo el siguiente lote mientras la GPU calcula el actual?</li>
+  <li>Si cambias una foto sin cambiarle el nombre, no se reindexa. ¿Qué guardarías en la tabla para detectarlo? (Pista: fecha de modificación o un hash.)</li>
+  <li>Prueba distintos <code>BATCH_SIZE</code> (4, 16, 64) y mide fotos/s. ¿Dónde está el punto óptimo en tu máquina?</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

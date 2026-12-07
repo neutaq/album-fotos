@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>download_sample_photos.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">scripts/download_sample_photos.py · 39 líneas</p>
+<h1><code>download_sample_photos.py</code></h1>
+<p class="lede">Un script independiente que descarga fotos de Unsplash (a través de Lorem Picsum) para probar el buscador sin usar tus propias fotos.</p>
+<ul class="tags"><li>urllib</li><li>paginación</li><li>ThreadPoolExecutor</li><li>datos de prueba</li></ul>
+
+<h2>Dónde encaja</h2>
+<p>No forma parte del paquete <code>photosearch</code>: vive en <code>scripts/</code> y no importa nada del proyecto. Solo usa la biblioteca estándar de Python, así que funciona sin instalar nada. Crea la carpeta <code>sample-photos/</code>, que después indexas con <code>photosearch index sample-photos</code>.</p>
+
+<div class="box ai">
+  <span class="label">Por qué importa</span>
+  <p>En ingeniería de IA siempre hace falta un <strong>conjunto de datos de prueba</strong> reproducible: el mismo para todos, que se pueda compartir y con el que comparar cambios (otro modelo, otro número de tokens…). Usar tus fotos personales no es reproducible y puede plantear problemas de privacidad.</p>
+</div>
+
+<h2>Recorrido por el código</h2>
+
+<h3>Configuración</h3>
+<figure class="code">
+<figcaption>líneas 1–14</figcaption>
+<pre data-start="1"><code>"""Descarga fotos de ejemplo de Unsplash (vía picsum.photos) para probar sin usar las tuyas.
+
+    uv run scripts/download_sample_photos.py        # 400 fotos en sample-photos/
+    uv run scripts/download_sample_photos.py 100    # solo 100
+"""
+
+import json
+import sys
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+OUT = Path("sample-photos")
+COUNT = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 400</code></pre>
+</figure>
+<p><code>sys.argv</code> es la lista de argumentos de la línea de comandos (<code>sys.argv[0]</code> es el nombre del script). Si pasas un número, se descargan esas fotos; si no, 400. Para algo tan simple no hace falta <code>argparse</code>.</p>
+
+<h3>Pedir la lista de ids (paginación)</h3>
+<figure class="code">
+<figcaption>líneas 17–27</figcaption>
+<pre data-start="17"><code>def photo_ids(count: int) -&gt; list[str]:
+    ids: list[str] = []
+    page = 1
+    while len(ids) &lt; count:
+        with urllib.request.urlopen(f"https://picsum.photos/v2/list?page={page}&amp;limit=100") as response:
+            items = json.load(response)
+        if not items:
+            break
+        ids += [item["id"] for item in items]
+        page += 1
+    return ids[:count]</code></pre>
+</figure>
+<p>La API de Picsum devuelve las fotos de 100 en 100 por páginas. El bucle va pidiendo páginas hasta tener suficientes ids o hasta que una página vuelva vacía (se acabó el catálogo). Es el patrón típico de <strong>paginación</strong> de cualquier API.</p>
+
+<h3>Descargar una foto</h3>
+<figure class="code">
+<figcaption>líneas 30–33</figcaption>
+<pre data-start="30"><code>def download(photo_id: str) -&gt; None:
+    dest = OUT / f"unsplash-{photo_id}.jpg"
+    if not dest.exists():
+        urllib.request.urlretrieve(f"https://picsum.photos/id/{photo_id}/1200/800.jpg", dest)</code></pre>
+</figure>
+<p>Pide cada foto a 1200×800 píxeles: suficiente para el modelo y ligera de descargar. Si ya existe, no la vuelve a bajar, así que el script se puede relanzar sin problemas (es <strong>idempotente</strong>). El nombre incluye el id, por eso el README menciona fotos como <code>unsplash-237.jpg</code>.</p>
+
+<h3>Descargas en paralelo</h3>
+<figure class="code">
+<figcaption>líneas 36–39</figcaption>
+<pre data-start="36" data-hl="37-38"><code>OUT.mkdir(exist_ok=True)
+with ThreadPoolExecutor(max_workers=12) as pool:
+    list(pool.map(download, photo_ids(COUNT)))
+print(f"{len(list(OUT.glob('*.jpg')))} fotos en {OUT}/")</code></pre>
+</figure>
+<p>Descargar es casi todo esperar a la red, así que usar <strong>hilos</strong> funciona muy bien: mientras uno espera, otro descarga. Con 12 hilos van 12 descargas a la vez, mucho más rápido que de una en una.</p>
+<p><code>pool.map</code> devuelve un iterador perezoso; envolverlo en <code>list(...)</code> obliga a esperar a que terminen todas y hace que, si alguna descarga falla, la excepción aparezca aquí en lugar de perderse.</p>
+
+<h2>Pruébalo</h2>
+<pre class="shell">uv run scripts/download_sample_photos.py 50
+# 50 fotos en sample-photos/</pre>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

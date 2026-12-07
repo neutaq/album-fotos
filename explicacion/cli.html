@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cli.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/cli.py · 65 líneas</p>
+<h1><code>cli.py</code></h1>
+<p class="lede">La puerta de entrada. Define el comando <code>photosearch</code> y sus tres subcomandos: <code>try</code> para experimentar con el modelo, <code>index</code> para indexar y <code>serve</code> para arrancar la web.</p>
+<ul class="tags"><li>argparse</li><li>subcomandos</li><li>importaciones perezosas</li></ul>
+
+<h2>Dónde encaja</h2>
+<p>En <code>pyproject.toml</code> está la línea <code>photosearch = "photosearch.cli:main"</code>. Cuando ejecutas <code>uv run photosearch …</code>, se llama a la función <code>main()</code> de este fichero. Desde aquí se reparte el trabajo a <code>embedder.py</code>, <code>indexer.py</code> o <code>app.py</code>.</p>
+
+<h2>Recorrido por el código</h2>
+
+<h3><code>try</code>: el modelo en crudo</h3>
+<figure class="code">
+<figcaption>líneas 8–28</figcaption>
+<pre data-start="8" data-hl="25-26"><code>def cmd_try(args: argparse.Namespace) -&gt; None:
+    """Compara un texto con unas cuantas fotos, sin base de datos de por medio."""
+    from PIL import Image
+
+    from .embedder import Embedder
+
+    start = time.perf_counter()
+    embedder = Embedder()
+    print(f"Modelo cargado en {time.perf_counter() - start:.1f} s\n")
+
+    query = embedder.embed_query(args.text)
+    preview = ", ".join(f"{x:.3f}" for x in query[:5])
+    print(f"«{args.text}» → {len(query)} números: [{preview}, …]\n")
+
+    images = [Image.open(path).convert("RGB") for path in args.photos]
+    vectors = embedder.embed_images(images)
+
+    # Los vectores están normalizados: el producto escalar es la similitud coseno
+    scores = vectors @ query
+    for score, path in sorted(zip(scores, args.photos), reverse=True):
+        print(f"  {score:.3f}  {path}")</code></pre>
+</figure>
+<p>Este comando es didáctico: hace una búsqueda completa en 20 líneas, sin base de datos. Es la mejor forma de entender qué ocurre por debajo.</p>
+<ol class="steps">
+  <li>Carga el modelo y mide cuánto tarda (normalmente varios segundos: por eso en el servidor se carga una sola vez).</li>
+  <li>Convierte el texto en vector y enseña los primeros 5 números, para que veas que un embedding es «solo» una lista de números.</li>
+  <li>Convierte las fotos en una matriz de vectores.</li>
+  <li><strong><code>vectors @ query</code></strong>: el operador <code>@</code> es la multiplicación de matrices. Una matriz <code>(n, 768)</code> por un vector <code>(768,)</code> da <code>n</code> números: la similitud de cada foto con el texto. Esto es exactamente lo que sqlite-vec hace en <code>db.py</code>, pero a mano.</li>
+  <li>Ordena de más a menos parecida e imprime.</li>
+</ol>
+<div class="box info">
+  <span class="label">Nota</span>
+  <p>Aquí las fotos se abren con <code>Image.open(...).convert("RGB")</code> y no con <code>load_photo()</code>, así que no se enderezan con el EXIF. Para una prueba rápida da igual, pero con fotos de móvil giradas las puntuaciones podrían diferir un poco de las del índice.</p>
+</div>
+
+<h3><code>index</code> y <code>serve</code></h3>
+<figure class="code">
+<figcaption>líneas 31–43</figcaption>
+<pre data-start="31"><code>def cmd_index(args: argparse.Namespace) -&gt; None:
+    from .indexer import index_folder
+
+    index_folder(Path(args.folder), Path(args.data))
+
+
+def cmd_serve(args: argparse.Namespace) -&gt; None:
+    import os
+
+    import uvicorn
+
+    os.environ["PHOTOSEARCH_DATA"] = args.data
+    uvicorn.run("photosearch.app:app", host="127.0.0.1", port=args.port)</code></pre>
+</figure>
+<p>Fíjate en que las importaciones están <strong>dentro</strong> de cada función. Se llama <em>importación perezosa</em>: importar PyTorch y sentence-transformers tarda varios segundos, y así <code>photosearch --help</code> responde al instante.</p>
+<p><code>cmd_serve</code> pasa la carpeta de datos a <code>app.py</code> mediante una variable de entorno y lanza uvicorn, el servidor ASGI que ejecuta FastAPI. Se le pasa la app como texto (<code>"modulo:variable"</code>) y uvicorn la importa.</p>
+
+<h3>Definir los comandos</h3>
+<figure class="code">
+<figcaption>líneas 46–65</figcaption>
+<pre data-start="46"><code>def main() -&gt; None:
+    parser = argparse.ArgumentParser(prog="photosearch")
+    parser.add_argument("--data", default="data", help="carpeta del índice y las miniaturas")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    try_cmd = commands.add_parser("try", help="compara un texto con unas fotos")
+    try_cmd.add_argument("text")
+    try_cmd.add_argument("photos", nargs="+")
+    try_cmd.set_defaults(func=cmd_try)
+
+    index_cmd = commands.add_parser("index", help="indexa una carpeta de fotos")
+    index_cmd.add_argument("folder")
+    index_cmd.set_defaults(func=cmd_index)
+
+    serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8000")
+    serve_cmd.add_argument("--port", type=int, default=8000)
+    serve_cmd.set_defaults(func=cmd_serve)
+
+    args = parser.parse_args()
+    args.func(args)</code></pre>
+</figure>
+<p><code>argparse</code> es la biblioteca estándar de Python para la línea de comandos. El patrón es:</p>
+<ul>
+  <li><code>--data</code> es una opción <strong>global</strong>, va antes del subcomando: <code>photosearch --data otra-carpeta index fotos/</code>.</li>
+  <li><code>add_subparsers</code> crea los subcomandos; cada uno define sus argumentos. <code>nargs="+"</code> significa «uno o más».</li>
+  <li><code>set_defaults(func=...)</code> asocia cada subcomando con su función. Después de parsear, <code>args.func(args)</code> llama a la que toque. Así se evita un <code>if/elif</code> por cada comando.</li>
+</ul>
+
+<h2>Pruébalo</h2>
+<pre class="shell">uv run photosearch --help
+uv run photosearch try "un paisaje nevado" sample-photos/*.jpg | head
+uv run photosearch --data data-pruebas index sample-photos
+uv run photosearch --data data-pruebas serve --port 8001</pre>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Añade un subcomando <code>search "texto"</code> que imprima en terminal las 5 rutas más parecidas usando <code>db.search</code>.</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

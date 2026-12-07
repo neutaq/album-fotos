@@ -1,0 +1,86 @@
+# CLAUDE.md
+
+Buscador de fotos en local con lenguaje natural. Convierte fotos y textos en vectores con EmbeddingGemma 2 y busca los más cercanos en SQLite con sqlite-vec. En `explicacion/` hay un manual HTML del código para aprender ingeniería de IA.
+
+## Memoria
+
+@MEMORY.md
+
+`MEMORY.md` recoge todo lo que ha pedido el usuario y lo que se le ha entregado. Léelo antes de empezar y añade una entrada cada vez que pida algo nuevo.
+
+## Stack
+
+**Aplicación** (`src/photosearch/`):
+
+- Python 3.13 (`.python-version`; el mínimo es 3.11) y gestión con [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`, backend `uv_build`).
+- IA: `sentence-transformers` + `transformers` + `torch` + `torchvision`, con el modelo `google/embeddinggemma-2` (768 dimensiones, 70 tokens por imagen, bfloat16 en GPU y float32 en CPU).
+- Datos: SQLite (`sqlite3` de la biblioteca estándar) con la extensión `sqlite-vec` (tabla virtual `vec0`, distancia coseno).
+- Imágenes: Pillow + `pillow-heif`.
+- Servidor: FastAPI + uvicorn + `python-multipart`.
+- Web: HTML, CSS y JavaScript sin frameworks ni paso de compilación (`src/photosearch/static/`).
+
+**Manual** (`explicacion/`): HTML estático sin dependencias externas. Se abre con doble clic, sin servidor ni conexión.
+
+## Estructura
+
+```
+src/photosearch/
+  embedder.py   Paso 1: carga el modelo; embed_images() y embed_query()
+  db.py         Paso 2: esquema, add_photo(), search() y lecturas
+  indexer.py    Paso 3: recorre la carpeta, procesa por lotes de 16 y crea miniaturas
+  app.py        Paso 4: API FastAPI y ficheros estáticos
+  cli.py        comandos photosearch try | index | serve
+  static/       index.html, app.js, style.css
+scripts/download_sample_photos.py   400 fotos de prueba en sample-photos/
+data/           photos.db y thumbs/<id>.jpg; se genera al indexar y no está en git
+
+explicacion/
+  estilo.css    estilos compartidos (claro/oscuro, bloques de código, cajas, tablas)
+  manual.js     menú lateral, números de línea, enlaces general↔detallada y anterior/siguiente
+  index.html    visión general y arquitectura
+  conceptos.html                conceptos de IA y glosario
+  <fichero>.html                una página general por fichero (embedder.html, static-app.html…)
+  <fichero>_exp_detallada.html  Python línea a línea para nivel intermedio (solo ficheros .py)
+```
+
+## Comandos
+
+```bash
+uv sync
+uv run scripts/download_sample_photos.py      # fotos de prueba
+uv run photosearch try "un perro" foto1.jpg foto2.jpg
+uv run photosearch index sample-photos
+uv run photosearch serve                      # http://127.0.0.1:8000
+uv run python -m photosearch.db               # prueba de db.py sin modelo
+```
+
+## Convenciones
+
+### Idioma y texto
+
+- Todo el texto para personas está en **español de España**: comentarios, docstrings, mensajes de la terminal, interfaz web, README, manual y mensajes de commit.
+- Los identificadores del código están en inglés (`embed_query`, `photo_id`, `pending`).
+- Comillas angulares para citar: «un perro en la playa», «más como esta».
+- Coma decimal en la prosa («1,6 GB», «0,60 a 0,75»). En el código, punto.
+- Los commits siguen los pasos del proyecto («Paso 3: indexar una carpeta de fotos»), y cada paso tiene un tag `paso-N`.
+
+### Código de la aplicación
+
+- Ficheros cortos y didácticos, con un docstring de módulo que empieza por «Paso N ·».
+- Comentarios escasos, al final de la línea y explicando el porqué.
+- Anotaciones de tipo modernas (`Path | str`, `list[dict]`, `X | None`).
+- Las importaciones pesadas (torch, Pillow, uvicorn) van dentro de las funciones de `cli.py`.
+- SQL siempre con parámetros `?`. Las f-strings solo se usan en SQL para constantes del propio código (`DIMS`).
+- `DIMS` solo se define en `embedder.py`. Si cambia, hay que borrar `data/` y volver a indexar.
+
+### Manual (`explicacion/`)
+
+- Cada página enlaza `estilo.css` y `manual.js`, tiene `<nav class="side"></nav>` vacío (lo rellena `manual.js`) y usa esta cabecera: `.crumb` (ruta del fichero) → `h1` → `.lede` → `.tags`.
+- Las páginas nuevas se registran en el array `PAGES` de `manual.js`. Para enlazar una página general con su detallada, se usan los campos `detail` y `base`.
+- Los fragmentos de código van en `<figure class="code"><figcaption>líneas A–B</figcaption><pre data-start="A" data-hl="…"><code>…</code></pre></figure>`. Escapa `<`, `>` y `&`.
+- **Los fragmentos deben coincidir exactamente con el código fuente**, línea a línea. Si cambia el código, actualiza el manual. Antes de terminar, compruébalo con un script que extraiga cada `<pre data-start>`, lo desescape con `html.unescape` y lo compare con las líneas del fichero. Comprueba también que no haya enlaces `.html` rotos.
+- Cajas disponibles: `.box.ai` (concepto de IA), `.box.py` (Python en detalle), `.box.tip`, `.box.warn` y `.box.info`.
+- Explicación línea a línea: `<dl class="lines"><dt>12</dt><dd>…</dd></dl>`.
+- Las páginas generales siguen este orden: dónde encaja → recorrido por el código → Pruébalo → Para pensar. Las detalladas siguen este: bloques con explicación línea a línea → Qué pasaría si… → tabla resumen de conceptos de Python.
+- El público es alguien que aprende ingeniería de IA. Las páginas detalladas están pensadas para un nivel intermedio de Python.
+- Los nombres de las páginas detalladas siguen el patrón `<nombre del .py>_exp_detallada.html`.

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>__init__.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/__init__.py · 1 línea</p>
+<h1><code>__init__.py</code></h1>
+<p class="lede">Una sola línea, pero convierte la carpeta <code>photosearch/</code> en un paquete de Python.</p>
+
+<figure class="code">
+<figcaption>el fichero completo</figcaption>
+<pre data-start="1"><code>"""Buscador de fotos en local con EmbeddingGemma 2."""</code></pre>
+</figure>
+
+<h2>Para qué sirve</h2>
+<ul>
+  <li>Cuando Python encuentra una carpeta con <code>__init__.py</code>, la trata como un <strong>paquete</strong>: puedes hacer <code>import photosearch</code> o <code>from photosearch import db</code>.</li>
+  <li>Permite las <strong>importaciones relativas</strong> que usan los demás ficheros: <code>from .embedder import Embedder</code> (el punto significa «de este mismo paquete»).</li>
+  <li>El texto entre triples comillas es el <em>docstring</em> del paquete: lo que muestra <code>help(photosearch)</code>.</li>
+  <li>El código que pongas aquí se ejecuta al importar el paquete. Se deja vacío a propósito: así importar <code>photosearch.db</code> no carga PyTorch.</li>
+</ul>
+
+<h2>La estructura <code>src/</code></h2>
+<p>El paquete vive en <code>src/photosearch/</code> en lugar de en <code>photosearch/</code> en la raíz. Es el llamado <em>src layout</em>: obliga a instalar el paquete (lo hace <code>uv sync</code>) para poder importarlo, y así pruebas exactamente lo mismo que se instalaría. Lo configura <code>pyproject.toml</code> con <code>module-name = "photosearch"</code>.</p>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

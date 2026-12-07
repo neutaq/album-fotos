@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>db.py en detalle · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/db.py · explicación detallada</p>
+<h1><code>db.py</code>, línea a línea</h1>
+<p class="lede">El módulo <code>sqlite3</code> de la biblioteca estándar a fondo: conexiones, cursores, parámetros, <code>Row</code>, transacciones. Además, f-strings multilínea, comprensiones de lista y de conjunto, uniones de tipos con <code>|</code>, numpy y el bloque <code>if __name__ == "__main__"</code>.</p>
+<ul class="tags">
+  <li>sqlite3</li><li>f-strings</li><li>parámetros SQL</li><li>X | None</li><li>comprensiones</li><li>numpy</li><li>__main__</li><li>python -m</li>
+</ul>
+
+<h2>1. Docstring e importaciones: estándar, terceros y del proyecto</h2>
+<figure class="code">
+<figcaption>líneas 1–13</figcaption>
+<pre data-start="1"><code>"""Paso 2 · La base de datos: SQLite + sqlite-vec.
+
+Una tabla normal con los datos de cada foto y una tabla virtual (vec0) con su vector.
+Todo vive en un único archivo, sin servidor.
+"""
+
+import sqlite3
+from pathlib import Path
+
+import numpy as np
+import sqlite_vec
+
+from .embedder import DIMS</code></pre>
+</figure>
+<p>El docstring de las líneas 1–5 resume el diseño del módulo. La línea en blanco tras la primera frase sigue la convención de PEP 257: una línea de resumen y, separada, la descripción larga. Los editores y <code>help()</code> muestran la primera línea como título.</p>
+<p>Aquí sí se ven los tres grupos de PEP 8 separados por líneas en blanco:</p>
+<ul>
+  <li><strong>Biblioteca estándar</strong>: <code>sqlite3</code> (viene con Python, no hay que instalar nada) y <code>pathlib</code>.</li>
+  <li><strong>Terceros</strong>: <code>numpy</code> y <code>sqlite_vec</code>. Fíjate: el paquete se instala como <code>sqlite-vec</code> (con guion) pero se importa como <code>sqlite_vec</code>, porque un guion no es válido en un identificador de Python.</li>
+  <li><strong>Del proyecto</strong>: <code>from .embedder import DIMS</code>. El punto inicial es una <strong>importación relativa</strong>: «el módulo <code>embedder</code> del mismo paquete que yo». Solo funciona si este fichero se carga <em>como parte de un paquete</em> (lo vemos en el apartado 7).</li>
+</ul>
+<p>Importar <code>embedder</code> ejecuta ese módulo entero, incluido <code>import torch</code>. Así que importar <code>db.py</code> también carga PyTorch, aunque aquí no se use. Es el precio de compartir la constante.</p>
+
+<h2>2. El esquema: un f-string multilínea</h2>
+<figure class="code">
+<figcaption>líneas 15–26</figcaption>
+<pre data-start="15" data-hl="15,24"><code>SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS photos (
+    id        INTEGER PRIMARY KEY,
+    path      TEXT NOT NULL UNIQUE,
+    taken_at  TEXT
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
+    photo_id  INTEGER PRIMARY KEY,
+    embedding FLOAT[{DIMS}] distance_metric=cosine
+);
+"""</code></pre>
+</figure>
+<dl class="lines">
+  <dt>15</dt>
+  <dd><p><code>f"""…"""</code> combina dos cosas: triples comillas (la cadena puede ocupar varias líneas y conserva los saltos) y el prefijo <code>f</code> (lo que va entre <code>{}</code> se evalúa y se inserta).</p></dd>
+  <dt>24</dt>
+  <dd><p><code>{DIMS}</code> se sustituye por <code>768</code> en el momento de definir la constante, al importar el módulo. El resultado es <code>FLOAT[768]</code>.</p></dd>
+</dl>
+
+<div class="box warn">
+  <span class="label">¿f-strings en SQL? Solo con valores de confianza</span>
+  <p>Construir SQL con f-strings es peligroso cuando el valor viene del usuario (<strong>inyección SQL</strong>). Aquí es seguro porque <code>DIMS</code> es una constante del propio código. Además no hay alternativa: los parámetros <code>?</code> solo sirven para <em>valores</em>, no para partes de la estructura como el tamaño de una columna. Para todo lo que viene de fuera, el fichero usa <code>?</code> (apartado 4).</p>
+  <p>Otro detalle: dentro de un f-string, una llave literal se escribe doble (<code>{{</code>). Este SQL no tiene llaves, así que no hace falta.</p>
+</div>
+
+<h2>3. <code>connect()</code>: configurar la conexión</h2>
+<figure class="code">
+<figcaption>líneas 29–36</figcaption>
+<pre data-start="29"><code>def connect(path: Path | str) -&gt; sqlite3.Connection:
+    db = sqlite3.connect(path, check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.enable_load_extension(True)
+    sqlite_vec.load(db)  # añade a SQLite los tipos y funciones de vectores
+    db.enable_load_extension(False)
+    db.executescript(SCHEMA)
+    return db</code></pre>
+</figure>
+<dl class="lines">
+  <dt>29</dt>
+  <dd>
+    <p><code>Path | str</code> es una <strong>unión de tipos</strong> (PEP 604, Python 3.10+): acepta un <code>Path</code> o una cadena. Equivale a <code>typing.Union[Path, str]</code>. Se acepta <code>str</code> para poder pasar <code>":memory:"</code>.</p>
+    <p>Ojo: esta sintaxis se evalúa al definir la función, así que en Python 3.9 daría <code>TypeError</code>. Por eso <code>pyproject.toml</code> exige 3.11 o más.</p>
+  </dd>
+  <dt>30</dt>
+  <dd>
+    <p><code>sqlite3.connect</code> abre el fichero, y lo crea si no existe. Acepta tanto <code>str</code> como <code>Path</code> (cualquier objeto «path-like»).</p>
+    <p><code>check_same_thread=False</code> desactiva una protección: por defecto, usar una conexión desde un hilo distinto al que la creó lanza <code>ProgrammingError</code>. FastAPI atiende peticiones en hilos distintos, así que hace falta. A cambio, la responsabilidad de no pisarse es nuestra.</p>
+  </dd>
+  <dt>31</dt>
+  <dd>
+    <p><code>row_factory</code> decide qué objeto devuelve cada fila. Por defecto es una tupla (<code>row[0]</code>). Con <code>sqlite3.Row</code> se puede acceder por nombre y también por índice:</p>
+    <figure class="code"><pre><code>row = db.execute("SELECT id, path FROM photos").fetchone()
+row["path"], row[1]     # lo mismo
+row.keys()              # ['id', 'path']
+dict(row)               # {'id': 1, 'path': '...'}  ← se usa en latest()</code></pre></figure>
+    <p>Fíjate en que se asigna la <em>clase</em> <code>sqlite3.Row</code>, sin paréntesis. sqlite3 la llamará para construir cada fila.</p>
+  </dd>
+  <dt>32–34</dt>
+  <dd><p>Se activa la carga de extensiones, se carga sqlite-vec y se vuelve a desactivar. El patrón «abrir la puerta, pasar, cerrar» minimiza el tiempo en que una consulta SQL maliciosa podría cargar una librería nativa con <code>load_extension()</code>.</p></dd>
+  <dt>35</dt>
+  <dd><p><code>executescript</code> ejecuta varias sentencias separadas por <code>;</code>, algo que <code>execute</code> no permite (solo admite una). Antes de ejecutar hace un <code>COMMIT</code> de lo que hubiera pendiente.</p></dd>
+  <dt>36</dt>
+  <dd><p>Devuelve la conexión ya preparada. Es una pequeña <strong>función fábrica</strong>: concentra toda la configuración para que nadie se olvide de un paso.</p></dd>
+</dl>
+
+<h2>4. <code>add_photo()</code>: insertar con parámetros</h2>
+<figure class="code">
+<figcaption>líneas 39–45</figcaption>
+<pre data-start="39"><code>def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, vector: np.ndarray) -&gt; int:
+    cursor = db.execute("INSERT INTO photos (path, taken_at) VALUES (?, ?)", (path, taken_at))
+    db.execute(
+        "INSERT INTO photo_vectors (photo_id, embedding) VALUES (?, ?)",
+        (cursor.lastrowid, vector.astype(np.float32)),
+    )
+    return cursor.lastrowid</code></pre>
+</figure>
+<dl class="lines">
+  <dt>39</dt>
+  <dd><p><code>str | None</code>: la fecha puede faltar. Es la forma moderna de <code>Optional[str]</code>. Que una función reciba la conexión como primer parámetro (en lugar de usar una global) la hace fácil de probar: le pasas una base de datos en memoria y listo.</p></dd>
+  <dt>40</dt>
+  <dd>
+    <p><code>Connection.execute</code> es un atajo: crea un cursor, ejecuta y lo devuelve. Los valores van en una <strong>tupla aparte</strong>, uno por cada <code>?</code>, y sqlite3 se encarga de escaparlos. <code>None</code> se convierte en <code>NULL</code>.</p>
+    <p>Tipos que sqlite3 entiende directamente: <code>None</code>, <code>int</code>, <code>float</code>, <code>str</code> y <code>bytes</code> (o cualquier objeto con el <em>buffer protocol</em>).</p>
+  </dd>
+  <dt>41–44</dt>
+  <dd>
+    <p><code>cursor.lastrowid</code> es el id que SQLite asignó a la fila recién insertada (una columna <code>INTEGER PRIMARY KEY</code> se autonumera).</p>
+    <p><code>vector.astype(np.float32)</code> devuelve una <strong>copia</strong> del array con floats de 32 bits. Un array de numpy implementa el <em>buffer protocol</em>, así que sqlite3 lo guarda como BLOB: 768 × 4 = 3072 bytes. sqlite-vec interpreta esos bytes como el vector.</p>
+  </dd>
+  <dt>45</dt>
+  <dd><p>Devuelve el id; <code>indexer.py</code> lo usa para llamar a la miniatura <code>&lt;id&gt;.jpg</code>.</p></dd>
+</dl>
+
+<div class="box py">
+  <span class="label">Python en detalle · transacciones en sqlite3</span>
+  <p>Fíjate en que no hay <code>commit()</code>. El módulo <code>sqlite3</code> abre una transacción implícita antes de un <code>INSERT</code>, y los cambios no se guardan en disco hasta llamar a <code>db.commit()</code>. Si el programa se cierra antes, se pierden. <code>indexer.py</code> hace un commit por lote de 16 fotos.</p>
+  <p>También puedes usar la conexión como gestor de contexto, que hace commit si todo va bien y rollback si hay una excepción:</p>
+  <figure class="code"><pre><code>with db:
+    add_photo(db, "a.jpg", None, v1)
+    add_photo(db, "b.jpg", None, v2)   # si esto falla, "a.jpg" tampoco se guarda</code></pre></figure>
+</div>
+
+<h2>5. <code>search()</code>: SQL multilínea y comprensión con filtro</h2>
+<figure class="code">
+<figcaption>líneas 48–69</figcaption>
+<pre data-start="48" data-hl="62,64-69"><code>def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None) -&gt; list[dict]:
+    """Las k fotos más cercanas al vector. Distancia coseno: 0 es idéntico."""
+    rows = db.execute(
+        """
+        WITH nearest AS (
+            SELECT photo_id, distance
+            FROM photo_vectors
+            WHERE embedding MATCH ? AND k = ?
+        )
+        SELECT photos.id, photos.path, photos.taken_at, nearest.distance
+        FROM nearest
+        JOIN photos ON photos.id = nearest.photo_id
+        ORDER BY nearest.distance
+        """,
+        (vector.astype(np.float32), k + 1),
+    ).fetchall()
+    results = [
+        {"id": r["id"], "path": r["path"], "taken_at": r["taken_at"], "score": round(1 - r["distance"], 4)}
+        for r in rows
+        if r["id"] != exclude
+    ]
+    return results[:k]</code></pre>
+</figure>
+<dl class="lines">
+  <dt>48</dt>
+  <dd>
+    <p>Dos parámetros con <strong>valor por defecto</strong>: <code>k=30</code> y <code>exclude=None</code>. Usar <code>None</code> como «no se ha pasado» es el idioma estándar de Python.</p>
+    <p><code>-&gt; list[dict]</code>: una lista de diccionarios. Podría precisarse más con <code>TypedDict</code>, pero para un proyecto pequeño es suficiente.</p>
+  </dd>
+  <dt>50–63</dt>
+  <dd>
+    <p>Llamadas encadenadas: <code>db.execute(...)</code> devuelve un cursor y a ese cursor se le pide <code>.fetchall()</code>, que devuelve una <strong>lista</strong> con todas las filas.</p>
+    <p>La consulta va en una cadena con triples comillas <em>sin</em> <code>f</code>: aquí todos los valores entran como parámetros.</p>
+  </dd>
+  <dt>62</dt>
+  <dd><p>La tupla de parámetros: el vector y <code>k + 1</code>. El segundo <code>?</code> es el número de vecinos que pide sqlite-vec. Se pide uno más para compensar el posible <code>exclude</code>.</p></dd>
+  <dt>64–68</dt>
+  <dd>
+    <p>Una <strong>comprensión de lista con filtro</strong>. Se lee así: «para cada <code>r</code> en <code>rows</code>, si <code>r["id"]</code> es distinto de <code>exclude</code>, construye este diccionario». Equivale a:</p>
+    <figure class="code"><pre><code>results = []
+for r in rows:
+    if r["id"] != exclude:
+        results.append({"id": r["id"], ..., "score": round(1 - r["distance"], 4)})</code></pre></figure>
+    <p>Si <code>exclude</code> es <code>None</code>, la condición <code>r["id"] != None</code> siempre es cierta y no se filtra nada. Es un truco práctico: no hace falta un <code>if exclude is not None</code> aparte.</p>
+    <p><code>round(x, 4)</code> redondea a 4 decimales, para que el JSON no lleve números como <code>0.6812345678</code>.</p>
+  </dd>
+  <dt>69</dt>
+  <dd><p><code>results[:k]</code>: un <strong>slice</strong> con los primeros k elementos. Si la lista tiene menos, devuelve los que haya, sin error.</p></dd>
+</dl>
+
+<h2>6. Funciones de lectura</h2>
+<figure class="code">
+<figcaption>líneas 72–90</figcaption>
+<pre data-start="72" data-hl="74,82,90"><code>def get_vector(db: sqlite3.Connection, photo_id: int) -&gt; np.ndarray | None:
+    row = db.execute("SELECT embedding FROM photo_vectors WHERE photo_id = ?", (photo_id,)).fetchone()
+    return np.frombuffer(row["embedding"], dtype=np.float32) if row else None
+
+
+def get_photo(db: sqlite3.Connection, photo_id: int) -&gt; sqlite3.Row | None:
+    return db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
+
+
+def indexed_paths(db: sqlite3.Connection) -&gt; set[str]:
+    return {row["path"] for row in db.execute("SELECT path FROM photos")}
+
+
+def latest(db: sqlite3.Connection, limit: int = 60) -&gt; list[dict]:
+    rows = db.execute(
+        "SELECT id, path, taken_at FROM photos ORDER BY taken_at IS NULL, taken_at DESC, id DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+    return [dict(row) for row in rows]</code></pre>
+</figure>
+<dl class="lines">
+  <dt>73</dt>
+  <dd>
+    <p><code>(photo_id,)</code>, con coma, es una <strong>tupla de un elemento</strong>. Sin la coma, <code>(photo_id)</code> sería solo un número entre paréntesis, y sqlite3 protestaría porque espera una secuencia de parámetros. Es uno de los despistes más típicos.</p>
+    <p><code>fetchone()</code> devuelve la primera fila o <code>None</code> si no hay ninguna.</p>
+  </dd>
+  <dt>74</dt>
+  <dd>
+    <p>Expresión condicional otra vez: si hay fila, convierte; si no, <code>None</code>. <code>if row</code> funciona porque <code>None</code> es «falso» y un <code>Row</code> con datos es «verdadero».</p>
+    <p><code>np.frombuffer</code> interpreta los bytes del BLOB como floats de 32 bits <strong>sin copiarlos</strong>. El array resultante es de <strong>solo lectura</strong>: si intentaras <code>v[0] = 1</code> obtendrías <code>ValueError: assignment destination is read-only</code>. Para modificarlo, haz <code>v.copy()</code>.</p>
+  </dd>
+  <dt>77–78</dt>
+  <dd><p>Devuelve el <code>Row</code> tal cual (o <code>None</code>). Quien la llama, <code>app.py</code>, hace <code>photo["path"]</code>.</p></dd>
+  <dt>82</dt>
+  <dd>
+    <p>Una <strong>comprensión de conjunto</strong>: llaves en lugar de corchetes. Además se itera directamente sobre el cursor, sin <code>fetchall()</code>: un cursor es iterable y va trayendo filas según se piden.</p>
+    <p>Se usa un <code>set</code> y no una lista porque <code>indexer.py</code> pregunta «¿esta ruta está ya?» para cada foto. En un set, <code>x in s</code> es <em>O(1)</em> de media (tabla hash); en una lista sería <em>O(n)</em>. Con 10.000 fotos, la diferencia son 10.000 comprobaciones rápidas frente a 100 millones de comparaciones.</p>
+  </dd>
+  <dt>85–90</dt>
+  <dd><p><code>[dict(row) for row in rows]</code> convierte cada <code>Row</code> en un diccionario normal. Hace falta porque FastAPI sabe convertir diccionarios a JSON pero no objetos <code>sqlite3.Row</code>, y porque <code>app.py</code> les añade después la clave <code>"thumb"</code> (un <code>Row</code> no admite asignar claves).</p></dd>
+</dl>
+
+<h2>7. El bloque <code>if __name__ == "__main__"</code></h2>
+<figure class="code">
+<figcaption>líneas 93–106</figcaption>
+<pre data-start="93"><code>if __name__ == "__main__":
+    # Prueba sin modelo: tres vectores al azar en una base de datos en memoria
+    db = connect(":memory:")
+    print("sqlite-vec", db.execute("SELECT vec_version()").fetchone()[0])
+
+    rng = np.random.default_rng(0)
+    vectors = rng.normal(size=(3, DIMS))
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    for i, vector in enumerate(vectors):
+        add_photo(db, f"foto-{i}.jpg", None, vector)
+
+    query = vectors[1] + 0.01 * rng.normal(size=DIMS)  # casi igual que la foto 1
+    for result in search(db, query / np.linalg.norm(query), k=3):
+        print(f"  {result['score']:.3f}  {result['path']}")</code></pre>
+</figure>
+<dl class="lines">
+  <dt>93</dt>
+  <dd>
+    <p>Cada módulo tiene la variable <code>__name__</code>. Si se importa, vale <code>"photosearch.db"</code>; si se ejecuta directamente, vale <code>"__main__"</code>. Así este bloque solo corre al lanzarlo como programa, nunca al importarlo desde <code>app.py</code>.</p>
+    <p>Hay que lanzarlo con <code>python -m photosearch.db</code> y no con <code>python src/photosearch/db.py</code>. Con la segunda forma Python no sabe que el fichero pertenece a un paquete y la importación relativa de la línea 13 falla con <code>ImportError: attempted relative import with no known parent package</code>.</p>
+  </dd>
+  <dt>96</dt>
+  <dd><p><code>.fetchone()[0]</code>: primera fila y primera columna. Encadenar así es cómodo cuando sabes que la consulta siempre devuelve exactamente un valor.</p></dd>
+  <dt>98</dt>
+  <dd><p><code>default_rng(0)</code> crea un generador de números aleatorios con <strong>semilla</strong> 0: cada ejecución produce los mismos números. Imprescindible para que una prueba sea reproducible.</p></dd>
+  <dt>99</dt>
+  <dd><p>Una matriz 3×768 de números con distribución normal: tres «fotos» inventadas.</p></dd>
+  <dt>100</dt>
+  <dd>
+    <p>Normaliza las tres filas a la vez gracias al <strong>broadcasting</strong> de numpy:</p>
+    <ul>
+      <li><code>np.linalg.norm(vectors, axis=1)</code> calcula la longitud de cada fila → forma <code>(3,)</code>.</li>
+      <li><code>keepdims=True</code> la deja como <code>(3, 1)</code>, una columna.</li>
+      <li><code>(3, 768) / (3, 1)</code>: numpy «estira» la columna a lo ancho, así cada fila se divide por su propia longitud.</li>
+    </ul>
+    <p>Sin <code>keepdims</code>, la división <code>(3, 768) / (3,)</code> fallaría, porque numpy alinea las formas por la derecha y 768 ≠ 3.</p>
+    <p><code>/=</code> modifica el array en el sitio, sin crear otro.</p>
+  </dd>
+  <dt>101–102</dt>
+  <dd><p><code>enumerate</code> da a la vez el índice y el elemento. Iterar sobre una matriz 2D de numpy recorre sus filas. El f-string genera <code>foto-0.jpg</code>, <code>foto-1.jpg</code>, <code>foto-2.jpg</code>.</p></dd>
+  <dt>104</dt>
+  <dd><p>Suma vectorial: la foto 1 más un poco de ruido (<code>0.01 *</code> escala cada número del ruido). Es una consulta que debería parecerse muchísimo a <code>foto-1.jpg</code>.</p></dd>
+  <dt>105</dt>
+  <dd><p>Se normaliza la consulta en la misma línea en que se pasa, porque <code>search</code> espera vectores de longitud 1 para que la distancia coseno sea coherente.</p></dd>
+  <dt>106</dt>
+  <dd><p><code>{result['score']:.3f}</code>: dentro del f-string se usan comillas simples porque el f-string usa dobles. Hasta Python 3.12 no se podían repetir las mismas comillas dentro. <code>:.3f</code> es la <strong>especificación de formato</strong>: float con 3 decimales.</p></dd>
+</dl>
+
+<h2>Qué pasaría si…</h2>
+<ul>
+  <li><strong>…indexas dos veces la misma ruta</strong>: la restricción <code>UNIQUE</code> de <code>path</code> hace que el <code>INSERT</code> lance <code>sqlite3.IntegrityError</code>. Por eso <code>indexer.py</code> filtra antes con <code>indexed_paths()</code>.</li>
+  <li><strong>…pasas un vector de 512 números</strong>: sqlite-vec rechaza la inserción porque la columna es <code>FLOAT[768]</code>.</li>
+  <li><strong>…el primer <code>INSERT</code> funciona y el segundo falla</strong>: la excepción sube hasta <code>indexer.py</code>, que no la captura, y el programa se detiene sin llegar al <code>commit()</code>. Lo pendiente se descarta y no queda nada a medias. Pero si alguien capturase la excepción y después hiciera <code>commit()</code>, quedaría en <code>photos</code> una fila sin vector. Envolver las dos inserciones en <code>with db:</code> haría la pareja atómica pase lo que pase.</li>
+</ul>
+
+<h2>Resumen de Python en este fichero</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Concepto</th><th>Dónde</th></tr>
+  <tr><td>Grupos de importaciones e importación relativa</td><td>7–13</td></tr>
+  <tr><td>f-string multilínea (y cuándo no usarlo en SQL)</td><td>15–26</td></tr>
+  <tr><td>Uniones de tipos con <code>|</code></td><td>29, 39, 48, 72, 77</td></tr>
+  <tr><td><code>sqlite3</code>: connect, row_factory, execute, executescript</td><td>30–35</td></tr>
+  <tr><td>Parámetros <code>?</code> y tupla de un elemento <code>(x,)</code></td><td>40, 73, 78, 88</td></tr>
+  <tr><td><code>lastrowid</code>, <code>fetchone</code>, <code>fetchall</code>, iterar un cursor</td><td>43, 63, 73, 82</td></tr>
+  <tr><td>Valores por defecto y <code>None</code> como «sin valor»</td><td>48</td></tr>
+  <tr><td>Comprensión de lista con filtro / de conjunto</td><td>64–68, 82, 90</td></tr>
+  <tr><td>Slices</td><td>69</td></tr>
+  <tr><td>numpy: <code>astype</code>, <code>frombuffer</code>, broadcasting, semillas</td><td>43, 74, 98–105</td></tr>
+  <tr><td><code>if __name__ == "__main__"</code> y <code>python -m</code></td><td>93</td></tr>
+  <tr><td>Especificación de formato en f-strings</td><td>106</td></tr>
+</table>
+</div>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>app.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/app.py · 88 líneas</p>
+<h1>Paso 4 · <code>app.py</code></h1>
+<p class="lede">El servidor web. Con FastAPI expone una pequeña API JSON para buscar y sirve la web estática y las miniaturas. Es donde el modelo y la base de datos se encuentran con el usuario.</p>
+<ul class="tags"><li>FastAPI</li><li>lifespan</li><li>hilos y locks</li><li>servir modelos</li></ul>
+
+<h2>Dónde encaja</h2>
+<ul>
+  <li><strong>Lo arranca</strong>: <code>cli.py</code> con <code>uvicorn.run("photosearch.app:app", ...)</code>.</li>
+  <li><strong>Usa</strong>: <code>db.py</code>, <code>Embedder</code> y <code>load_photo</code> de <code>indexer.py</code>.</li>
+  <li><strong>Lo llama</strong>: <code>static/app.js</code> desde el navegador.</li>
+</ul>
+
+<h3>Los endpoints de un vistazo</h3>
+<div class="table-wrap">
+<table>
+  <tr><th>Método y ruta</th><th>Qué hace</th><th>¿Usa el modelo?</th></tr>
+  <tr><td><code>GET /api/search?q=…&amp;k=30</code></td><td>Busca por texto</td><td>Sí (texto → vector)</td></tr>
+  <tr><td><code>GET /api/similar/{id}</code></td><td>«Más como esta»</td><td>No: reutiliza el vector guardado</td></tr>
+  <tr><td><code>POST /api/search-by-image</code></td><td>Busca con una imagen subida</td><td>Sí (imagen → vector)</td></tr>
+  <tr><td><code>GET /api/photos?limit=60</code></td><td>Las más recientes (pantalla inicial)</td><td>No</td></tr>
+  <tr><td><code>GET /api/photos/{id}/original</code></td><td>La foto a tamaño completo</td><td>No</td></tr>
+  <tr><td><code>GET /thumbs/{id}.jpg</code></td><td>Miniatura</td><td>No (fichero estático)</td></tr>
+  <tr><td><code>GET /</code></td><td>La web: <code>index.html</code>, <code>app.js</code>, <code>style.css</code></td><td>No (fichero estático)</td></tr>
+</table>
+</div>
+
+<h2>Recorrido por el código</h2>
+
+<h3>Configuración global</h3>
+<figure class="code">
+<figcaption>líneas 18–23</figcaption>
+<pre data-start="18"><code>DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
+STATIC_DIR = Path(__file__).parent / "static"
+(DATA_DIR / "thumbs").mkdir(parents=True, exist_ok=True)
+
+state: dict = {}
+model_lock = threading.Lock()  # un único modelo compartido por todas las peticiones</code></pre>
+</figure>
+<ul>
+  <li><code>DATA_DIR</code> se lee de una <strong>variable de entorno</strong>. <code>cli.py</code> la rellena con la opción <code>--data</code>. Se hace así porque uvicorn importa este módulo por su nombre y no hay otra forma sencilla de pasarle argumentos.</li>
+  <li><code>STATIC_DIR</code> se calcula relativo a <em>este fichero</em> (<code>__file__</code>), así funciona lances el servidor desde donde lo lances.</li>
+  <li>Se crea <code>thumbs/</code> por adelantado porque <code>StaticFiles</code> (al final del fichero) falla si la carpeta no existe.</li>
+  <li><code>state</code> es un diccionario donde se guardan la conexión y el modelo cuando arranca el servidor.</li>
+  <li><code>model_lock</code> es un cerrojo: garantiza que solo una petición a la vez usa el modelo. Lo vemos abajo.</li>
+</ul>
+
+<h3>Cargar una vez, al arrancar</h3>
+<figure class="code">
+<figcaption>líneas 26–33</figcaption>
+<pre data-start="26"><code>@asynccontextmanager
+async def lifespan(app: FastAPI):
+    state["db"] = store.connect(DATA_DIR / "photos.db")
+    state["embedder"] = Embedder()  # se carga una vez, al arrancar
+    yield
+
+
+app = FastAPI(lifespan=lifespan)</code></pre>
+</figure>
+<p>El <strong>lifespan</strong> de FastAPI es una función que se ejecuta al arrancar (antes del <code>yield</code>) y al apagar (después). Es el lugar correcto para cargar recursos caros. Si el modelo se cargara dentro de cada endpoint, cada búsqueda tardaría segundos en lugar de milisegundos.</p>
+
+<div class="box ai">
+  <span class="label">Concepto de IA · servir modelos</span>
+  <p>Este es el patrón básico para servir un modelo en producción: cargarlo una vez en memoria y atender muchas peticiones con él. Servidores como vLLM, TGI o Triton hacen lo mismo a gran escala, y además agrupan peticiones concurrentes en lotes.</p>
+</div>
+
+<h3>Respuesta común</h3>
+<figure class="code">
+<figcaption>líneas 36–39</figcaption>
+<pre data-start="36"><code>def respond(results: list[dict], start: float) -&gt; dict:
+    for result in results:
+        result["thumb"] = f"/thumbs/{result['id']}.jpg"
+    return {"results": results, "ms": round((time.perf_counter() - start) * 1000)}</code></pre>
+</figure>
+<p>Todos los endpoints de búsqueda devuelven la misma forma: una lista de fotos (cada una con la URL de su miniatura) y los milisegundos que ha tardado. La web enseña ese tiempo debajo de la caja de búsqueda. FastAPI convierte el diccionario a JSON solo.</p>
+
+<h3>Buscar por texto</h3>
+<figure class="code">
+<figcaption>líneas 42–47</figcaption>
+<pre data-start="42" data-hl="45-46"><code>@app.get("/api/search")
+def search(q: str, k: int = 30) -&gt; dict:
+    start = time.perf_counter()
+    with model_lock:
+        vector = state["embedder"].embed_query(q)
+    return respond(store.search(state["db"], vector, k), start)</code></pre>
+</figure>
+<p>FastAPI lee los parámetros de la función: <code>q</code> es obligatorio y <code>k</code> tiene valor por defecto. Los convierte y valida a partir de los tipos (si mandas <code>k=hola</code> responde con un error 422 sin que escribas nada).</p>
+<p>La función es <code>def</code> y no <code>async def</code>. A propósito: el cálculo del modelo bloquea, y FastAPI ejecuta las funciones normales en un grupo de hilos para no congelar el servidor. Como puede haber varios hilos a la vez, el <code>with model_lock:</code> hace que esperen su turno para usar el modelo; compartir un modelo de PyTorch entre hilos que lo llaman a la vez puede disparar la memoria de la GPU o dar problemas.</p>
+<p>Fíjate en que el lock rodea <em>solo</em> la llamada al modelo; la consulta a la base de datos va fuera para soltar el cerrojo cuanto antes.</p>
+
+<h3>«Más como esta»</h3>
+<figure class="code">
+<figcaption>líneas 50–56</figcaption>
+<pre data-start="50"><code>@app.get("/api/similar/{photo_id}")
+def similar(photo_id: int, k: int = 30) -&gt; dict:
+    start = time.perf_counter()
+    vector = store.get_vector(state["db"], photo_id)  # ya está guardado: no hace falta el modelo
+    if vector is None:
+        raise HTTPException(404, "Foto no encontrada")
+    return respond(store.search(state["db"], vector, k, exclude=photo_id), start)</code></pre>
+</figure>
+<p>La idea más elegante del proyecto: la foto ya tiene su vector en la base de datos, así que basta con usarlo como consulta. Sin modelo y sin lock: 1 ms. <code>exclude=photo_id</code> quita la propia foto de los resultados (sería siempre la primera, con similitud 1).</p>
+<p><code>{photo_id}</code> en la ruta es un <strong>parámetro de ruta</strong>; FastAPI lo convierte a <code>int</code> por la anotación de tipo.</p>
+
+<h3>Buscar con una imagen subida</h3>
+<figure class="code">
+<figcaption>líneas 59–65</figcaption>
+<pre data-start="59"><code>@app.post("/api/search-by-image")
+def search_by_image(file: UploadFile, k: int = 30) -&gt; dict:
+    start = time.perf_counter()
+    image, _ = load_photo(io.BytesIO(file.file.read()))
+    with model_lock:
+        vector = state["embedder"].embed_images([image])[0]
+    return respond(store.search(state["db"], vector, k), start)</code></pre>
+</figure>
+<ul>
+  <li><code>UploadFile</code> recibe un fichero enviado como <code>multipart/form-data</code> (por eso el proyecto depende de <code>python-multipart</code>).</li>
+  <li><code>io.BytesIO</code> envuelve los bytes en un objeto que se comporta como un fichero, y así se puede reutilizar <code>load_photo()</code> tal cual: el mismo preprocesado que al indexar. Esto es importante, porque si la consulta se procesara distinto que las fotos indexadas, los vectores serían menos comparables.</li>
+  <li><code>embed_images([image])[0]</code>: la función trabaja con listas, así que se le da una lista de un elemento y se coge la primera fila.</li>
+</ul>
+
+<h3>Las más recientes y el original</h3>
+<figure class="code">
+<figcaption>líneas 68–84</figcaption>
+<pre data-start="68"><code>@app.get("/api/photos")
+def latest(limit: int = 60) -&gt; dict:
+    return respond(store.latest(state["db"], limit), time.perf_counter())
+
+
+@app.get("/api/photos/{photo_id}/original")
+def original(photo_id: int) -&gt; Response:
+    photo = store.get_photo(state["db"], photo_id)
+    if photo is None:
+        raise HTTPException(404, "Foto no encontrada")
+    path = Path(photo["path"])
+    if path.suffix.lower() != ".heic":
+        return FileResponse(path)
+    image, _ = load_photo(path)  # los navegadores no muestran HEIC: la servimos como JPEG
+    buffer = io.BytesIO()
+    image.save(buffer, "JPEG", quality=90)
+    return Response(buffer.getvalue(), media_type="image/jpeg")</code></pre>
+</figure>
+<p><code>original</code> sirve la foto completa desde su ubicación original en disco (no se copia nada a <code>data/</code>). Si es HEIC, la convierte a JPEG al vuelo porque la mayoría de navegadores no saben mostrar HEIC.</p>
+<p>Observa que el cliente pide la foto <em>por id</em>, no por ruta. Así el navegador no puede pedir ficheros arbitrarios del disco: solo los que están en la base de datos.</p>
+
+<h3>Ficheros estáticos</h3>
+<figure class="code">
+<figcaption>líneas 87–88</figcaption>
+<pre data-start="87"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code></pre>
+</figure>
+<p><code>mount</code> conecta una carpeta a una URL. El orden importa: <code>/</code> captura todo lo que no haya capturado una ruta anterior, por eso va al final. <code>html=True</code> hace que <code>/</code> sirva <code>index.html</code>.</p>
+<p>Al servir la web desde el mismo servidor que la API no hay problemas de CORS: el navegador ve que todo viene del mismo origen.</p>
+
+<h2>Pruébalo</h2>
+<p>Con el servidor arrancado (<code>uv run photosearch serve</code>), FastAPI genera documentación interactiva:</p>
+<ul>
+  <li><a href="http://127.0.0.1:8000/docs">http://127.0.0.1:8000/docs</a>: prueba cada endpoint desde el navegador.</li>
+</ul>
+<p>O desde la terminal:</p>
+<pre class="shell">curl "http://127.0.0.1:8000/api/search?q=montañas&amp;k=3"
+curl "http://127.0.0.1:8000/api/similar/1?k=3"
+curl -F "file=@sample-photos/unsplash-10.jpg" "http://127.0.0.1:8000/api/search-by-image?k=3"</pre>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>El servidor escucha solo en <code>127.0.0.1</code>, así que no es accesible desde otra máquina. ¿Qué tendrías que cambiar (y qué riesgos tendría) para usarlo desde el móvil en tu red local?</li>
+  <li>Las búsquedas por texto repetidas recalculan el vector. ¿Cómo añadirías una caché con <code>functools.lru_cache</code>?</li>
+  <li>Añade un endpoint <code>GET /api/stats</code> que devuelva cuántas fotos hay indexadas.</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

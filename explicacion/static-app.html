@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>static/app.js · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/static/app.js · 117 líneas</p>
+<h1><code>static/app.js</code></h1>
+<p class="lede">La lógica del navegador, en JavaScript sin frameworks. Llama a la API, pinta la rejilla, abre el visor y gestiona la búsqueda mientras escribes y el arrastrar y soltar.</p>
+<ul class="tags"><li>fetch</li><li>debounce</li><li>condiciones de carrera</li><li>drag &amp; drop</li><li>FormData</li></ul>
+
+<h2>Dónde encaja</h2>
+<p>Lo carga <code>index.html</code>. Habla con los endpoints de <a href="app.html"><code>app.py</code></a>: <code>/api/photos</code>, <code>/api/search</code>, <code>/api/similar/{id}</code>, <code>/api/search-by-image</code> y <code>/api/photos/{id}/original</code>.</p>
+
+<h2>Recorrido por el código</h2>
+
+<h3>Referencias y estado</h3>
+<figure class="code">
+<figcaption>líneas 1–11</figcaption>
+<pre data-start="1"><code>const $ = (selector) =&gt; document.querySelector(selector);
+const grid = $("#grid");
+const query = $("#query");
+const status = $("#status");
+const chip = $("#chip");
+const viewer = $("#viewer");
+
+let current = null; // foto abierta en el visor
+let lastRequest = 0; // para descartar respuestas de búsquedas que ya no importan
+
+const plural = (n, word) =&gt; `${n} ${word}${n === 1 ? "" : "s"}`;</code></pre>
+</figure>
+<p><code>$</code> es un atajo (al estilo de jQuery) para <code>document.querySelector</code>. Los elementos se buscan una vez y se guardan. Todo el estado de la aplicación son dos variables: la foto abierta y un contador de peticiones.</p>
+
+<h3>La función central: <code>load</code></h3>
+<figure class="code">
+<figcaption>líneas 13–19</figcaption>
+<pre data-start="13" data-hl="14,16"><code>async function load(url, options, describe) {
+  const request = ++lastRequest;
+  const data = await fetch(url, options).then((response) =&gt; response.json());
+  if (request !== lastRequest) return;
+  render(data.results);
+  status.textContent = describe(data);
+}</code></pre>
+</figure>
+<p>Todas las búsquedas pasan por aquí. Hace la petición, pinta los resultados y actualiza el texto de estado. <code>describe</code> es una función que recibe la respuesta y devuelve el texto («30 fotos · 25 ms»), para que cada tipo de búsqueda ponga el suyo.</p>
+<div class="box warn">
+  <span class="label">Condición de carrera evitada</span>
+  <p>Si escribes «p», «pe», «per», «perro», se lanzan varias peticiones y pueden volver <em>desordenadas</em>: la de «pe» podría llegar después que la de «perro» y machacar los resultados buenos. Cada llamada se apunta un número (<code>++lastRequest</code>) y, al volver, si ya hay otra más nueva, se descarta. Es un patrón sencillo y muy útil en cualquier interfaz que busque mientras escribes.</p>
+</div>
+
+<h3>Pintar la rejilla</h3>
+<figure class="code">
+<figcaption>líneas 21–34</figcaption>
+<pre data-start="21"><code>function render(results) {
+  grid.replaceChildren(
+    ...results.map((photo) =&gt; {
+      const card = document.createElement("button");
+      card.className = "card";
+      card.innerHTML = `&lt;img src="${photo.thumb}" loading="lazy" alt=""&gt;`;
+      if (photo.score !== undefined) {
+        card.insertAdjacentHTML("beforeend", `&lt;span class="score"&gt;${photo.score.toFixed(2)}&lt;/span&gt;`);
+      }
+      card.onclick = () =&gt; openViewer(photo);
+      return card;
+    }),
+  );
+}</code></pre>
+</figure>
+<ul>
+  <li>Cada foto es un <code>&lt;button&gt;</code>, no un <code>&lt;div&gt;</code>: así se puede navegar con el teclado (<kbd>Tab</kbd> y <kbd>Enter</kbd>) sin código extra.</li>
+  <li><code>loading="lazy"</code>: el navegador solo descarga las miniaturas que van a verse.</li>
+  <li>La puntuación solo existe en las búsquedas (no en «recientes»), por eso se comprueba <code>!== undefined</code>. Se pinta siempre, pero el CSS la oculta salvo que marques «Puntuaciones».</li>
+  <li><code>replaceChildren(...)</code> sustituye todo el contenido de golpe.</li>
+</ul>
+
+<h3>Los cuatro tipos de carga</h3>
+<figure class="code">
+<figcaption>líneas 36–64</figcaption>
+<pre data-start="36"><code>function setChip(src) {
+  chip.hidden = !src;
+  if (src) chip.querySelector("img").src = src;
+}
+
+function showLatest() {
+  setChip(null);
+  load("/api/photos", {}, (d) =&gt; `${plural(d.results.length, "foto")} recientes`);
+}
+
+function searchText(text) {
+  setChip(null);
+  if (!text.trim()) return showLatest();
+  load(`/api/search?q=${encodeURIComponent(text)}`, {}, (d) =&gt; `${plural(d.results.length, "foto")} · ${d.ms} ms`);
+}
+
+function searchSimilar(photo) {
+  query.value = "";
+  setChip(photo.thumb);
+  load(`/api/similar/${photo.id}`, {}, (d) =&gt; `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`);
+}
+
+function searchByImage(file) {
+  query.value = "";
+  setChip(URL.createObjectURL(file));
+  const body = new FormData();
+  body.append("file", file);
+  load("/api/search-by-image", { method: "POST", body }, (d) =&gt; `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`);
+}</code></pre>
+</figure>
+<ul>
+  <li><strong><code>setChip</code></strong> muestra u oculta la pastilla «Parecidas a esta». Pasar <code>null</code> la oculta.</li>
+  <li><strong><code>searchText</code></strong>: si la caja está vacía vuelve a «recientes». <code>encodeURIComponent</code> es imprescindible para que espacios, tildes o <code>&amp;</code> no rompan la URL.</li>
+  <li><strong><code>searchSimilar</code></strong>: vacía la caja de texto y enseña la miniatura de la foto de partida en la pastilla.</li>
+  <li><strong><code>searchByImage</code></strong>: <code>URL.createObjectURL(file)</code> crea una URL temporal para mostrar la imagen local sin subirla primero. <code>FormData</code> empaqueta el fichero como <code>multipart/form-data</code>, que es lo que espera <code>UploadFile</code> en el servidor; el nombre <code>"file"</code> tiene que coincidir con el parámetro de Python.</li>
+</ul>
+
+<h3>Buscar mientras escribes (debounce)</h3>
+<figure class="code">
+<figcaption>líneas 66–79</figcaption>
+<pre data-start="66" data-hl="67-71"><code>// Búsqueda mientras escribes, con un pequeño margen entre teclas
+let typingTimer;
+query.addEventListener("input", () =&gt; {
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() =&gt; searchText(query.value), 200);
+});
+$("#search").addEventListener("submit", (event) =&gt; {
+  event.preventDefault();
+  searchText(query.value);
+});
+chip.querySelector("button").onclick = () =&gt; {
+  showLatest();
+  query.focus();
+};</code></pre>
+</figure>
+<p>Esto es un <strong>debounce</strong>: cada tecla cancela el temporizador anterior y arranca uno nuevo de 200 ms. Solo cuando dejas de teclear durante 200 ms se lanza la búsqueda. Sin él, escribir «un perro en la playa» lanzaría 20 peticiones al modelo.</p>
+<p><code>event.preventDefault()</code> en el <code>submit</code> evita que el navegador recargue la página, que es lo que hace un formulario por defecto.</p>
+
+<div class="box ai">
+  <span class="label">Concepto de IA · coste de inferencia</span>
+  <p>Cada búsqueda por texto ejecuta el modelo. El debounce y el descarte de respuestas viejas son las dos defensas del frontend para no desperdiciar cálculo. Si en vez de un modelo local fuera una API de pago, esto ahorraría dinero directamente.</p>
+</div>
+
+<h3>El visor</h3>
+<figure class="code">
+<figcaption>líneas 81–97</figcaption>
+<pre data-start="81"><code>// Visor
+function openViewer(photo) {
+  current = photo;
+  $("#viewer-img").src = `/api/photos/${photo.id}/original`;
+  $("#viewer-date").textContent = photo.taken_at
+    ? new Date(photo.taken_at).toLocaleDateString("es-ES", { dateStyle: "long" })
+    : "";
+  viewer.showModal();
+}
+$("#more").onclick = () =&gt; {
+  viewer.close();
+  searchSimilar(current);
+};
+$("#close").onclick = () =&gt; viewer.close();
+viewer.addEventListener("click", (event) =&gt; {
+  if (event.target === viewer) viewer.close();
+});</code></pre>
+</figure>
+<ul>
+  <li>Carga la foto <strong>original</strong> (no la miniatura) y formatea la fecha EXIF en español, por ejemplo «15 de julio de 2026». Aquí se ve por qué <code>indexer.py</code> convertía la fecha a formato ISO: <code>new Date()</code> la entiende sin más.</li>
+  <li>«Más como esta» usa <code>current</code>, la foto que se abrió.</li>
+  <li>El último bloque cierra el visor si haces clic fuera de la imagen: al pulsar el fondo oscuro, el objetivo del clic es el propio <code>&lt;dialog&gt;</code> y no uno de sus hijos.</li>
+</ul>
+
+<h3>Arrastrar y soltar</h3>
+<figure class="code">
+<figcaption>líneas 99–117</figcaption>
+<pre data-start="99"><code>// Arrastrar una foto desde el escritorio
+const drop = $("#drop");
+addEventListener("dragover", (event) =&gt; {
+  event.preventDefault();
+  drop.classList.add("on");
+});
+addEventListener("dragleave", (event) =&gt; {
+  if (!event.relatedTarget) drop.classList.remove("on");
+});
+addEventListener("drop", (event) =&gt; {
+  event.preventDefault();
+  drop.classList.remove("on");
+  const file = event.dataTransfer.files[0];
+  if (file?.type.startsWith("image/")) searchByImage(file);
+});
+
+$("#scores").onchange = (event) =&gt; document.body.classList.toggle("show-scores", event.target.checked);
+
+showLatest();</code></pre>
+</figure>
+<ul>
+  <li>Los eventos se escuchan en toda la ventana (<code>addEventListener</code> sin objeto es <code>window.addEventListener</code>).</li>
+  <li><code>preventDefault()</code> en <code>dragover</code> y <code>drop</code> es obligatorio: si no, el navegador abriría la imagen en la pestaña.</li>
+  <li><code>dragleave</code> salta también al pasar de un elemento a otro dentro de la página. Solo cuando <code>relatedTarget</code> es <code>null</code> has salido de verdad de la ventana.</li>
+  <li><code>file?.type</code>: el <code>?.</code> (encadenamiento opcional) evita un error si no se soltó ningún fichero. Se comprueba que sea una imagen antes de enviarla.</li>
+  <li>El interruptor de puntuaciones solo pone o quita una clase en <code>&lt;body&gt;</code>; el CSS hace el resto.</li>
+  <li><code>showLatest()</code>, al final, carga las fotos recientes al abrir la página.</li>
+</ul>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Si la API devuelve un error (por ejemplo, 404), <code>response.json()</code> no tendrá <code>results</code> y <code>render</code> fallará. ¿Cómo comprobarías <code>response.ok</code> y mostrarías un mensaje en <code>#status</code>?</li>
+  <li>Cada <code>URL.createObjectURL</code> reserva memoria hasta que se libera con <code>URL.revokeObjectURL</code>. ¿Dónde lo llamarías?</li>
+  <li>Prueba a cambiar el debounce a 50 ms y a 600 ms. ¿Cuál se siente mejor?</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

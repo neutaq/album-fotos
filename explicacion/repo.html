@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>README, LICENSE, .gitignore · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">README.md · LICENSE · .gitignore</p>
+<h1>README, LICENSE y <code>.gitignore</code></h1>
+<p class="lede">Los ficheros del repositorio que no son código: la documentación para quien llega, la licencia y la lista de lo que git debe ignorar.</p>
+
+<h2><code>README.md</code></h2>
+<p>Lo primero que ve cualquiera que abra el repositorio. Está escrito en Markdown y sigue una estructura muy recomendable para proyectos de IA:</p>
+<div class="table-wrap">
+<table>
+  <tr><th>Sección</th><th>Qué aporta</th></tr>
+  <tr><td>Introducción + diagrama ASCII</td><td>Qué hace y cómo, en dos líneas: <em>fotos → modelo → vector → SQLite</em>.</td></tr>
+  <tr><td>Requisitos</td><td>uv, ~2 GB para el modelo, y qué hardware se espera.</td></tr>
+  <tr><td>Empezar</td><td>Cuatro comandos para tenerlo funcionando.</td></tr>
+  <tr><td>El código, paso a paso</td><td>Tabla que enlaza cada paso con su fichero y un comando para probarlo. Cada paso tiene un tag de git (<code>git checkout paso-1</code>).</td></tr>
+  <tr><td>Ajustes que importan</td><td><code>VISION_TOKENS</code>, <code>DIMS</code>, precisión, prefijos. Lo que no es obvio leyendo el código.</td></tr>
+  <tr><td>Rendimiento medido</td><td>Números reales: 26 fotos/s indexando, 25 ms buscando, 1 ms en «más como esta», 1,6 GB de GPU.</td></tr>
+  <tr><td>Limitaciones</td><td>Contar, negaciones, puntuaciones en franja estrecha.</td></tr>
+  <tr><td>Créditos y licencia</td><td>De dónde salen las fotos y bajo qué condiciones se usa el código.</td></tr>
+</table>
+</div>
+<div class="box tip">
+  <span class="label">Para tus proyectos</span>
+  <p>Fíjate en dos secciones que suelen faltar en los README de proyectos de IA y que aquí sí están: <strong>rendimiento medido</strong> (con qué hardware y qué configuración) y <strong>limitaciones honestas</strong>. Son las que más ayudan a decidir si el proyecto sirve para tu caso.</p>
+</div>
+<div class="box info">
+  <span class="label">Aprender con la historia de git</span>
+  <p>Los commits siguen los pasos: «Paso 2: base de datos…», «Paso 3: indexar…», «Paso 4: API y web…». Puedes ver cómo creció el proyecto con <code>git log --oneline</code> y <code>git show &lt;commit&gt;</code>, o volver a cualquier paso con su tag.</p>
+</div>
+
+<h2><code>LICENSE</code></h2>
+<p>Licencia <strong>MIT</strong>, una de las más permisivas: puedes usar, copiar, modificar y distribuir el código, también en proyectos comerciales, siempre que conserves el aviso de copyright y la licencia. El código se ofrece «tal cual», sin garantía.</p>
+<p>Ojo: la licencia cubre el <em>código</em>. Las fotos de ejemplo tienen su propia licencia (la de Unsplash) y el modelo EmbeddingGemma 2 tiene sus propios términos de uso, publicados por Google en su ficha de Hugging Face. En proyectos de IA conviene revisar siempre por separado la licencia del código, la de los datos y la del modelo.</p>
+
+<h2><code>.gitignore</code></h2>
+<figure class="code">
+<figcaption>el fichero completo</figcaption>
+<pre data-start="1"><code>.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Índice, miniaturas y fotos de ejemplo: se generan en local
+data/
+sample-photos/</code></pre>
+</figure>
+<ul>
+  <li><strong><code>.venv/</code></strong>: el entorno virtual con todas las bibliotecas (varios GB con PyTorch). Se recrea con <code>uv sync</code>.</li>
+  <li><strong><code>__pycache__/</code>, <code>*.pyc</code></strong>: bytecode que Python genera para arrancar más rápido.</li>
+  <li><strong><code>.DS_Store</code></strong>: ficheros ocultos que crea el Finder de macOS.</li>
+  <li><strong><code>data/</code></strong>: la base de datos y las miniaturas. Se generan al indexar, dependen de las fotos de cada uno y pueden contener rutas personales.</li>
+  <li><strong><code>sample-photos/</code></strong>: las fotos de ejemplo. Se descargan con el script y no se redistribuyen en el repositorio.</li>
+</ul>
+<p>La regla general: a git va lo que <em>no se puede regenerar</em> (código, configuración, <code>uv.lock</code>); fuera queda lo que se genera (entornos, cachés, índices, datos descargados). El modelo tampoco se sube: lo guarda la caché de Hugging Face fuera del proyecto.</p>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

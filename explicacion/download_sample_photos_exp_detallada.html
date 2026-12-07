@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>download_sample_photos.py en detalle · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">scripts/download_sample_photos.py · explicación detallada</p>
+<h1><code>download_sample_photos.py</code>, línea a línea</h1>
+<p class="lede">Un script de 39 líneas que solo usa la biblioteca estándar: argumentos con <code>sys.argv</code>, peticiones HTTP con <code>urllib</code>, JSON, paginación con <code>while</code> y descargas en paralelo con <code>ThreadPoolExecutor</code>.</p>
+<ul class="tags">
+  <li>script vs. módulo</li><li>sys.argv</li><li>urllib.request</li><li>json</li><li>while</li><li>+=</li><li>ThreadPoolExecutor</li><li>map</li>
+</ul>
+
+<h2>1. Docstring como instrucciones de uso</h2>
+<figure class="code">
+<figcaption>líneas 1–5</figcaption>
+<pre data-start="1"><code>"""Descarga fotos de ejemplo de Unsplash (vía picsum.photos) para probar sin usar las tuyas.
+
+    uv run scripts/download_sample_photos.py        # 400 fotos en sample-photos/
+    uv run scripts/download_sample_photos.py 100    # solo 100
+"""</code></pre>
+</figure>
+<p>En un script suelto, el docstring sirve de mini-manual. Lo que parecen comentarios con <code>#</code> son, en realidad, parte del texto de la cadena; no hacen nada en Python.</p>
+
+<h2>2. Importaciones y configuración</h2>
+<figure class="code">
+<figcaption>líneas 7–14</figcaption>
+<pre data-start="7" data-hl="14"><code>import json
+import sys
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+OUT = Path("sample-photos")
+COUNT = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 400</code></pre>
+</figure>
+<dl class="lines">
+  <dt>9</dt>
+  <dd><p><code>import urllib.request</code> importa un <strong>submódulo</strong>. Hay que escribir el nombre completo: <code>import urllib</code> a secas no garantiza que <code>urllib.request</code> esté disponible.</p></dd>
+  <dt>13</dt>
+  <dd><p><code>Path("sample-photos")</code> es una ruta <strong>relativa</strong>: se resuelve respecto al directorio desde el que ejecutas el script, no respecto a dónde está el fichero. Por eso el README lo lanza desde la raíz del proyecto. (Compara con <code>app.py</code>, que usa <code>__file__</code> precisamente para evitar esto.)</p></dd>
+  <dt>14</dt>
+  <dd>
+    <p><code>sys.argv</code> es la lista de argumentos de la línea de comandos. <code>sys.argv[0]</code> es el nombre del script, así que el primer argumento del usuario está en <code>sys.argv[1]</code>.</p>
+    <p>La expresión condicional evita un <code>IndexError</code>: solo se lee <code>sys.argv[1]</code> si existe. <code>int(...)</code> convierte la cadena en número; si escribes <code>abc</code>, fallará con <code>ValueError</code>. Para un script de utilidad es aceptable; un programa de cara al usuario usaría <code>argparse</code> como <code>cli.py</code>.</p>
+  </dd>
+</dl>
+
+<h2>3. <code>photo_ids()</code>: paginar una API</h2>
+<figure class="code">
+<figcaption>líneas 17–27</figcaption>
+<pre data-start="17"><code>def photo_ids(count: int) -&gt; list[str]:
+    ids: list[str] = []
+    page = 1
+    while len(ids) &lt; count:
+        with urllib.request.urlopen(f"https://picsum.photos/v2/list?page={page}&amp;limit=100") as response:
+            items = json.load(response)
+        if not items:
+            break
+        ids += [item["id"] for item in items]
+        page += 1
+    return ids[:count]</code></pre>
+</figure>
+<dl class="lines">
+  <dt>18</dt>
+  <dd><p><code>ids: list[str] = []</code> anota una variable local. Con una lista vacía, el comprobador de tipos no podría deducir qué contendrá; la anotación se lo dice.</p></dd>
+  <dt>20</dt>
+  <dd><p>Un <code>while</code> con condición: se repite mientras falten ids. Se usa <code>while</code> y no <code>for</code> porque no se sabe de antemano cuántas páginas harán falta.</p></dd>
+  <dt>21</dt>
+  <dd>
+    <p><code>urlopen</code> hace una petición GET y devuelve un objeto respuesta que se comporta como un fichero binario. Usarlo con <code>with</code> garantiza que la conexión se cierra al terminar el bloque, aunque haya un error.</p>
+    <p>La URL se construye con un f-string. Aquí es seguro porque <code>page</code> es un entero generado por el propio script. Con texto del usuario habría que codificarlo con <code>urllib.parse.urlencode</code>.</p>
+  </dd>
+  <dt>22</dt>
+  <dd><p><code>json.load(f)</code> lee de un objeto tipo fichero y convierte el JSON en objetos de Python: listas, diccionarios, cadenas, números. No confundir con <code>json.loads(cadena)</code>, con «s» de <em>string</em>. La API devuelve una lista de diccionarios como <code>{"id": "10", "author": "…", …}</code>.</p></dd>
+  <dt>23–24</dt>
+  <dd><p>Si una página vuelve vacía, ya no hay más fotos: <code>break</code> sale del <code>while</code> inmediatamente. Sin esta salida, pedir más fotos de las que existen provocaría un bucle infinito.</p></dd>
+  <dt>25</dt>
+  <dd>
+    <p><code>ids += lista</code> en una lista equivale a <code>ids.extend(lista)</code>: añade los elementos <strong>al final de la misma lista</strong>, sin crear una nueva. Es distinto de <code>ids = ids + lista</code>, que sí crea otra.</p>
+    <p>Fíjate en que los ids son cadenas (<code>"10"</code>) aunque parezcan números: así vienen en el JSON, y por eso la anotación es <code>list[str]</code>.</p>
+  </dd>
+  <dt>27</dt>
+  <dd><p>La última página puede traer de más (pides 150, llegan 200), y el slice recorta al número exacto.</p></dd>
+</dl>
+
+<h2>4. <code>download()</code>: una tarea idempotente</h2>
+<figure class="code">
+<figcaption>líneas 30–33</figcaption>
+<pre data-start="30"><code>def download(photo_id: str) -&gt; None:
+    dest = OUT / f"unsplash-{photo_id}.jpg"
+    if not dest.exists():
+        urllib.request.urlretrieve(f"https://picsum.photos/id/{photo_id}/1200/800.jpg", dest)</code></pre>
+</figure>
+<dl class="lines">
+  <dt>31</dt>
+  <dd><p>La función lee la global <code>OUT</code>. Leer una variable global desde una función no requiere <code>global</code>; solo reasignarla.</p></dd>
+  <dt>32</dt>
+  <dd><p><code>Path.exists()</code>: si ya está descargada, no hace nada. Por eso relanzar el script es seguro y rápido: solo baja lo que falta.</p></dd>
+  <dt>33</dt>
+  <dd><p><code>urlretrieve(url, destino)</code> descarga directamente a un fichero. Es una función antigua de <code>urllib</code> (la documentación la califica de «legacy»), pero sigue funcionando y es la forma más corta de hacerlo. Picsum responde con una redirección, y <code>urllib</code> la sigue automáticamente.</p></dd>
+</dl>
+
+<h2>5. Código a nivel de módulo: el «programa principal»</h2>
+<figure class="code">
+<figcaption>líneas 36–39</figcaption>
+<pre data-start="36" data-hl="37-38"><code>OUT.mkdir(exist_ok=True)
+with ThreadPoolExecutor(max_workers=12) as pool:
+    list(pool.map(download, photo_ids(COUNT)))
+print(f"{len(list(OUT.glob('*.jpg')))} fotos en {OUT}/")</code></pre>
+</figure>
+<dl class="lines">
+  <dt>36</dt>
+  <dd><p>Aquí no se usa <code>parents=True</code> porque <code>sample-photos</code> cuelga directamente del directorio actual, que ya existe.</p></dd>
+  <dt>37</dt>
+  <dd>
+    <p><code>ThreadPoolExecutor(max_workers=12)</code> crea un grupo de 12 hilos reutilizables. Usarlo con <code>with</code> hace que, al salir del bloque, se espere a que terminen todas las tareas y se cierren los hilos.</p>
+    <p><strong>¿Hilos en Python, con el GIL?</strong> El GIL impide que dos hilos ejecuten código Python <em>a la vez</em>, pero se libera mientras un hilo espera la red o el disco. Descargar es casi todo espera, así que 12 hilos dan casi 12 veces más velocidad. Para trabajo de CPU (por ejemplo, redimensionar imágenes) los hilos ayudarían mucho menos.</p>
+  </dd>
+  <dt>38</dt>
+  <dd>
+    <p>Por partes:</p>
+    <ol>
+      <li><code>photo_ids(COUNT)</code> se ejecuta primero, en el hilo principal: devuelve la lista completa de ids.</li>
+      <li><code>pool.map(download, ids)</code> reparte las llamadas <code>download(id)</code> entre los hilos. Se pasa la función <em>sin paréntesis</em>, como objeto.</li>
+      <li><code>pool.map</code> devuelve un <strong>iterador</strong> con los resultados en orden. Envolverlo en <code>list(...)</code> lo recorre entero: espera a cada tarea y, si alguna lanzó una excepción, la vuelve a lanzar aquí. Sin el <code>list</code>, un fallo de descarga pasaría desapercibido.</li>
+      <li>La lista resultante (llena de <code>None</code>, porque <code>download</code> no devuelve nada) se descarta.</li>
+    </ol>
+  </dd>
+  <dt>39</dt>
+  <dd><p><code>OUT.glob('*.jpg')</code> devuelve un generador, que no tiene <code>len()</code>. Por eso se convierte primero a lista. Una alternativa que no crea la lista sería <code>sum(1 for _ in OUT.glob("*.jpg"))</code>. Las comillas simples dentro del f-string con dobles son necesarias antes de Python 3.12.</p></dd>
+</dl>
+
+<div class="box py">
+  <span class="label">Python en detalle · script frente a módulo</span>
+  <p>Este fichero no tiene <code>if __name__ == "__main__":</code>. Las líneas 36–39 se ejecutan siempre que Python cargue el fichero, también si alguien hiciera <code>import download_sample_photos</code> para reutilizar <code>photo_ids</code>: la importación empezaría a descargar fotos. Para un script de usar y tirar es aceptable. Si quisieras hacerlo reutilizable:</p>
+  <figure class="code"><pre><code>def main() -&gt; None:
+    count = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 400
+    OUT.mkdir(exist_ok=True)
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        list(pool.map(download, photo_ids(count)))
+    print(f"{len(list(OUT.glob('*.jpg')))} fotos en {OUT}/")
+
+
+if __name__ == "__main__":
+    main()</code></pre></figure>
+</div>
+
+<h2>Qué pasaría si…</h2>
+<ul>
+  <li><strong>…se cae la conexión a mitad</strong>: una descarga lanza <code>URLError</code>, <code>list(pool.map(...))</code> la propaga y el script termina con el error. Las fotos ya bajadas se quedan, y al relanzarlo solo se descargan las que faltan. Puede quedar algún fichero a medias que <code>exists()</code> consideraría completo.</li>
+  <li><strong>…pones <code>max_workers=100</code></strong>: probablemente irá más rápido, hasta que el servidor empiece a rechazar peticiones por exceso. 12 es un número prudente.</li>
+  <li><strong>…pides 100.000 fotos</strong>: el <code>break</code> de la línea 24 detiene la paginación cuando se acaba el catálogo de Picsum, y descargas todas las que haya.</li>
+</ul>
+
+<h2>Resumen de Python en este fichero</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Concepto</th><th>Dónde</th></tr>
+  <tr><td>Importar un submódulo (<code>urllib.request</code>)</td><td>9</td></tr>
+  <tr><td>Rutas relativas al directorio de trabajo</td><td>13</td></tr>
+  <tr><td><code>sys.argv</code> con valor por defecto</td><td>14</td></tr>
+  <tr><td>Variables locales anotadas</td><td>18</td></tr>
+  <tr><td><code>while</code> con <code>break</code></td><td>20–24</td></tr>
+  <tr><td><code>with</code> para cerrar conexiones</td><td>21</td></tr>
+  <tr><td><code>json.load</code> frente a <code>json.loads</code></td><td>22</td></tr>
+  <tr><td><code>+=</code> en listas (extend en el sitio)</td><td>25</td></tr>
+  <tr><td>Operaciones idempotentes con <code>exists()</code></td><td>32</td></tr>
+  <tr><td><code>ThreadPoolExecutor</code>, <code>map</code> y el GIL</td><td>37–38</td></tr>
+  <tr><td>Generadores sin <code>len()</code></td><td>39</td></tr>
+  <tr><td>Código de módulo sin <code>__main__</code></td><td>36–39</td></tr>
+</table>
+</div>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

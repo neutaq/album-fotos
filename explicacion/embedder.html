@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>embedder.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/embedder.py · 60 líneas</p>
+<h1>Paso 1 · <code>embedder.py</code></h1>
+<p class="lede">El único sitio donde vive la IA. Carga EmbeddingGemma 2 y ofrece dos funciones: convertir imágenes en vectores y convertir una frase de búsqueda en un vector.</p>
+<ul class="tags"><li>sentence-transformers</li><li>PyTorch</li><li>Matryoshka</li><li>normalización</li></ul>
+
+<h2>Dónde encaja</h2>
+<ul>
+  <li><strong>Lo usan</strong>: <code>indexer.py</code> (para las fotos), <code>app.py</code> (para las consultas y las imágenes arrastradas) y <code>cli.py</code> (comando <code>try</code>).</li>
+  <li><strong>Exporta</strong>: la clase <code>Embedder</code> y la constante <code>DIMS</code>, que <code>db.py</code> necesita para crear la tabla de vectores con el tamaño correcto.</li>
+</ul>
+<p>Aislar el modelo en un solo fichero es una buena práctica: si mañana cambias a otro modelo, solo tocas aquí (y reindexas).</p>
+
+<h2>Recorrido por el código</h2>
+
+<h3>Cabecera e importaciones</h3>
+<figure class="code">
+<figcaption>líneas 1–12</figcaption>
+<pre data-start="1"><code>"""Paso 1 · La conexión con el modelo.
+
+EmbeddingGemma 2 se ejecuta en tu máquina. La primera vez se descarga de Hugging Face
+(unos 1,5 GB) y a partir de ahí funciona sin conexión.
+"""
+
+import numpy as np
+import torch
+from PIL import Image
+from sentence_transformers import SentenceTransformer
+
+MODEL_ID = "google/embeddinggemma-2"</code></pre>
+</figure>
+<ul>
+  <li><code>numpy</code>: los vectores se devuelven como arrays de numpy, el formato estándar para cálculo numérico en Python.</li>
+  <li><code>torch</code> (PyTorch): el motor que ejecuta la red neuronal. Aquí solo se usa para detectar la GPU y elegir la precisión.</li>
+  <li><code>PIL.Image</code> (Pillow): el tipo de imagen que acepta el modelo.</li>
+  <li><code>SentenceTransformer</code>: envuelve el modelo de Hugging Face y lo reduce todo a una llamada, <code>encode()</code>.</li>
+  <li><code>MODEL_ID</code> es el nombre del modelo en Hugging Face. La primera vez se descarga en <code>~/.cache/huggingface/</code>.</li>
+</ul>
+
+<h3>Los dos ajustes que importan</h3>
+<figure class="code">
+<figcaption>líneas 14–20</figcaption>
+<pre data-start="14" data-hl="16,20"><code># Matryoshka: el vector se puede recortar a 512, 256 o 128 dimensiones.
+# Ocupa menos, pero texto e imágenes tienen que usar siempre el mismo tamaño.
+DIMS = 768
+
+# Tokens por imagen: 70, 140, 280 (el valor por defecto), 560 o 1120.
+# Con 70 indexa unas 8 veces más rápido y, para fotos, los resultados son casi iguales.
+VISION_TOKENS = 70</code></pre>
+</figure>
+<p><code>DIMS</code> es el tamaño del vector. 768 es el tamaño completo del modelo; gracias a Matryoshka podrías bajarlo (ver <a href="conceptos.html">Conceptos, §6</a>). Cuidado: <code>db.py</code> crea la tabla con <code>FLOAT[768]</code>, así que si cambias este valor tienes que borrar <code>data/</code> y volver a indexar.</p>
+<p><code>VISION_TOKENS</code> controla cuántos tokens genera cada imagen dentro del modelo. Es el ajuste de rendimiento más importante del proyecto: con el valor por defecto (280) el README mide 3,6 fotos/s; con 70 y bfloat16, unas 26 fotos/s.</p>
+
+<h3>Elegir dónde ejecutar el modelo</h3>
+<figure class="code">
+<figcaption>líneas 23–29</figcaption>
+<pre data-start="23"><code>def pick_device() -&gt; tuple[str, torch.dtype]:
+    """GPU si la hay. bfloat16 donde está soportado; float16 nunca (el modelo no lo tolera)."""
+    if torch.cuda.is_available():
+        return "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float32
+    if torch.backends.mps.is_available():  # Mac con Apple Silicon
+        return "mps", torch.bfloat16
+    return "cpu", torch.float32</code></pre>
+</figure>
+<p>Devuelve una pareja <em>(dispositivo, tipo numérico)</em>. El orden de preferencia es GPU NVIDIA → GPU de Mac → CPU. En GPU usa <code>bfloat16</code> (mitad de memoria y más rápido); si la GPU NVIDIA es antigua y no soporta bfloat16, vuelve a <code>float32</code>. Nunca usa <code>float16</code>, porque este modelo produce desbordamientos con él.</p>
+
+<h3>La clase <code>Embedder</code>: cargar el modelo</h3>
+<figure class="code">
+<figcaption>líneas 32–42</figcaption>
+<pre data-start="32" data-hl="39-41"><code>class Embedder:
+    def __init__(self) -&gt; None:
+        device, dtype = pick_device()
+        self.model = SentenceTransformer(
+            MODEL_ID,
+            device=device,
+            # Solo texto e imagen: sin el encoder de audio son 440M parámetros en vez de 740M
+            config_kwargs={"audio_config": None},
+            model_kwargs={"dtype": dtype},
+            processor_kwargs={"max_soft_tokens": VISION_TOKENS},
+        )</code></pre>
+</figure>
+<p>Cargar el modelo es lento (segundos) y ocupa ~1,6 GB de memoria, así que se hace <strong>una vez</strong> al crear el objeto y después se reutiliza. Por eso <code>app.py</code> crea el <code>Embedder</code> al arrancar el servidor, no en cada petición.</p>
+<p>Los tres diccionarios <code>*_kwargs</code> pasan opciones a distintas capas de Hugging Face:</p>
+<ul>
+  <li><code>config_kwargs</code> modifica la configuración de la arquitectura. Poner <code>audio_config</code> a <code>None</code> hace que no se cargue la parte de audio: 300 millones de parámetros menos que no se usan.</li>
+  <li><code>model_kwargs</code> se pasa al cargar los pesos: aquí, la precisión.</li>
+  <li><code>processor_kwargs</code> configura el preprocesador de imágenes: cuántos tokens de visión generar.</li>
+</ul>
+
+<h3>Imágenes → vectores</h3>
+<figure class="code">
+<figcaption>líneas 44–51</figcaption>
+<pre data-start="44"><code>    def embed_images(self, images: list[Image.Image]) -&gt; np.ndarray:
+        """Una fila de DIMS números por imagen. Las imágenes van sin prefijo."""
+        return self.model.encode(
+            images,
+            batch_size=16,
+            truncate_dim=DIMS,
+            normalize_embeddings=True,  # vuelve a normalizar después de recortar
+        )</code></pre>
+</figure>
+<p>Recibe una lista de imágenes y devuelve una matriz de forma <code>(n_imágenes, 768)</code>: una fila por foto.</p>
+<ul>
+  <li><code>batch_size=16</code>: cuántas imágenes pasan a la vez por la GPU.</li>
+  <li><code>truncate_dim=DIMS</code>: recorta el vector a <code>DIMS</code> (con 768 no recorta nada, pero deja preparado el cambio).</li>
+  <li><code>normalize_embeddings=True</code>: deja cada vector con longitud 1, para que el producto escalar sea igual a la similitud coseno.</li>
+</ul>
+
+<h3>Texto de búsqueda → vector</h3>
+<figure class="code">
+<figcaption>líneas 53–60</figcaption>
+<pre data-start="53" data-hl="57"><code>    def embed_query(self, text: str) -&gt; np.ndarray:
+        """El texto de búsqueda lleva el prefijo 'task: search result | query: '."""
+        return self.model.encode(
+            text,
+            prompt_name="SearchQuery",
+            truncate_dim=DIMS,
+            normalize_embeddings=True,
+        )</code></pre>
+</figure>
+<p>Como se le pasa un solo texto (no una lista), devuelve un único vector de 768 números. La línea clave es <code>prompt_name="SearchQuery"</code>: añade al principio el prefijo que el modelo aprendió para las consultas. Es <strong>búsqueda asimétrica</strong>: la consulta y el documento se tratan distinto (ver <a href="conceptos.html">Conceptos, §5</a>).</p>
+
+<div class="box ai">
+  <span class="label">Concepto de IA</span>
+  <p>Fíjate en que las dos funciones usan los mismos <code>truncate_dim</code> y <code>normalize_embeddings</code>. Es obligatorio: para comparar dos vectores tienen que estar en el mismo espacio, con el mismo tamaño y la misma escala. Un fallo aquí no da error, solo resultados malos.</p>
+</div>
+
+<h2>Pruébalo</h2>
+<pre class="shell">uv run photosearch try "un perro" sample-photos/unsplash-237.jpg sample-photos/unsplash-10.jpg</pre>
+<p>Este comando (definido en <a href="cli.html"><code>cli.py</code></a>) usa solo este fichero: carga el modelo, saca el vector de la frase, saca los vectores de las fotos y te muestra la similitud de cada una.</p>
+<p>También puedes jugar en un intérprete:</p>
+<pre class="shell">uv run python
+&gt;&gt;&gt; from photosearch.embedder import Embedder
+&gt;&gt;&gt; e = Embedder()
+&gt;&gt;&gt; a = e.embed_query("un perro")
+&gt;&gt;&gt; b = e.embed_query("a dog")
+&gt;&gt;&gt; c = e.embed_query("factura de la luz")
+&gt;&gt;&gt; a @ b, a @ c        # el modelo es multilingüe: perro ≈ dog</pre>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Cambia <code>VISION_TOKENS</code> a 280, reindexa en otra carpeta de datos (<code>--data data-280</code>) y compara velocidad y resultados.</li>
+  <li>Prueba <code>DIMS = 256</code>. ¿Cuánto empeoran los resultados? ¿Cuánto ocupa <code>photos.db</code>?</li>
+  <li>¿Qué pasa si quitas <code>prompt_name="SearchQuery"</code>? Busca lo mismo con y sin él y fíjate en el orden.</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

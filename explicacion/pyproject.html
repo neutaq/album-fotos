@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pyproject.toml · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">pyproject.toml · 28 líneas</p>
+<h1><code>pyproject.toml</code></h1>
+<p class="lede">La ficha del proyecto: cómo se llama, qué versión de Python necesita, de qué bibliotecas depende y qué comando instala. Es el estándar moderno de Python y lo lee <code>uv</code>.</p>
+<ul class="tags"><li>TOML</li><li>dependencias</li><li>entry points</li><li>uv</li></ul>
+
+<h2>Recorrido por el fichero</h2>
+
+<h3>Metadatos</h3>
+<figure class="code">
+<figcaption>líneas 1–6</figcaption>
+<pre data-start="1"><code>[project]
+name = "local-photo-search"
+version = "0.1.0"
+description = "Busca en tus fotos con lenguaje natural, 100% en local, con EmbeddingGemma 2"
+readme = "README.md"
+requires-python = "&gt;=3.11"</code></pre>
+</figure>
+<p>El nombre del proyecto (<code>local-photo-search</code>) no tiene por qué coincidir con el del paquete que importas (<code>photosearch</code>). <code>requires-python</code> fija la versión mínima: el código usa sintaxis como <code>Path | str</code> en anotaciones, que necesita Python moderno.</p>
+
+<h3>Dependencias</h3>
+<figure class="code">
+<figcaption>líneas 7–18</figcaption>
+<pre data-start="7"><code>dependencies = [
+    "fastapi&gt;=0.142.2",
+    "pillow&gt;=11",
+    "pillow-heif&gt;=1.8.0",
+    "python-multipart&gt;=0.0.32",
+    "sentence-transformers&gt;=6.1",
+    "sqlite-vec&gt;=0.1.9",
+    "torch&gt;=2.9",
+    "torchvision&gt;=0.24",
+    "transformers&gt;=5.19",
+    "uvicorn&gt;=0.54.0",
+]</code></pre>
+</figure>
+<p><code>&gt;=</code> significa «esta versión o una más nueva». Las versiones exactas que se instalan de verdad están en <a href="uv-lock.html"><code>uv.lock</code></a>.</p>
+<div class="table-wrap">
+<table>
+  <tr><th>Paquete</th><th>Para qué</th><th>Lo usa</th></tr>
+  <tr><td><code>torch</code></td><td>PyTorch: ejecuta la red neuronal en GPU o CPU.</td><td>embedder.py</td></tr>
+  <tr><td><code>transformers</code></td><td>Biblioteca de Hugging Face con la arquitectura de Gemma y el preprocesador de imágenes.</td><td>(por debajo de sentence-transformers)</td></tr>
+  <tr><td><code>sentence-transformers</code></td><td>Envoltorio que simplifica sacar embeddings con <code>encode()</code>, prefijos y recorte Matryoshka.</td><td>embedder.py</td></tr>
+  <tr><td><code>torchvision</code></td><td>Transformaciones de imagen que necesita el procesador del modelo. Sin ella fallan las imágenes.</td><td>(por debajo)</td></tr>
+  <tr><td><code>sqlite-vec</code></td><td>Extensión de SQLite para vectores y búsqueda de vecinos.</td><td>db.py</td></tr>
+  <tr><td><code>pillow</code></td><td>Abrir, girar, convertir y reducir imágenes.</td><td>indexer.py, app.py, cli.py</td></tr>
+  <tr><td><code>pillow-heif</code></td><td>Soporte para fotos HEIC del iPhone.</td><td>indexer.py</td></tr>
+  <tr><td><code>fastapi</code></td><td>El framework de la API web.</td><td>app.py</td></tr>
+  <tr><td><code>uvicorn</code></td><td>El servidor que ejecuta la app de FastAPI.</td><td>cli.py</td></tr>
+  <tr><td><code>python-multipart</code></td><td>Permite a FastAPI recibir ficheros subidos (<code>UploadFile</code>).</td><td>app.py</td></tr>
+</table>
+</div>
+<p>Notarás que <code>numpy</code> se usa pero no aparece: llega como dependencia de <code>torch</code> y <code>sentence-transformers</code>. Funciona, aunque lo más estricto sería declararla también.</p>
+
+<h3>El comando <code>photosearch</code></h3>
+<figure class="code">
+<figcaption>líneas 20–21</figcaption>
+<pre data-start="20"><code>[project.scripts]
+photosearch = "photosearch.cli:main"</code></pre>
+</figure>
+<p>Un <strong>entry point</strong>: al instalar el proyecto se crea un ejecutable llamado <code>photosearch</code> en <code>.venv/bin/</code> que llama a la función <code>main</code> del módulo <code>photosearch.cli</code>. Por eso puedes escribir <code>uv run photosearch index …</code> en lugar de <code>uv run python -m photosearch.cli index …</code>.</p>
+
+<h3>Cómo se construye el paquete</h3>
+<figure class="code">
+<figcaption>líneas 23–28</figcaption>
+<pre data-start="23"><code>[build-system]
+requires = ["uv_build&gt;=0.12,&lt;0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "photosearch"</code></pre>
+</figure>
+<p>El <code>[build-system]</code> dice qué herramienta empaqueta el proyecto; aquí, el backend propio de uv. <code>module-name</code> le indica que el código está en <code>src/photosearch/</code> (ver <a href="init.html"><code>__init__.py</code></a> sobre el <em>src layout</em>). Gracias a esto, <code>uv sync</code> instala el paquete en modo editable: los cambios que hagas en el código se ven al momento sin reinstalar.</p>
+
+<h2>Comandos útiles</h2>
+<pre class="shell">uv sync                   # crea .venv/ e instala todo según uv.lock
+uv add numpy              # añade una dependencia (actualiza pyproject.toml y uv.lock)
+uv tree                   # muestra el árbol de dependencias</pre>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

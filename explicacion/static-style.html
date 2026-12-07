@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/style.css · 148 líneas</p>
+<p class="crumb">src/photosearch/static/style.css · 156 líneas</p>
 <h1><code>static/style.css</code></h1>
 <p class="lede">El aspecto visual: fondo oscuro con una trama de puntos, caja de búsqueda que brilla al enfocarla, rejilla adaptable, visor a pantalla completa y la capa de arrastrar.</p>
 <ul class="tags"><li>variables CSS</li><li>CSS Grid</li><li>::backdrop</li><li>responsive</li><li>position: sticky</li><li>&lt;details&gt; con estilo propio</li></ul>
@@ -149,8 +149,8 @@ h1 { margin: 10px 0 28px; font-size: clamp(36px, 5vw, 56px); font-weight: 600; l
 
 <h3>La rejilla de fotos</h3>
 <figure class="code">
-<figcaption>líneas 83–122</figcaption>
-<pre data-start="83" data-hl="105,122"><code>.meta {
+<figcaption>líneas 83–130</figcaption>
+<pre data-start="83" data-hl="105,109-115,130"><code>.meta {
   display: flex; justify-content: space-between; align-items: center; margin-top: 14px;
   font: 13px var(--mono); letter-spacing: 0.04em; color: var(--base600);
 }
@@ -176,6 +176,14 @@ main {
   max-width: 1400px; margin: 0 auto; padding: 8px 32px 64px;
 }
 
+#load-more {
+  display: block; margin: -32px auto 64px; padding: 12px 28px;  /* sube sobre el margen inferior de la rejilla */
+  border: 0; border-radius: 999px;
+  background: none; box-shadow: 0 0 0 1px var(--hair); color: var(--base200); font: 15px var(--sans); cursor: pointer;
+}
+#load-more:hover { box-shadow: 0 0 0 1px var(--sky); color: var(--sky); }
+#load-more[hidden] { display: none; }  /* display: block anularía el atributo hidden */
+
 .card {
   position: relative; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 16px;
   overflow: hidden; background: var(--panel); cursor: pointer;
@@ -199,13 +207,14 @@ main {
   <li><code>aspect-ratio: 4 / 3</code> + <code>object-fit: cover</code>: todas las tarjetas tienen la misma forma y la foto se recorta para llenarla sin deformarse.</li>
   <li><code>overflow: hidden</code> en la tarjeta hace que el zoom al pasar el ratón no se salga de las esquinas redondeadas.</li>
   <li><code>:focus-visible</code> muestra el contorno solo cuando navegas con teclado, no al hacer clic.</li>
-  <li>Línea 122: la puntuación está siempre en la página pero invisible. Cuando <code>app.js</code> añade <code>show-scores</code> al <code>&lt;body&gt;</code>, todas aparecen a la vez con una transición.</li>
+  <li>Líneas 109–115: el botón «Ver más». <code>display: block</code> con <code>margin: … auto</code> lo centra bajo la rejilla, y el margen superior negativo (<code>-32px</code>) lo sube sobre el relleno inferior de <code>main</code>, para que no quede tan separado de las fotos. Como lleva <code>display: block</code>, necesita su propio <code>#load-more[hidden] { display: none }</code>, el mismo despiste de <code>#chip</code> y <code>#progress</code>.</li>
+  <li>Línea 130: la puntuación está siempre en la página pero invisible. Cuando <code>app.js</code> añade <code>show-scores</code> al <code>&lt;body&gt;</code>, todas aparecen a la vez con una transición.</li>
 </ul>
 
 <h3>Visor, botones y zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 124–140</figcaption>
-<pre data-start="124"><code>dialog { max-width: min(92vw, 1400px); max-height: 92vh; padding: 0; border: 0; background: transparent; }
+<figcaption>líneas 132–148</figcaption>
+<pre data-start="132"><code>dialog { max-width: min(92vw, 1400px); max-height: 92vh; padding: 0; border: 0; background: transparent; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px); }
 #viewer-img { display: block; max-width: 100%; max-height: calc(92vh - 76px); margin: 0 auto; border-radius: 20px; }
 .viewer-bar {
@@ -232,8 +241,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px); 
 
 <h3>Móvil</h3>
 <figure class="code">
-<figcaption>líneas 142–148</figcaption>
-<pre data-start="142" data-hl="143-144"><code>@media (max-width: 640px) {
+<figcaption>líneas 150–156</figcaption>
+<pre data-start="150" data-hl="151-152"><code>@media (max-width: 640px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   #tree { position: static; height: auto; max-height: 40vh; padding: 16px; border-right: 0; border-bottom: 1px solid var(--hair); }
   header { padding: 28px 16px 16px; }

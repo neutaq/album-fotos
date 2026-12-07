@@ -106,6 +106,14 @@ main {
   max-width: 1400px; margin: 0 auto; padding: 8px 32px 64px;
 }
 
+#load-more {
+  display: block; margin: -32px auto 64px; padding: 12px 28px;  /* sube sobre el margen inferior de la rejilla */
+  border: 0; border-radius: 999px;
+  background: none; box-shadow: 0 0 0 1px var(--hair); color: var(--base200); font: 15px var(--sans); cursor: pointer;
+}
+#load-more:hover { box-shadow: 0 0 0 1px var(--sky); color: var(--sky); }
+#load-more[hidden] { display: none; }  /* display: block anularía el atributo hidden */
+
 .card {
   position: relative; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 16px;
   overflow: hidden; background: var(--panel); cursor: pointer;

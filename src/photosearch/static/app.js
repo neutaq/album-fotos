@@ -4,19 +4,31 @@ const query = $("#query");
 const status = $("#status");
 const chip = $("#chip");
 const viewer = $("#viewer");
+const loadMore = $("#load-more");
 
 let current = null; // foto abierta en el visor
 let currentFolder = null; // <summary> de la carpeta elegida en el árbol
 let lastRequest = 0; // para descartar respuestas de búsquedas que ya no importan
 
+const PAGE = 30; // fotos por búsqueda y por cada «Ver más»
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 async function load(url, options, describe) {
   const request = ++lastRequest;
   const data = await fetch(url, options).then((response) => response.json());
-  if (request !== lastRequest) return;
+  if (request !== lastRequest) return null;
   render(data.results);
   status.textContent = describe(data);
+  loadMore.hidden = true; // solo lo enseña loadPaged
+  return data;
+}
+
+// «Ver más»: la búsqueda de vecinos no admite «del 31 al 60», así que se repite con k más grande
+async function loadPaged(makeUrl, options, describe, step, k = step) {
+  const data = await load(makeUrl(k), options, describe);
+  if (!data) return; // respuesta descartada: ya se pidió otra cosa
+  loadMore.hidden = data.results.length < k; // si llegan menos de las pedidas, no hay más
+  loadMore.onclick = () => loadPaged(makeUrl, options, describe, step, k + step);
 }
 
 function render(results) {
@@ -42,21 +54,22 @@ function setChip(src) {
 function showLatest() {
   setChip(null);
   selectFolder(null);
-  return load("/api/photos", {}, (d) => `${plural(d.results.length, "foto")} recientes`);
+  return loadPaged((k) => `/api/photos?limit=${k}`, {}, (d) => `${plural(d.results.length, "foto")} recientes`, 60);
 }
 
 function searchText(text) {
   setChip(null);
   selectFolder(null);
   if (!text.trim()) return showLatest();
-  load(`/api/search?q=${encodeURIComponent(text)}`, {}, (d) => `${plural(d.results.length, "foto")} · ${d.ms} ms`);
+  const url = (k) => `/api/search?q=${encodeURIComponent(text)}&k=${k}`;
+  loadPaged(url, {}, (d) => `${plural(d.results.length, "foto")} · ${d.ms} ms`, PAGE);
 }
 
 function searchSimilar(photo) {
   query.value = "";
   setChip(photo.thumb);
   selectFolder(null);
-  load(`/api/similar/${photo.id}`, {}, (d) => `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`);
+  loadPaged((k) => `/api/similar/${photo.id}?k=${k}`, {}, (d) => `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`, PAGE);
 }
 
 function searchByImage(file) {
@@ -65,7 +78,8 @@ function searchByImage(file) {
   selectFolder(null);
   const body = new FormData();
   body.append("file", file);
-  load("/api/search-by-image", { method: "POST", body }, (d) => `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`);
+  const url = (k) => `/api/search-by-image?k=${k}`; // cada «Ver más» vuelve a enviar la foto
+  loadPaged(url, { method: "POST", body }, (d) => `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`, PAGE);
 }
 
 // Búsqueda mientras escribes, con un pequeño margen entre teclas

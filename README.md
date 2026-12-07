@@ -30,7 +30,7 @@ Pon tus fotos dentro de `fotos/`, organizadas en las subcarpetas que quieras. En
 
 Si añades, borras o mueves fotos, pulsa **Actualizar fotos** en la web (verás una barra de progreso) o relanza `uv run photosearch index`: se indexan las nuevas y se quitan del índice las que ya no están, con sus miniaturas.
 
-En la web puedes buscar mientras escribes, abrir una foto y pedir «más como esta», o arrastrar una imagen desde el escritorio para encontrar las parecidas. A la izquierda tienes el árbol de carpetas de `fotos/`: pulsa una para ver sus fotos, ordenadas por fecha. El indexado solo procesa las fotos nuevas, así que puedes relanzarlo (o pulsar «Actualizar fotos») cuando añadas más.
+En la web puedes buscar mientras escribes, abrir una foto y pedir «más como esta», o arrastrar una imagen desde el escritorio para encontrar las parecidas. A la izquierda tienes el árbol de carpetas de `fotos/`: pulsa una para ver sus fotos, ordenadas por fecha. Las búsquedas muestran 30 fotos; el botón «Ver más» trae 30 más cada vez. El indexado solo procesa las fotos nuevas, así que puedes relanzarlo (o pulsar «Actualizar fotos») cuando añadas más.
 
 ## El código, paso a paso
 

@@ -78,16 +78,19 @@
 
 <h3>Rejilla, visor y zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 35–53</figcaption>
-<pre data-start="35" data-hl="35-38"><code>      &lt;main id="grid"&gt;&lt;/main&gt;
+<figcaption>líneas 35–56</figcaption>
+<pre data-start="35" data-hl="35-38,42-43,47"><code>      &lt;main id="grid"&gt;&lt;/main&gt;
       &lt;button id="load-more" type="button" hidden&gt;Ver más&lt;/button&gt;
     &lt;/div&gt;
   &lt;/div&gt;
 
   &lt;dialog id="viewer"&gt;
     &lt;img id="viewer-img" alt=""&gt;
+    &lt;button id="prev" class="nav" type="button" aria-label="Anterior"&gt;‹&lt;/button&gt;
+    &lt;button id="next" class="nav" type="button" aria-label="Siguiente"&gt;›&lt;/button&gt;
     &lt;div class="viewer-bar"&gt;
       &lt;span id="viewer-date"&gt;&lt;/span&gt;
+      &lt;span id="viewer-count"&gt;&lt;/span&gt;
       &lt;button id="more" class="pill"&gt;Más como esta&lt;/button&gt;
       &lt;button id="close" class="ghost"&gt;Cerrar&lt;/button&gt;
     &lt;/div&gt;
@@ -103,6 +106,7 @@
   <li><strong><code>&lt;main id="grid"&gt;</code></strong> empieza vacío: <code>app.js</code> lo rellena con las fotos que devuelve la API, sean las recientes, una búsqueda o las de una carpeta del árbol.</li>
   <li><strong><code>#load-more</code></strong>: el botón «Ver más», debajo de la rejilla. Empieza oculto con <code>hidden</code>; <code>app.js</code> lo enseña cuando puede haber más resultados.</li>
   <li><strong>Las líneas 37–38</strong> cierran <code>.page</code> y <code>.layout</code>. El visor y <code>#drop</code> quedan fuera a propósito: se colocan encima de toda la pantalla y no forman parte de ninguna columna.</li>
+  <li><strong>El visor</strong> lleva la foto, dos botones de flecha (<code>#prev</code> y <code>#next</code>, con <code>aria-label</code> para que un lector de pantalla diga «Anterior» y «Siguiente» en vez de «‹» y «›») y una barra con la fecha, el contador (<code>#viewer-count</code>), «Más como esta» y «Cerrar».</li>
   <li><strong><code>&lt;dialog&gt;</code></strong> es el elemento nativo de HTML para ventanas modales. Con <code>showModal()</code> el navegador se encarga solo de oscurecer el fondo, bloquear el resto de la página y cerrarlo con <kbd>Esc</kbd>. Antes había que programar todo eso a mano.</li>
   <li><strong><code>#drop</code></strong> es la capa a pantalla completa que aparece al arrastrar un fichero. Está siempre en el HTML pero invisible (opacidad 0 en el CSS).</li>
   <li><strong><code>&lt;script&gt;</code> al final del <code>&lt;body&gt;</code></strong>: así, cuando se ejecuta, todos los elementos de arriba ya existen y <code>document.querySelector</code> los encuentra.</li>

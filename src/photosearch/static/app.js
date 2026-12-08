@@ -6,7 +6,8 @@ const chip = $("#chip");
 const viewer = $("#viewer");
 const loadMore = $("#load-more");
 
-let current = null; // foto abierta en el visor
+let shown = []; // fotos de la rejilla, en orden: el visor pasa de una a otra
+let current = 0; // posición en shown de la foto abierta en el visor
 let currentFolder = null; // <summary> de la carpeta elegida en el árbol
 let lastRequest = 0; // para descartar respuestas de búsquedas que ya no importan
 
@@ -32,15 +33,16 @@ async function loadPaged(makeUrl, options, describe, step, k = step) {
 }
 
 function render(results) {
+  shown = results;
   grid.replaceChildren(
-    ...results.map((photo) => {
+    ...results.map((photo, index) => {
       const card = document.createElement("button");
       card.className = "card";
       card.innerHTML = `<img src="${photo.thumb}" loading="lazy" alt="">`;
       if (photo.score !== undefined) {
         card.insertAdjacentHTML("beforeend", `<span class="score">${photo.score.toFixed(2)}</span>`);
       }
-      card.onclick = () => openViewer(photo);
+      card.onclick = () => openViewer(index);
       return card;
     }),
   );
@@ -97,23 +99,58 @@ chip.querySelector("button").onclick = () => {
   query.focus();
 };
 
-// Visor
-function openViewer(photo) {
-  current = photo;
-  $("#viewer-img").src = `/api/photos/${photo.id}/original`;
+// Visor a pantalla completa
+const original = (photo) => `/api/photos/${photo.id}/original`;
+
+function showPhoto(index) {
+  current = index;
+  const photo = shown[index];
+  $("#viewer-img").src = original(photo);
   $("#viewer-date").textContent = photo.taken_at
     ? new Date(photo.taken_at).toLocaleDateString("es-ES", { dateStyle: "long" })
     : "";
-  viewer.showModal();
+  $("#viewer-count").textContent = `${index + 1} / ${shown.length}`;
+  $("#prev").disabled = index === 0; // sin dar la vuelta: en los extremos la flecha desaparece
+  $("#next").disabled = index === shown.length - 1;
+  for (const near of [shown[index - 1], shown[index + 1]]) {
+    if (near) new Image().src = original(near); // precarga: el paso a la vecina es instantáneo
+  }
 }
+
+function step(delta) {
+  const index = current + delta;
+  if (index >= 0 && index < shown.length) showPhoto(index);
+}
+
+function openViewer(index) {
+  showPhoto(index);
+  viewer.showModal(); // Escape lo cierra sin código: es lo que hace un <dialog> modal
+}
+$("#prev").onclick = () => step(-1);
+$("#next").onclick = () => step(1);
 $("#more").onclick = () => {
   viewer.close();
-  searchSimilar(current);
+  searchSimilar(shown[current]);
 };
 $("#close").onclick = () => viewer.close();
 viewer.addEventListener("click", (event) => {
   if (event.target === viewer) viewer.close();
 });
+viewer.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowLeft") step(-1);
+  if (event.key === "ArrowRight") step(1);
+});
+let lastWheel = 0;
+let lastDirection = 0;
+viewer.addEventListener("wheel", (event) => {
+  event.preventDefault(); // que la página de detrás no se desplace
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+  const direction = Math.sign(delta);
+  const newGesture = event.timeStamp - lastWheel > 200 || direction !== lastDirection; // un touchpad lanza decenas de eventos seguidos
+  lastWheel = event.timeStamp;
+  lastDirection = direction;
+  if (direction && newGesture) step(direction); // un paso por gesto, no por evento
+}, { passive: false });
 
 // Arrastrar una foto desde el escritorio
 const drop = $("#drop");

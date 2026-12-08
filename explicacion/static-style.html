@@ -211,14 +211,27 @@ main {
   <li>Línea 130: la puntuación está siempre en la página pero invisible. Cuando <code>app.js</code> añade <code>show-scores</code> al <code>&lt;body&gt;</code>, todas aparecen a la vez con una transición.</li>
 </ul>
 
-<h3>Visor, botones y zona de soltar</h3>
+<h3>Visor a pantalla completa, botones y zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 132–148</figcaption>
-<pre data-start="132"><code>dialog { max-width: min(92vw, 1400px); max-height: 92vh; padding: 0; border: 0; background: transparent; }
-dialog::backdrop { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px); }
-#viewer-img { display: block; max-width: 100%; max-height: calc(92vh - 76px); margin: 0 auto; border-radius: 20px; }
+<figcaption>líneas 132–161</figcaption>
+<pre data-start="132" data-hl="132-138,139-147,152"><code>#viewer {
+  width: 100%; height: 100%; max-width: none; max-height: none;  /* toda la ventana, no el tamaño por defecto del navegador */
+  margin: 0; padding: 0; border: 0; background: transparent;
+}
+#viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; place-items: center; }  /* sin [open], display: grid lo enseñaría cerrado */
+#viewer::backdrop { background: rgba(0, 0, 0, 0.95); backdrop-filter: blur(6px); }
+#viewer-img { display: block; max-width: calc(100vw - 160px); max-height: calc(100dvh - 116px); margin-top: 24px; border-radius: 12px; }
+.nav {
+  position: fixed; top: 50%; width: 56px; height: 56px; translate: 0 -50%;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: var(--ink);
+  font: 36px/1 var(--sans); cursor: pointer; transition: background 0.2s;
+}
+.nav:hover { background: rgba(255, 255, 255, 0.22); }
+.nav:disabled { visibility: hidden; }
+#prev { left: 24px; }
+#next { right: 24px; }
 .viewer-bar {
-  display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-top: 16px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 12px; width: 100%; padding: 16px 24px;
   font: 14px var(--mono); color: var(--base200);
 }
 #viewer-date { margin-right: auto; }
@@ -233,24 +246,35 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px); 
 #drop.on { opacity: 1; }</code></pre>
 </figure>
 <ul>
-  <li><code>::backdrop</code> da estilo al fondo que el navegador pone detrás de un <code>&lt;dialog&gt;</code> modal: aquí, oscuro y desenfocado.</li>
-  <li><code>calc(92vh - 76px)</code>: la foto ocupa el alto disponible menos lo que mide la barra de botones.</li>
-  <li><code>margin-right: auto</code> en la fecha la empuja a la izquierda y deja los botones a la derecha.</li>
+  <li>Líneas 132–135: un <code>&lt;dialog&gt;</code> modal trae del navegador un tamaño máximo y un margen. Se quitan (<code>max-width: none</code>, <code>margin: 0</code>…) para que ocupe toda la ventana.</li>
+  <li>Línea 136: el visor abierto es una rejilla de dos filas, la foto y la barra de abajo. <code>minmax(0, 1fr)</code> deja a la foto el alto que sobre. Va con <code>[open]</code> porque un <code>&lt;dialog&gt;</code> cerrado se oculta con <code>display: none</code>, y un <code>display: grid</code> sin condición lo dejaría siempre visible.</li>
+  <li><code>::backdrop</code> da estilo al fondo que el navegador pone detrás de un <code>&lt;dialog&gt;</code> modal: aquí, casi negro y desenfocado, para que solo se vea la foto.</li>
+  <li>Línea 138: la foto nunca supera la ventana. Al ancho se le quitan 160 px para que no quede debajo de las flechas, y al alto, lo que miden la barra y el margen de arriba. <code>dvh</code> es el alto <em>real</em> de la ventana: en el móvil, <code>vh</code> no descuenta la barra de direcciones del navegador.</li>
+  <li>Líneas 139–147: las flechas. <code>position: fixed</code> con <code>top: 50%</code> y <code>translate: 0 -50%</code> las centra en vertical, pegadas a los lados. <code>.nav:disabled</code> usa <code>visibility: hidden</code> y no <code>display: none</code>: el botón deja de verse, pero no cambia nada más de sitio.</li>
+  <li><code>margin-right: auto</code> en la fecha la empuja a la izquierda y deja el contador y los botones a la derecha.</li>
   <li><code>#drop</code> cubre toda la ventana (<code>inset: 16px</code>) pero con <code>pointer-events: none</code>, así nunca bloquea clics aunque esté encima. <code>place-items: center</code> centra el texto en ambos ejes.</li>
 </ul>
 
 <h3>Móvil</h3>
 <figure class="code">
-<figcaption>líneas 150–156</figcaption>
-<pre data-start="150" data-hl="151-152"><code>@media (max-width: 640px) {
+<figcaption>líneas 163–176</figcaption>
+<pre data-start="163" data-hl="164-165,169-175"><code>@media (max-width: 640px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   #tree { position: static; height: auto; max-height: 40vh; padding: 16px; border-right: 0; border-bottom: 1px solid var(--hair); }
   header { padding: 28px 16px 16px; }
   main { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 8px 16px 40px; }
   #query { font-size: 18px; }
+  #viewer-img { max-width: 100vw; max-height: calc(100dvh - 150px); border-radius: 0; }  /* en el móvil, de borde a borde */
+  .nav { width: 44px; height: 44px; font-size: 28px; background: rgba(0, 0, 0, 0.45); }
+  #prev { left: 8px; }
+  #next { right: 8px; }
+  .viewer-bar { flex-wrap: wrap; padding: 12px 16px; }
+  #viewer-date { flex-basis: 100%; }  /* la fecha, en su propia línea */
+  #viewer-count { margin-right: auto; }
 }</code></pre>
 </figure>
 <p>En pantallas estrechas, las dos columnas pasan a ser una: el árbol se coloca encima de las fotos, deja de ser <code>sticky</code> y se limita al 40% del alto de la pantalla, con su propio scroll, para que no tape las fotos. También se reducen los márgenes y el tamaño mínimo de las columnas de fotos (150 px), para que quepan dos por fila.</p>
+<p>En el visor (líneas 169–175), la foto va de borde a borde, las flechas son más pequeñas y se oscurecen para que se vean sobre cualquier foto, y la fecha pasa a su propia línea: con la fecha, el contador y los dos botones en una sola fila, «Más como esta» se partía en tres renglones.</p>
 
 </main>
 </div>

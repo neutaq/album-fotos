@@ -129,11 +129,24 @@ main {
 }
 .show-scores .score { opacity: 1; }
 
-dialog { max-width: min(92vw, 1400px); max-height: 92vh; padding: 0; border: 0; background: transparent; }
-dialog::backdrop { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px); }
-#viewer-img { display: block; max-width: 100%; max-height: calc(92vh - 76px); margin: 0 auto; border-radius: 20px; }
+#viewer {
+  width: 100%; height: 100%; max-width: none; max-height: none;  /* toda la ventana, no el tamaño por defecto del navegador */
+  margin: 0; padding: 0; border: 0; background: transparent;
+}
+#viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; place-items: center; }  /* sin [open], display: grid lo enseñaría cerrado */
+#viewer::backdrop { background: rgba(0, 0, 0, 0.95); backdrop-filter: blur(6px); }
+#viewer-img { display: block; max-width: calc(100vw - 160px); max-height: calc(100dvh - 116px); margin-top: 24px; border-radius: 12px; }
+.nav {
+  position: fixed; top: 50%; width: 56px; height: 56px; translate: 0 -50%;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: var(--ink);
+  font: 36px/1 var(--sans); cursor: pointer; transition: background 0.2s;
+}
+.nav:hover { background: rgba(255, 255, 255, 0.22); }
+.nav:disabled { visibility: hidden; }
+#prev { left: 24px; }
+#next { right: 24px; }
 .viewer-bar {
-  display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-top: 16px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 12px; width: 100%; padding: 16px 24px;
   font: 14px var(--mono); color: var(--base200);
 }
 #viewer-date { margin-right: auto; }
@@ -153,4 +166,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px); 
   header { padding: 28px 16px 16px; }
   main { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 8px 16px 40px; }
   #query { font-size: 18px; }
+  #viewer-img { max-width: 100vw; max-height: calc(100dvh - 150px); border-radius: 0; }  /* en el móvil, de borde a borde */
+  .nav { width: 44px; height: 44px; font-size: 28px; background: rgba(0, 0, 0, 0.45); }
+  #prev { left: 8px; }
+  #next { right: 8px; }
+  .viewer-bar { flex-wrap: wrap; padding: 12px 16px; }
+  #viewer-date { flex-basis: 100%; }  /* la fecha, en su propia línea */
+  #viewer-count { margin-right: auto; }
 }

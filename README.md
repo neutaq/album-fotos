@@ -92,4 +92,4 @@ Las fotos de ejemplo son de [Unsplash](https://unsplash.com/license) y se descar
 
 ## Licencia
 
-El código tiene licencia [MIT](LICENSE). Las fotos de ejemplo no forman parte del repositorio y mantienen la licencia de Unsplash.
+Este proyecto parte de [local-photo-search](https://github.com/devexpert-io/local-photo-search), de Antonio Leiva / DevExpert, y mantiene su licencia [MIT](LICENSE) y su aviso de copyright, junto al de los cambios propios. El texto de la licencia está en inglés, su idioma original. Las fotos de ejemplo no forman parte del repositorio y mantienen la licencia de Unsplash.

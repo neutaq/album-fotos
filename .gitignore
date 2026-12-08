@@ -6,3 +6,6 @@ __pycache__/
 # Índice, miniaturas y fotos de ejemplo: se generan en local
 data/
 fotos/
+
+# PDF del manual: se genera con scripts/manual_pdf.py
+explicacion/manual.pdf

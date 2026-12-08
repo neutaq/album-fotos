@@ -32,6 +32,18 @@ Si añades, borras o mueves fotos, pulsa **Actualizar fotos** en la web (verás 
 
 En la web puedes buscar mientras escribes, abrir una foto a pantalla completa (pasa a la anterior o la siguiente con las flechas, las teclas ← →, la rueda del ratón o deslizando el dedo; amplía con Ctrl + rueda, pellizcando o con doble clic, y arrastra para moverte por la foto ampliada; Esc o «Cerrar» vuelve a las miniaturas) y pedir «más como esta», o arrastrar una imagen desde el escritorio para encontrar las parecidas. A la izquierda tienes el árbol de carpetas de `fotos/`: pulsa una para ver sus fotos, ordenadas por fecha. Las búsquedas traen todas las fotos ordenadas de más a menos parecida, y se van pintando al bajar; con el deslizador «Parecido mínimo» escondes las que se parecen poco. Las recientes también se van cargando al bajar, de 60 en 60. El indexado solo procesa las fotos nuevas, así que puedes relanzarlo (o pulsar «Actualizar fotos») cuando añadas más.
 
+## El manual del código
+
+En [`explicacion/`](explicacion) hay un manual en HTML que explica cada fichero y las ideas de IA que hay detrás. Se abre con doble clic en `explicacion/index.html`, sin servidor.
+
+Para tenerlo en un solo PDF, con los enlaces entre páginas, un índice y marcadores:
+
+```bash
+uv run scripts/manual_pdf.py                # genera explicacion/manual.pdf
+```
+
+La primera vez quizá haga falta descargar el navegador que usa para imprimir: `uv run --with playwright playwright install chromium`.
+
 ## El código, paso a paso
 
 | Paso | Archivo | Qué hace |

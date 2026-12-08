@@ -32,6 +32,7 @@ src/photosearch/
   cli.py        comandos photosearch try | index | serve
   static/       index.html, app.js, style.css
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
+scripts/manual_pdf.py              genera explicacion/manual.pdf con Chromium (Playwright); el PDF no está en git
 fotos/          fotos que se indexan, con subcarpetas; no está en git
 data/           photos.db y thumbs/<id>.jpg; se genera al indexar y no está en git
 
@@ -53,6 +54,7 @@ uv run photosearch try "un perro" foto1.jpg foto2.jpg
 uv run photosearch index                      # por defecto, fotos/ y sus subcarpetas
 uv run photosearch serve                      # http://127.0.0.1:8000
 uv run python -m photosearch.db               # prueba de db.py sin modelo
+uv run scripts/manual_pdf.py                  # explicacion/manual.pdf: el manual entero, con enlaces internos e índice
 ```
 
 ## Convenciones

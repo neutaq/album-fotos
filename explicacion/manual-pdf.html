@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>manual_pdf.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">scripts/manual_pdf.py · 133 líneas</p>
+<h1><code>manual_pdf.py</code></h1>
+<p class="lede">Convierte este manual en un único PDF que se comporta como la web: los enlaces entre páginas saltan a su sitio, hay un índice con números de página y el lector muestra un árbol de marcadores.</p>
+<ul class="tags"><li>Playwright</li><li>Chromium sin ventana</li><li>CSS de impresión</li><li>pypdf</li><li>dos pasadas</li></ul>
+
+<h2>Dónde encaja</h2>
+<p>Igual que <code>download_sample_photos.py</code>, vive en <code>scripts/</code> y no forma parte del paquete <code>photosearch</code>: no toca el buscador, solo lee <code>explicacion/</code> y escribe <code>explicacion/manual.pdf</code>. El PDF no se guarda en git (está en <code>.gitignore</code>), porque se puede regenerar en cualquier momento y cambiaría entero con cada retoque del manual.</p>
+<p>Sus dependencias no están en <code>pyproject.toml</code>: van en la cabecera del propio script, y <code>uv run</code> las instala en un entorno aparte. Así, quien solo quiere buscar fotos no se descarga un navegador.</p>
+
+<div class="box info">
+  <span class="label">El problema</span>
+  <p>El manual son más de veinte páginas HTML sueltas. Imprimir cada una a PDF y pegarlas daría un documento con los enlaces rotos: <code>db.html</code> apunta a un fichero, no a una página del PDF. Además, los números de línea y las cajas «Python en detalle» no están en el HTML: los añade <code>manual.js</code> al abrir la página. Hace falta un navegador de verdad.</p>
+</div>
+
+<h3>La idea en cuatro pasos</h3>
+<ol class="steps">
+  <li>Abrir cada página con Chromium (sin ventana) para que <code>manual.js</code> haga su trabajo, y quedarse con el contenido.</li>
+  <li>Juntar todas las páginas en <strong>un solo HTML</strong>, cada una en un <code>&lt;section id="p-db"&gt;</code>, y cambiar <code>href="db.html"</code> por <code>href="#p-db"</code>.</li>
+  <li>Imprimirlo a PDF con Chromium. Los enlaces a <code>#id</code> se convierten en enlaces internos del PDF.</li>
+  <li>Leer ese PDF con <code>pypdf</code> para saber en qué página cayó cada apartado, escribir los números en el índice e imprimir otra vez.</li>
+</ol>
+
+<h2>Recorrido por el código</h2>
+
+<h3>Cabecera: dependencias dentro del script</h3>
+<figure class="code">
+<figcaption>líneas 1–20</figcaption>
+<pre data-start="1" data-hl="1-4"><code># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["playwright", "pypdf"]
+# ///
+"""Genera explicacion/manual.pdf: todo el manual en un PDF con enlaces internos e índice.
+
+    uv run scripts/manual_pdf.py
+
+La primera vez puede hacer falta instalar el navegador: uv run --with playwright playwright install chromium
+"""
+
+import io
+import re
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+from pypdf import PdfReader
+
+MANUAL = Path("explicacion")
+OUT = MANUAL / "manual.pdf"</code></pre>
+</figure>
+<p>El bloque <code># /// script</code> es el formato estándar <strong>PEP 723</strong> para scripts sueltos. <code>uv run scripts/manual_pdf.py</code> lo lee, crea un entorno temporal con <code>playwright</code> y <code>pypdf</code> y ejecuta el script en él. Es la misma idea que <code>pyproject.toml</code>, pero para un solo fichero.</p>
+<p>Playwright es una biblioteca para manejar navegadores desde código (muy usada para pruebas automáticas de webs). Trae el controlador, pero el navegador se descarga aparte, una vez: por eso el docstring explica el comando <code>playwright install chromium</code>.</p>
+
+<h3>El CSS de impresión</h3>
+<figure class="code">
+<figcaption>líneas 22–44</figcaption>
+<pre data-start="22" data-hl="28,30,33"><code>PRINT_CSS = """
+@page { size: A4; margin: 16mm 14mm 18mm; }
+html, body { background: #fff; }
+body { font-size: 10.5pt; }
+.layout { display: block; max-width: none; }
+main.content { max-width: none; padding: 0; margin: 0; }
+section.page { break-before: page; }
+h1, h2, h3, h4 { break-after: avoid; }
+.box, .cards a, tr, .steps li, dl.lines dd { break-inside: avoid; }
+figure.code, figure.diagram, .table-wrap, pre.shell { overflow: visible; }
+figure.code pre { overflow: visible; font-size: 8.5pt; }
+figure.code .ln { white-space: pre-wrap; word-break: break-all; padding-left: 4.8em; text-indent: -4.8em; }
+pre.shell { white-space: pre-wrap; font-size: 8.5pt; }
+figure.diagram svg { max-width: 100%; height: auto; }
+.cover { break-after: page; padding-top: 30mm; }
+.cover-title { margin: 0 0 16px; font-size: 30pt; font-weight: 700; line-height: 1.15; }
+.toc { break-before: page; }
+.toc h2 { margin-top: 0; }
+.toc h3 { margin: 12px 0 2px; font-size: 11pt; }
+.toc ol { margin: 0; padding: 0; list-style: none; }
+.toc li a { display: flex; gap: 8px; padding: 1px 0; font-size: 10pt; color: inherit; text-decoration: none; }
+.toc li a .dots { flex: 1; border-bottom: 1px dotted #aaa; margin-bottom: 5px; }
+"""</code></pre>
+</figure>
+<p>Se añade detrás de <code>estilo.css</code>, así que gana en caso de empate. Lo importante:</p>
+<ul>
+  <li><strong>Sin menú lateral ni anchos máximos</strong> (líneas 26–27): en papel no hay pantalla que llenar.</li>
+  <li><strong>Saltos de página</strong> (líneas 28–30): cada página del manual empieza en hoja nueva, un título nunca se queda solo al final de una hoja y las cajas, las filas de tabla y las explicaciones de línea no se parten.</li>
+  <li><strong>El código no se corta</strong> (líneas 31–34): en la web, un bloque de código ancho tiene barra de desplazamiento; en papel, lo que no cabe se perdería. Aquí las líneas largas se parten y la sangría francesa (<code>padding-left</code> + <code>text-indent</code> negativo) mantiene el texto alineado a la derecha del número de línea.</li>
+  <li>Portada e índice (líneas 36–43): el índice es una lista con puntos suspensivos hechos con un <code>flex: 1</code> y un borde punteado.</li>
+</ul>
+
+<h3>Recoger las páginas</h3>
+<figure class="code">
+<figcaption>líneas 52–72</figcaption>
+<pre data-start="52" data-hl="55,62,64,72"><code>def pages_in_order() -&gt; list[dict]:
+    """El mismo orden y los mismos grupos que el menú lateral (array PAGES de manual.js)."""
+    js = (MANUAL / "manual.js").read_text()
+    entries = re.findall(r'\{ group: "([^"]+)", file: "([^"]+)", label: "([^"]+)"', js)
+    return [{"group": g, "file": f, "label": l, "anchor": "p-" + f.removesuffix(".html")} for g, f, l in entries]
+
+
+def page_content(browser, page_info: dict) -&gt; str:
+    """Abre la página como en el navegador, deja que manual.js la complete y devuelve su contenido."""
+    page = browser.new_page()
+    page.goto((MANUAL / page_info["file"]).resolve().as_uri())
+    page.wait_for_load_state("load")
+    page.evaluate("document.querySelector('.pager')?.remove()")  # en un PDF sobra «anterior / siguiente»
+    html = page.inner_html("main.content")
+    page.close()
+    return html
+
+
+def internal_links(html: str, anchors: dict[str, str]) -&gt; str:
+    """href="db.html" → href="#p-db": los enlaces entre páginas saltan dentro del PDF."""
+    return re.sub(r'href="([\w.-]+\.html)"', lambda m: f'href="#{anchors[m.group(1)]}"' if m.group(1) in anchors else m.group(0), html)</code></pre>
+</figure>
+<ul>
+  <li><code>pages_in_order()</code> no repite la lista de páginas: la saca con una expresión regular del array <code>PAGES</code> de <code>manual.js</code>. Si mañana se añade una página al menú, aparece también en el PDF, en el mismo orden y grupo. Cada página recibe un ancla: <code>db.html</code> → <code>p-db</code>.</li>
+  <li><code>page_content()</code> abre el fichero con una URL <code>file://</code>, espera al evento <code>load</code> (cuando <code>manual.js</code> ya ha numerado las líneas) y quita la caja «anterior / siguiente», que en un documento continuo no tiene sentido.</li>
+  <li><code>internal_links()</code> reescribe los enlaces entre páginas. Solo toca los que apuntan a una página del manual; el enlace a <code>http://127.0.0.1:8000/docs</code> se queda igual y en el PDF abre el navegador.</li>
+</ul>
+
+<h3>Montar el documento</h3>
+<figure class="code">
+<figcaption>líneas 75–91</figcaption>
+<pre data-start="75" data-hl="80,82,83"><code>def build_html(pages: list[dict], bodies: list[str], numbers: dict[str, int]) -&gt; str:
+    toc, group = [], None
+    for p in pages:
+        if p["group"] != group:
+            group = p["group"]
+            toc.append(f"&lt;/ol&gt;&lt;h3&gt;{group}&lt;/h3&gt;&lt;ol&gt;")
+        number = numbers.get(p["anchor"], "")
+        toc.append(f'&lt;li&gt;&lt;a href="#{p["anchor"]}"&gt;&lt;span&gt;{p["label"]}&lt;/span&gt;&lt;span class="dots"&gt;&lt;/span&gt;&lt;span&gt;{number}&lt;/span&gt;&lt;/a&gt;&lt;/li&gt;')
+    sections = "".join(f'&lt;section class="page" id="{p["anchor"]}"&gt;{body}&lt;/section&gt;' for p, body in zip(pages, bodies))
+    return f"""&lt;!doctype html&gt;&lt;html lang="es"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;title&gt;Manual de Local Photo Search&lt;/title&gt;
+&lt;style&gt;{(MANUAL / "estilo.css").read_text()}{PRINT_CSS}&lt;/style&gt;&lt;/head&gt;
+&lt;body&gt;&lt;div class="layout"&gt;&lt;main class="content"&gt;
+&lt;div class="cover"&gt;&lt;p class="crumb"&gt;Manual del código&lt;/p&gt;&lt;p class="cover-title"&gt;Local Photo Search: cómo funciona por dentro&lt;/p&gt;
+&lt;p class="lede"&gt;Buscador de fotos en local con lenguaje natural. Todo el manual en un solo documento: los enlaces llevan a su página y el índice de marcadores del lector permite saltar a cualquier apartado.&lt;/p&gt;&lt;/div&gt;
+&lt;nav class="toc"&gt;&lt;h2&gt;Índice&lt;/h2&gt;&lt;ol&gt;{"".join(toc)}&lt;/ol&gt;&lt;/nav&gt;
+{sections}
+&lt;/main&gt;&lt;/div&gt;&lt;/body&gt;&lt;/html&gt;"""</code></pre>
+</figure>
+<p>Un único HTML con la portada, el índice y una sección por página. El índice se agrupa igual que el menú lateral. Cada vez que cambia el grupo, se cierra la lista anterior y se abre otra (línea 80); el <code>&lt;/ol&gt;</code> del primer grupo cierra una lista vacía, cosa que el navegador tolera sin problema.</p>
+<p>El título de la portada es un <code>&lt;p&gt;</code> y no un <code>&lt;h1&gt;</code> a propósito: los marcadores del lector salen de los títulos, y un <code>&lt;h1&gt;</code> aquí duplicaría el de la visión general.</p>
+
+<h3>El truco de las dos pasadas</h3>
+<figure class="code">
+<figcaption>líneas 94–97</figcaption>
+<pre data-start="94"><code>def toc_page_numbers(pdf: bytes) -&gt; dict[str, int]:
+    """Chromium guarda cada id enlazado como un destino con nombre («/p-db»): de ahí sale su página."""
+    reader = PdfReader(io.BytesIO(pdf))
+    return {name.lstrip("/"): reader.get_destination_page_number(dest) + 1 for name, dest in reader.named_destinations.items()}</code></pre>
+</figure>
+<p>¿Cómo se sabe en qué página del PDF empieza <code>db.py</code>? Lo decide Chromium al maquetar, no el script. La solución es imprimir una vez, mirar el resultado y volver a imprimir. Chromium guarda cada <code>id</code> al que apunta un enlace como un <strong>destino con nombre</strong> del PDF (<code>/p-db</code>), y <code>pypdf</code> sabe decir a qué página va cada uno.</p>
+<div class="box tip">
+  <span class="label">Por qué la segunda pasada no descoloca los números</span>
+  <p>Los números ocupan su propia columna dentro del índice, que cabe en una sola hoja tenga números o no. Así que añadirlos no mueve nada de lo que viene detrás. Es lo mismo que hace LaTeX cuando hay que compilar dos veces para que salgan bien las referencias.</p>
+</div>
+
+<h3>Imprimir</h3>
+<figure class="code">
+<figcaption>líneas 100–115</figcaption>
+<pre data-start="100" data-hl="102,107"><code>def render(browser, html: str) -&gt; bytes:
+    page = browser.new_page()
+    page.emulate_media(media="print", color_scheme="light")  # el modo claro, aunque el sistema esté en oscuro
+    page.set_content(html, wait_until="load")
+    pdf = page.pdf(
+        format="A4",
+        print_background=True,
+        outline=True,  # marcadores del lector, a partir de los títulos
+        tagged=True,
+        display_header_footer=True,
+        header_template="&lt;div&gt;&lt;/div&gt;",
+        footer_template=FOOTER,
+        margin={"top": "16mm", "bottom": "18mm", "left": "14mm", "right": "14mm"},
+    )
+    page.close()
+    return pdf</code></pre>
+</figure>
+<ul>
+  <li><code>emulate_media</code> aplica las reglas <code>@media print</code> y fuerza el modo claro: <code>estilo.css</code> tiene modo oscuro, y un PDF con fondo negro gasta mucha tinta.</li>
+  <li><code>outline=True</code> crea los <strong>marcadores</strong> del lector a partir de los <code>h1</code>–<code>h4</code>: el equivalente al menú lateral de la web.</li>
+  <li><code>tagged=True</code> genera un PDF etiquetado (con estructura de títulos, párrafos y listas), que leen mejor los lectores de pantalla.</li>
+  <li>El pie de página usa las clases especiales de Chromium <code>pageNumber</code> y <code>totalPages</code>, que se rellenan al imprimir.</li>
+</ul>
+
+<h3>El programa principal</h3>
+<figure class="code">
+<figcaption>líneas 118–133</figcaption>
+<pre data-start="118" data-hl="125-127"><code>def main() -&gt; None:
+    pages = pages_in_order()
+    anchors = {p["file"]: p["anchor"] for p in pages}
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(color_scheme="light")
+        bodies = [internal_links(page_content(context, p), anchors) for p in pages]
+        draft = render(context, build_html(pages, bodies, {}))  # primera pasada: sin números en el índice
+        numbers = toc_page_numbers(draft)
+        OUT.write_bytes(render(context, build_html(pages, bodies, numbers)))  # segunda: ya con ellos
+        browser.close()
+    print(f"{OUT}: {len(PdfReader(OUT).pages)} páginas, {len(pages)} apartados")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+</figure>
+<p>Las páginas se leen una sola vez y se reutilizan en las dos pasadas. El primer borrador lleva el índice sin números; el segundo, con ellos, es el que se guarda.</p>
+
+<h2>Pruébalo</h2>
+<pre class="shell">uv run scripts/manual_pdf.py
+# explicacion/manual.pdf: 170 páginas, 23 apartados</pre>
+<p>Ábrelo y prueba: pulsa en una entrada del índice, en un enlace «página general de <code>db.py</code>» o en el panel de marcadores de tu lector. Si dice que falta el navegador, ejecuta antes <code>uv run --with playwright playwright install chromium</code>.</p>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Este script genera un PDF que incluye su propia página del manual. ¿Qué tendrías que cambiar en <code>manual.js</code> para añadir una página nueva al manual, y por qué el script no necesita ningún cambio?</li>
+  <li>Si el índice ocupase dos hojas solo cuando lleva números, la segunda pasada desplazaría todo una página. ¿Cómo lo arreglarías? (Pista: una tercera pasada, o reservar el espacio desde el principio.)</li>
+  <li>¿Qué ventajas tiene usar un navegador real frente a una biblioteca que convierta HTML a PDF por su cuenta, como WeasyPrint? Piensa en <code>manual.js</code>.</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

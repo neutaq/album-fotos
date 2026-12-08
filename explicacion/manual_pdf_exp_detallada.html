@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>manual_pdf.py en detalle · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">scripts/manual_pdf.py · explicación detallada</p>
+<h1><code>manual_pdf.py</code>, línea a línea</h1>
+<p class="lede">Un script de 133 líneas que maneja un navegador desde Python: metadatos PEP 723, cadenas multilínea, expresiones regulares con función de reemplazo, comprensiones, f-strings anidadas, <code>with</code> y bytes en memoria.</p>
+<ul class="tags">
+  <li>PEP 723</li><li>re.findall</li><li>re.sub con lambda</li><li>removesuffix</li><li>zip</li><li>f-strings triples</li><li>io.BytesIO</li><li>with</li>
+</ul>
+
+<h2>1. Cabecera, docstring e importaciones</h2>
+<figure class="code">
+<figcaption>líneas 1–20</figcaption>
+<pre data-start="1" data-hl="1-4,19-20"><code># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["playwright", "pypdf"]
+# ///
+"""Genera explicacion/manual.pdf: todo el manual en un PDF con enlaces internos e índice.
+
+    uv run scripts/manual_pdf.py
+
+La primera vez puede hacer falta instalar el navegador: uv run --with playwright playwright install chromium
+"""
+
+import io
+import re
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+from pypdf import PdfReader
+
+MANUAL = Path("explicacion")
+OUT = MANUAL / "manual.pdf"</code></pre>
+</figure>
+<dl class="lines">
+  <dt>1–4</dt>
+  <dd>
+    <p>Para Python son simples comentarios. Para <code>uv</code> son <strong>metadatos de script</strong> (PEP 723): entre <code># /// script</code> y <code># ///</code> va un trozo de TOML con la versión de Python y las dependencias.</p>
+    <p><code>uv run</code> lo lee y monta un entorno virtual en caché solo para este script. Por eso <code>playwright</code> y <code>pypdf</code> no aparecen en <code>pyproject.toml</code>.</p>
+  </dd>
+  <dt>12</dt>
+  <dd><p><code>io</code> se usa para una sola cosa: <code>io.BytesIO</code>, que hace que unos <code>bytes</code> en memoria parezcan un fichero abierto (línea 96).</p></dd>
+  <dt>16</dt>
+  <dd><p>Playwright tiene dos interfaces: <code>sync_api</code>, con llamadas normales que esperan a terminar, y <code>async_api</code>, con <code>await</code>. Para un script lineal como este, la síncrona es más sencilla.</p></dd>
+  <dt>19–20</dt>
+  <dd><p>Rutas relativas, como en <code>download_sample_photos.py</code>: se resuelven desde la carpeta donde ejecutas el comando, así que hay que lanzarlo desde la raíz del proyecto. El operador <code>/</code> de <code>Path</code> une rutas: <code>MANUAL / "manual.pdf"</code> es <code>explicacion/manual.pdf</code>.</p></dd>
+</dl>
+
+<h2>2. Constantes de texto: el CSS y el pie</h2>
+<figure class="code">
+<figcaption>líneas 22–49</figcaption>
+<pre data-start="22" data-hl="22,44,46-49"><code>PRINT_CSS = """
+@page { size: A4; margin: 16mm 14mm 18mm; }
+html, body { background: #fff; }
+body { font-size: 10.5pt; }
+.layout { display: block; max-width: none; }
+main.content { max-width: none; padding: 0; margin: 0; }
+section.page { break-before: page; }
+h1, h2, h3, h4 { break-after: avoid; }
+.box, .cards a, tr, .steps li, dl.lines dd { break-inside: avoid; }
+figure.code, figure.diagram, .table-wrap, pre.shell { overflow: visible; }
+figure.code pre { overflow: visible; font-size: 8.5pt; }
+figure.code .ln { white-space: pre-wrap; word-break: break-all; padding-left: 4.8em; text-indent: -4.8em; }
+pre.shell { white-space: pre-wrap; font-size: 8.5pt; }
+figure.diagram svg { max-width: 100%; height: auto; }
+.cover { break-after: page; padding-top: 30mm; }
+.cover-title { margin: 0 0 16px; font-size: 30pt; font-weight: 700; line-height: 1.15; }
+.toc { break-before: page; }
+.toc h2 { margin-top: 0; }
+.toc h3 { margin: 12px 0 2px; font-size: 11pt; }
+.toc ol { margin: 0; padding: 0; list-style: none; }
+.toc li a { display: flex; gap: 8px; padding: 1px 0; font-size: 10pt; color: inherit; text-decoration: none; }
+.toc li a .dots { flex: 1; border-bottom: 1px dotted #aaa; margin-bottom: 5px; }
+"""
+
+FOOTER = (
+    '&lt;div style="width:100%;font:8px sans-serif;color:#888;text-align:center"&gt;'
+    '&lt;span class="pageNumber"&gt;&lt;/span&gt; / &lt;span class="totalPages"&gt;&lt;/span&gt;&lt;/div&gt;'
+)</code></pre>
+</figure>
+<dl class="lines">
+  <dt>22</dt>
+  <dd><p>Una cadena entre triples comillas puede ocupar varias líneas y llevar comillas dentro sin escaparlas. Empieza con un salto de línea justo después de <code>"""</code>, que al CSS le da igual.</p></dd>
+  <dt>46–49</dt>
+  <dd>
+    <p>Dos cadenas seguidas dentro de paréntesis se <strong>concatenan solas</strong>: Python las une al compilar. Es la forma limpia de partir una cadena larga sin usar <code>+</code> ni <code>\</code>.</p>
+    <p>Fíjate en las comillas: la cadena va entre comillas simples porque el HTML lleva comillas dobles dentro.</p>
+  </dd>
+</dl>
+
+<h2>3. <code>pages_in_order()</code>: leer datos de otro fichero</h2>
+<figure class="code">
+<figcaption>líneas 52–56</figcaption>
+<pre data-start="52" data-hl="55,56"><code>def pages_in_order() -&gt; list[dict]:
+    """El mismo orden y los mismos grupos que el menú lateral (array PAGES de manual.js)."""
+    js = (MANUAL / "manual.js").read_text()
+    entries = re.findall(r'\{ group: "([^"]+)", file: "([^"]+)", label: "([^"]+)"', js)
+    return [{"group": g, "file": f, "label": l, "anchor": "p-" + f.removesuffix(".html")} for g, f, l in entries]</code></pre>
+</figure>
+<dl class="lines">
+  <dt>54</dt>
+  <dd><p><code>Path.read_text()</code> abre, lee y cierra el fichero en una sola llamada.</p></dd>
+  <dt>55</dt>
+  <dd>
+    <p>La <code>r</code> delante de la cadena la hace <strong>cruda</strong>: las barras invertidas llegan tal cual a la expresión regular. <code>\{</code> busca una llave literal (en una expresión regular, <code>{</code> tiene significado propio).</p>
+    <p><code>[^"]+</code> significa «uno o más caracteres que no sean comillas»: así cada grupo se detiene en la comilla de cierre. Con tres grupos entre paréntesis, <code>re.findall</code> devuelve una lista de <strong>tuplas</strong> de tres elementos.</p>
+  </dd>
+  <dt>56</dt>
+  <dd>
+    <p>Una comprensión de lista que <strong>desempaqueta</strong> cada tupla en <code>g, f, l</code> y construye un diccionario por página.</p>
+    <p><code>str.removesuffix(".html")</code> (Python 3.9+) quita el final solo si está. Antes se hacía con <code>f[:-5]</code>, que falla en silencio si el sufijo no coincide.</p>
+  </dd>
+</dl>
+
+<h2>4. <code>page_content()</code>: abrir una página en Chromium</h2>
+<figure class="code">
+<figcaption>líneas 59–67</figcaption>
+<pre data-start="59" data-hl="62-65"><code>def page_content(browser, page_info: dict) -&gt; str:
+    """Abre la página como en el navegador, deja que manual.js la complete y devuelve su contenido."""
+    page = browser.new_page()
+    page.goto((MANUAL / page_info["file"]).resolve().as_uri())
+    page.wait_for_load_state("load")
+    page.evaluate("document.querySelector('.pager')?.remove()")  # en un PDF sobra «anterior / siguiente»
+    html = page.inner_html("main.content")
+    page.close()
+    return html</code></pre>
+</figure>
+<dl class="lines">
+  <dt>59</dt>
+  <dd><p><code>browser</code> no lleva anotación de tipo: en realidad recibe un <code>BrowserContext</code> de Playwright (línea 123). El nombre del parámetro describe para qué sirve más que la clase exacta.</p></dd>
+  <dt>62</dt>
+  <dd><p><code>.resolve()</code> convierte la ruta en absoluta y <code>.as_uri()</code> la pasa a URL: <code>file:///home/…/explicacion/db.html</code>. El navegador necesita una URL, no una ruta.</p></dd>
+  <dt>63</dt>
+  <dd><p>Espera al evento <code>load</code>: para entonces ya se ha ejecutado <code>manual.js</code>, que va al final del <code>&lt;body&gt;</code>.</p></dd>
+  <dt>64</dt>
+  <dd><p><code>page.evaluate</code> ejecuta JavaScript dentro de la página. El <code>?.</code> es el encadenamiento opcional de JavaScript: si no hay <code>.pager</code>, no hace nada en vez de dar error.</p></dd>
+  <dt>65</dt>
+  <dd><p><code>inner_html</code> devuelve el HTML de dentro de <code>&lt;main class="content"&gt;</code>, ya con los cambios de <code>manual.js</code>, como cadena de Python.</p></dd>
+</dl>
+
+<h2>5. <code>internal_links()</code>: reemplazar con una función</h2>
+<figure class="code">
+<figcaption>líneas 70–72</figcaption>
+<pre data-start="70" data-hl="72"><code>def internal_links(html: str, anchors: dict[str, str]) -&gt; str:
+    """href="db.html" → href="#p-db": los enlaces entre páginas saltan dentro del PDF."""
+    return re.sub(r'href="([\w.-]+\.html)"', lambda m: f'href="#{anchors[m.group(1)]}"' if m.group(1) in anchors else m.group(0), html)</code></pre>
+</figure>
+<dl class="lines">
+  <dt>72</dt>
+  <dd>
+    <p><code>re.sub</code> acepta como reemplazo una <strong>función</strong> en vez de una cadena. La llama con cada coincidencia (<code>m</code>) y pone en su lugar lo que devuelva.</p>
+    <p>La <code>lambda</code> usa una expresión condicional: si el fichero está en <code>anchors</code>, devuelve el enlace interno; si no, <code>m.group(0)</code>, que es la coincidencia entera sin tocar. <code>[\w.-]+</code> admite letras, números, <code>_</code>, puntos y guiones: justo los caracteres de los nombres de página.</p>
+  </dd>
+</dl>
+
+<h2>6. <code>build_html()</code>: un documento con f-strings</h2>
+<figure class="code">
+<figcaption>líneas 75–91</figcaption>
+<pre data-start="75" data-hl="76,83,84-91"><code>def build_html(pages: list[dict], bodies: list[str], numbers: dict[str, int]) -&gt; str:
+    toc, group = [], None
+    for p in pages:
+        if p["group"] != group:
+            group = p["group"]
+            toc.append(f"&lt;/ol&gt;&lt;h3&gt;{group}&lt;/h3&gt;&lt;ol&gt;")
+        number = numbers.get(p["anchor"], "")
+        toc.append(f'&lt;li&gt;&lt;a href="#{p["anchor"]}"&gt;&lt;span&gt;{p["label"]}&lt;/span&gt;&lt;span class="dots"&gt;&lt;/span&gt;&lt;span&gt;{number}&lt;/span&gt;&lt;/a&gt;&lt;/li&gt;')
+    sections = "".join(f'&lt;section class="page" id="{p["anchor"]}"&gt;{body}&lt;/section&gt;' for p, body in zip(pages, bodies))
+    return f"""&lt;!doctype html&gt;&lt;html lang="es"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;title&gt;Manual de Local Photo Search&lt;/title&gt;
+&lt;style&gt;{(MANUAL / "estilo.css").read_text()}{PRINT_CSS}&lt;/style&gt;&lt;/head&gt;
+&lt;body&gt;&lt;div class="layout"&gt;&lt;main class="content"&gt;
+&lt;div class="cover"&gt;&lt;p class="crumb"&gt;Manual del código&lt;/p&gt;&lt;p class="cover-title"&gt;Local Photo Search: cómo funciona por dentro&lt;/p&gt;
+&lt;p class="lede"&gt;Buscador de fotos en local con lenguaje natural. Todo el manual en un solo documento: los enlaces llevan a su página y el índice de marcadores del lector permite saltar a cualquier apartado.&lt;/p&gt;&lt;/div&gt;
+&lt;nav class="toc"&gt;&lt;h2&gt;Índice&lt;/h2&gt;&lt;ol&gt;{"".join(toc)}&lt;/ol&gt;&lt;/nav&gt;
+{sections}
+&lt;/main&gt;&lt;/div&gt;&lt;/body&gt;&lt;/html&gt;"""</code></pre>
+</figure>
+<dl class="lines">
+  <dt>76</dt>
+  <dd><p><strong>Asignación múltiple</strong>: <code>toc</code> empieza como lista vacía y <code>group</code> como <code>None</code>, en una sola línea.</p></dd>
+  <dt>77–80</dt>
+  <dd><p>El patrón de «agrupar una lista ordenada»: se recuerda el último grupo visto y, cuando cambia, se escribe un título nuevo. Funciona porque en <code>PAGES</code> las páginas del mismo grupo van seguidas.</p></dd>
+  <dt>81</dt>
+  <dd><p><code>dict.get(clave, "")</code> devuelve una cadena vacía si la página no tiene número. En la primera pasada, con <code>numbers = {}</code>, el índice sale sin números.</p></dd>
+  <dt>82</dt>
+  <dd><p>Dentro de una f-string con comillas simples, las claves del diccionario van con comillas dobles: <code>p["anchor"]</code>. Hasta Python 3.12 no se podían repetir las mismas comillas de fuera.</p></dd>
+  <dt>83</dt>
+  <dd><p><code>zip(pages, bodies)</code> recorre las dos listas a la vez, por parejas. <code>"".join(...)</code> con un generador une todas las secciones sin crear listas intermedias.</p></dd>
+  <dt>84–91</dt>
+  <dd>
+    <p>Una f-string de <strong>triples comillas</strong>: varias líneas con huecos <code>{…}</code>. En la 85 se lee <code>estilo.css</code> directamente dentro del hueco, y en la 89 se une el índice.</p>
+    <p>El CSS va en línea, en un <code>&lt;style&gt;</code>, porque el documento se carga con <code>set_content</code> (línea 103) y no tiene una carpeta desde la que resolver <code>href="estilo.css"</code>.</p>
+  </dd>
+</dl>
+
+<h2>7. <code>toc_page_numbers()</code>: leer el PDF en memoria</h2>
+<figure class="code">
+<figcaption>líneas 94–97</figcaption>
+<pre data-start="94" data-hl="96,97"><code>def toc_page_numbers(pdf: bytes) -&gt; dict[str, int]:
+    """Chromium guarda cada id enlazado como un destino con nombre («/p-db»): de ahí sale su página."""
+    reader = PdfReader(io.BytesIO(pdf))
+    return {name.lstrip("/"): reader.get_destination_page_number(dest) + 1 for name, dest in reader.named_destinations.items()}</code></pre>
+</figure>
+<dl class="lines">
+  <dt>96</dt>
+  <dd><p><code>PdfReader</code> espera un fichero, pero el PDF del borrador solo está en memoria. <code>io.BytesIO(pdf)</code> lo envuelve en un objeto con <code>read()</code> y <code>seek()</code>, como un fichero abierto. Así no hace falta escribir un fichero temporal.</p></dd>
+  <dt>97</dt>
+  <dd>
+    <p>Una <strong>comprensión de diccionario</strong>. <code>named_destinations</code> es un diccionario de destinos con nombre, con claves como <code>"/p-db"</code>; <code>lstrip("/")</code> quita la barra para que la clave coincida con el ancla.</p>
+    <p><code>get_destination_page_number</code> cuenta desde 0, como las listas de Python; el <code>+ 1</code> lo pasa a la numeración de las personas.</p>
+  </dd>
+</dl>
+
+<h2>8. <code>render()</code>: argumentos con nombre</h2>
+<figure class="code">
+<figcaption>líneas 100–115</figcaption>
+<pre data-start="100" data-hl="104-113"><code>def render(browser, html: str) -&gt; bytes:
+    page = browser.new_page()
+    page.emulate_media(media="print", color_scheme="light")  # el modo claro, aunque el sistema esté en oscuro
+    page.set_content(html, wait_until="load")
+    pdf = page.pdf(
+        format="A4",
+        print_background=True,
+        outline=True,  # marcadores del lector, a partir de los títulos
+        tagged=True,
+        display_header_footer=True,
+        header_template="&lt;div&gt;&lt;/div&gt;",
+        footer_template=FOOTER,
+        margin={"top": "16mm", "bottom": "18mm", "left": "14mm", "right": "14mm"},
+    )
+    page.close()
+    return pdf</code></pre>
+</figure>
+<dl class="lines">
+  <dt>102</dt>
+  <dd><p><code>media="print"</code> activa las reglas <code>@media print</code>; <code>color_scheme="light"</code> hace que <code>prefers-color-scheme: dark</code> sea falso, aunque tu sistema esté en modo oscuro.</p></dd>
+  <dt>103</dt>
+  <dd><p><code>set_content</code> carga HTML desde una cadena en vez de una URL. <code>wait_until="load"</code> espera a que termine de cargar.</p></dd>
+  <dt>104–113</dt>
+  <dd>
+    <p>Una llamada con muchos <strong>argumentos con nombre</strong>, uno por línea. Se lee como una ficha de configuración y el orden da igual. La coma después del último argumento es válida, y hace que añadir uno nuevo solo cambie una línea en <code>git diff</code>.</p>
+    <p><code>page.pdf()</code> devuelve el PDF como <code>bytes</code>. Si le pasaras <code>path=…</code>, además lo guardaría en disco.</p>
+  </dd>
+</dl>
+
+<h2>9. <code>main()</code> y el gestor de contexto</h2>
+<figure class="code">
+<figcaption>líneas 118–133</figcaption>
+<pre data-start="118" data-hl="121,124,127,132"><code>def main() -&gt; None:
+    pages = pages_in_order()
+    anchors = {p["file"]: p["anchor"] for p in pages}
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(color_scheme="light")
+        bodies = [internal_links(page_content(context, p), anchors) for p in pages]
+        draft = render(context, build_html(pages, bodies, {}))  # primera pasada: sin números en el índice
+        numbers = toc_page_numbers(draft)
+        OUT.write_bytes(render(context, build_html(pages, bodies, numbers)))  # segunda: ya con ellos
+        browser.close()
+    print(f"{OUT}: {len(PdfReader(OUT).pages)} páginas, {len(pages)} apartados")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+</figure>
+<dl class="lines">
+  <dt>121</dt>
+  <dd><p><code>sync_playwright()</code> es un <strong>gestor de contexto</strong>: al salir del <code>with</code>, aunque haya un error, para el proceso de Playwright. Sin él podría quedarse un Chromium huérfano en memoria.</p></dd>
+  <dt>122–123</dt>
+  <dd><p><code>launch()</code> arranca Chromium sin ventana (<em>headless</em>). Un <strong>contexto</strong> es como un perfil limpio del navegador; aquí se crea en modo claro, y todas sus pestañas lo heredan.</p></dd>
+  <dt>124</dt>
+  <dd><p>Una comprensión que encadena dos funciones: primero abre la página y luego reescribe sus enlaces. Se hace una sola vez y las dos pasadas reutilizan el resultado.</p></dd>
+  <dt>127</dt>
+  <dd><p><code>write_bytes</code> es el equivalente de <code>read_text</code> para escribir datos binarios: abre, escribe y cierra en una línea.</p></dd>
+  <dt>129</dt>
+  <dd><p>Para contar las páginas, <code>PdfReader</code> abre el fichero recién escrito. Va fuera del <code>with</code> porque ya no hace falta el navegador.</p></dd>
+  <dt>132–133</dt>
+  <dd><p>El clásico <code>if __name__ == "__main__":</code>. A diferencia de <code>download_sample_photos.py</code>, que ejecuta su código al importarlo, este script se puede importar (por ejemplo, para reutilizar <code>pages_in_order</code>) sin generar el PDF.</p></dd>
+</dl>
+
+<h2>Qué pasaría si…</h2>
+<ul>
+  <li><strong>…lo ejecutas desde <code>scripts/</code></strong>: <code>Path("explicacion")</code> no existe allí y <code>read_text()</code> falla con <code>FileNotFoundError</code> en la línea 54. Hay que lanzarlo desde la raíz del proyecto.</li>
+  <li><strong>…añades una página al menú con otro formato</strong>, por ejemplo <code>{ file: "x.html", group: "…" }</code> con los campos en otro orden: la expresión regular de la línea 55 no la encontraría y la página faltaría en el PDF sin ningún aviso.</li>
+  <li><strong>…un enlace apunta a <code>db.html#seccion</code></strong>: la expresión de la línea 72 no lo reconoce (después de <code>.html</code> espera la comilla), así que se queda como enlace a un fichero y no funciona dentro del PDF.</li>
+  <li><strong>…quitas la segunda pasada</strong>: el PDF sale igual, pero el índice no tiene números de página. Los enlaces seguirían funcionando.</li>
+</ul>
+
+<h2>Resumen de Python en este fichero</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Concepto</th><th>Dónde</th></tr>
+  <tr><td>Metadatos de script (PEP 723)</td><td>1–4</td></tr>
+  <tr><td>Operador <code>/</code> de <code>Path</code></td><td>20</td></tr>
+  <tr><td>Cadenas de triples comillas</td><td>22–44</td></tr>
+  <tr><td>Concatenación implícita de cadenas</td><td>46–49</td></tr>
+  <tr><td>Cadenas crudas y <code>re.findall</code> con grupos</td><td>55</td></tr>
+  <tr><td>Comprensión de lista con desempaquetado</td><td>56</td></tr>
+  <tr><td><code>str.removesuffix</code></td><td>56</td></tr>
+  <tr><td><code>re.sub</code> con una función de reemplazo</td><td>72</td></tr>
+  <tr><td>Asignación múltiple</td><td>76</td></tr>
+  <tr><td><code>dict.get</code> con valor por defecto</td><td>81</td></tr>
+  <tr><td><code>zip</code> y <code>"".join</code> con generador</td><td>83</td></tr>
+  <tr><td>f-string de triples comillas</td><td>84–91</td></tr>
+  <tr><td><code>io.BytesIO</code>: bytes como fichero</td><td>96</td></tr>
+  <tr><td>Comprensión de diccionario</td><td>97</td></tr>
+  <tr><td>Argumentos con nombre y coma final</td><td>104–113</td></tr>
+  <tr><td>Gestor de contexto (<code>with</code>)</td><td>121</td></tr>
+  <tr><td><code>if __name__ == "__main__"</code></td><td>132–133</td></tr>
+</table>
+</div>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

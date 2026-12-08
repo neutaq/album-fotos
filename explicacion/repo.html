@@ -23,6 +23,7 @@
   <tr><td>Introducción + diagrama ASCII</td><td>Qué hace y cómo, en dos líneas: <em>fotos → modelo → vector → SQLite</em>.</td></tr>
   <tr><td>Requisitos</td><td>uv, ~2 GB para el modelo, y qué hardware se espera.</td></tr>
   <tr><td>Empezar</td><td>Cuatro comandos para tenerlo funcionando.</td></tr>
+  <tr><td>El manual del código</td><td>Dónde está este manual y cómo generarlo en PDF con <code>uv run scripts/manual_pdf.py</code>.</td></tr>
   <tr><td>El código, paso a paso</td><td>Tabla que enlaza cada paso con su fichero y un comando para probarlo. Cada paso tiene un tag de git (<code>git checkout paso-1</code>).</td></tr>
   <tr><td>Ajustes que importan</td><td><code>VISION_TOKENS</code>, <code>DIMS</code>, precisión, prefijos. Lo que no es obvio leyendo el código.</td></tr>
   <tr><td>Rendimiento medido</td><td>Números reales: 26 fotos/s indexando, 25 ms buscando, 1 ms en «más como esta», 1,6 GB de GPU.</td></tr>
@@ -53,7 +54,10 @@ __pycache__/
 
 # Índice, miniaturas y fotos de ejemplo: se generan en local
 data/
-fotos/</code></pre>
+fotos/
+
+# PDF del manual: se genera con scripts/manual_pdf.py
+explicacion/manual.pdf</code></pre>
 </figure>
 <ul>
   <li><strong><code>.venv/</code></strong>: el entorno virtual con todas las bibliotecas (varios GB con PyTorch). Se recrea con <code>uv sync</code>.</li>
@@ -61,6 +65,7 @@ fotos/</code></pre>
   <li><strong><code>.DS_Store</code></strong>: ficheros ocultos que crea el Finder de macOS.</li>
   <li><strong><code>data/</code></strong>: la base de datos y las miniaturas. Se generan al indexar, dependen de las fotos de cada uno y pueden contener rutas personales.</li>
   <li><strong><code>fotos/</code></strong>: las fotos que se indexan, las de ejemplo o las tuyas. Las de ejemplo se descargan con el script y no se redistribuyen en el repositorio; las tuyas son personales.</li>
+  <li><strong><code>explicacion/manual.pdf</code></strong>: el manual en PDF. Lo genera <a href="manual-pdf.html"><code>manual_pdf.py</code></a> a partir de las páginas HTML, que sí están en git; además ocupa unos MB y cambiaría entero con cada retoque.</li>
 </ul>
 <p>La regla general: a git va lo que <em>no se puede regenerar</em> (código, configuración, <code>uv.lock</code>); fuera queda lo que se genera (entornos, cachés, índices, datos descargados). El modelo tampoco se sube: lo guarda la caché de Hugging Face fuera del proyecto.</p>
 

@@ -141,6 +141,7 @@
   <a href="static-app.html"><strong>static/app.js</strong><span>La lógica del navegador: búsqueda al teclear, árbol de carpetas, visor a pantalla completa con zoom y gestos, arrastrar.</span><em>Web</em></a>
   <a href="static-style.html"><strong>static/style.css</strong><span>El aspecto visual: rejilla, visor, modo oscuro.</span><em>Web</em></a>
   <a href="download-sample-photos.html"><strong>download_sample_photos.py</strong><span>Descarga 400 fotos de prueba en paralelo.</span><em>Utilidad</em></a>
+  <a href="manual-pdf.html"><strong>manual_pdf.py</strong><span>Genera este manual en un PDF con enlaces internos, índice y marcadores.</span><em>Utilidad</em></a>
   <a href="pyproject.html"><strong>pyproject.toml</strong><span>Dependencias y el comando <code>photosearch</code>.</span><em>Configuración</em></a>
   <a href="uv-lock.html"><strong>uv.lock · .python-version</strong><span>Versiones exactas y reproducibles.</span><em>Configuración</em></a>
   <a href="repo.html"><strong>README · LICENSE · .gitignore</strong><span>Documentación, licencia y qué no se sube a git.</span><em>Repositorio</em></a>
@@ -153,7 +154,8 @@
 ├── uv.lock                     ← versiones exactas (lo genera uv)
 ├── .python-version             ← Python 3.13
 ├── scripts/
-│   └── download_sample_photos.py
+│   ├── download_sample_photos.py
+│   └── manual_pdf.py           ← genera explicacion/manual.pdf
 ├── src/photosearch/            ← el paquete
 │   ├── __init__.py
 │   ├── embedder.py             ← Paso 1: el modelo

@@ -14,6 +14,7 @@ const PAGES = [
   { group: "La web", file: "static-app.html", label: "static/app.js", code: true },
   { group: "La web", file: "static-style.html", label: "static/style.css", code: true },
   { group: "Utilidades", file: "download-sample-photos.html", label: "download_sample_photos.py", code: true, detail: "download_sample_photos_exp_detallada.html" },
+  { group: "Utilidades", file: "manual-pdf.html", label: "manual_pdf.py", code: true, detail: "manual_pdf_exp_detallada.html" },
   { group: "Proyecto y configuración", file: "pyproject.html", label: "pyproject.toml", code: true },
   { group: "Proyecto y configuración", file: "uv-lock.html", label: "uv.lock y .python-version", code: true },
   { group: "Proyecto y configuración", file: "repo.html", label: "README, LICENSE, .gitignore", code: true },
@@ -23,6 +24,7 @@ const PAGES = [
   { group: "Python en detalle", file: "app_exp_detallada.html", label: "app.py", code: true, base: "app.html" },
   { group: "Python en detalle", file: "cli_exp_detallada.html", label: "cli.py", code: true, base: "cli.html" },
   { group: "Python en detalle", file: "download_sample_photos_exp_detallada.html", label: "download_sample_photos.py", code: true, base: "download-sample-photos.html" },
+  { group: "Python en detalle", file: "manual_pdf_exp_detallada.html", label: "manual_pdf.py", code: true, base: "manual-pdf.html" },
 ];
 
 const here = location.pathname.split("/").pop() || "index.html";

@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/style.css · 156 líneas</p>
+<p class="crumb">src/photosearch/static/style.css · 186 líneas</p>
 <h1><code>static/style.css</code></h1>
 <p class="lede">El aspecto visual: fondo oscuro con una trama de puntos, caja de búsqueda que brilla al enfocarla, rejilla adaptable, visor a pantalla completa y la capa de arrastrar.</p>
 <ul class="tags"><li>variables CSS</li><li>CSS Grid</li><li>::backdrop</li><li>responsive</li><li>position: sticky</li><li>&lt;details&gt; con estilo propio</li></ul>
@@ -149,8 +149,8 @@ h1 { margin: 10px 0 28px; font-size: clamp(36px, 5vw, 56px); font-weight: 600; l
 
 <h3>La rejilla de fotos</h3>
 <figure class="code">
-<figcaption>líneas 83–130</figcaption>
-<pre data-start="83" data-hl="105,109-115,130"><code>.meta {
+<figcaption>líneas 83–129</figcaption>
+<pre data-start="83" data-hl="95-101,112,129"><code>.meta {
   display: flex; justify-content: space-between; align-items: center; margin-top: 14px;
   font: 13px var(--mono); letter-spacing: 0.04em; color: var(--base600);
 }
@@ -162,6 +162,13 @@ h1 { margin: 10px 0 28px; font-size: clamp(36px, 5vw, 56px); font-weight: 600; l
 }
 #refresh:hover { box-shadow: 0 0 0 1px var(--sky); color: var(--sky); }
 #refresh:disabled { opacity: 0.5; cursor: progress; }
+#filter {
+  display: flex; gap: 12px; align-items: center; margin-top: 12px;
+  font: 13px var(--mono); letter-spacing: 0.04em; color: var(--base600);
+}
+#filter[hidden] { display: none; }  /* display: flex anularía el atributo hidden */
+#threshold { flex: 1; max-width: 420px; accent-color: var(--sky); }
+#threshold-value { min-width: 4ch; color: var(--sky); }
 #progress {
   display: block; width: 100%; height: 4px; margin-top: 12px; border: 0; border-radius: 2px;
   appearance: none; background: var(--hair); overflow: hidden;
@@ -175,14 +182,6 @@ main {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px;
   max-width: 1400px; margin: 0 auto; padding: 8px 32px 64px;
 }
-
-#load-more {
-  display: block; margin: -32px auto 64px; padding: 12px 28px;  /* sube sobre el margen inferior de la rejilla */
-  border: 0; border-radius: 999px;
-  background: none; box-shadow: 0 0 0 1px var(--hair); color: var(--base200); font: 15px var(--sans); cursor: pointer;
-}
-#load-more:hover { box-shadow: 0 0 0 1px var(--sky); color: var(--sky); }
-#load-more[hidden] { display: none; }  /* display: block anularía el atributo hidden */
 
 .card {
   position: relative; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 16px;
@@ -200,21 +199,21 @@ main {
 .show-scores .score { opacity: 1; }</code></pre>
 </figure>
 <ul>
-  <li>Línea 105, la más útil del fichero: <code>repeat(auto-fill, minmax(220px, 1fr))</code> crea tantas columnas de al menos 220 px como quepan y reparte el sobrante. La rejilla se adapta a cualquier ancho sin una sola media query.</li>
+  <li>Línea 112, la más útil del fichero: <code>repeat(auto-fill, minmax(220px, 1fr))</code> crea tantas columnas de al menos 220 px como quepan y reparte el sobrante. La rejilla se adapta a cualquier ancho sin una sola media query.</li>
   <li>Líneas 88–94: el botón «Actualizar fotos». Hereda la tipografía de <code>.meta</code> con <code>font: inherit</code> (los botones no heredan la fuente por defecto) y dibuja el borde con <code>box-shadow</code> en vez de <code>border</code>, igual que la caja de búsqueda, para que cambiar de color al pasar el ratón no mueva nada. <code>:disabled</code> lo atenúa mientras se actualiza y <code>cursor: progress</code> indica que está trabajando.</li>
-  <li>Líneas 95–102: la barra de progreso. <code>appearance: none</code> quita el aspecto nativo del navegador para poder darle colores propios. Cada motor pinta la parte rellena con su pseudoelemento: <code>::-webkit-progress-value</code> en Chrome, Edge y Safari, y <code>::-moz-progress-bar</code> en Firefox. Por eso hay reglas para los dos.</li>
-  <li>Línea 99: <code>#progress { display: block }</code> anularía el atributo <code>hidden</code>, el mismo despiste que con <code>#chip</code> (línea 79). <code>#progress[hidden] { display: none }</code> lo restablece.</li>
+  <li>Líneas 95–101: el deslizador del parecido mínimo, en su propia fila bajo el estado y con la misma tipografía. Otra vez hace falta <code>#filter[hidden]</code> (línea 99), porque <code>display: flex</code> anularía el atributo <code>hidden</code>. <code>accent-color</code> pinta el deslizador nativo con el azul de la página sin tener que rediseñarlo entero, y <code>flex: 1</code> con <code>max-width</code> lo deja ocupar el espacio libre sin pasar de 420 px. <code>min-width: 4ch</code> en el valor reserva sitio para cuatro caracteres, así el deslizador no da saltos cuando el número cambia de ancho.</li>
+  <li>Líneas 102–109: la barra de progreso. <code>appearance: none</code> quita el aspecto nativo del navegador para poder darle colores propios. Cada motor pinta la parte rellena con su pseudoelemento: <code>::-webkit-progress-value</code> en Chrome, Edge y Safari, y <code>::-moz-progress-bar</code> en Firefox. Por eso hay reglas para los dos.</li>
+  <li>Línea 106: <code>#progress { display: block }</code> anularía el atributo <code>hidden</code>, el mismo despiste que con <code>#chip</code> (línea 79). <code>#progress[hidden] { display: none }</code> lo restablece.</li>
   <li><code>aspect-ratio: 4 / 3</code> + <code>object-fit: cover</code>: todas las tarjetas tienen la misma forma y la foto se recorta para llenarla sin deformarse.</li>
   <li><code>overflow: hidden</code> en la tarjeta hace que el zoom al pasar el ratón no se salga de las esquinas redondeadas.</li>
   <li><code>:focus-visible</code> muestra el contorno solo cuando navegas con teclado, no al hacer clic.</li>
-  <li>Líneas 109–115: el botón «Ver más». <code>display: block</code> con <code>margin: … auto</code> lo centra bajo la rejilla, y el margen superior negativo (<code>-32px</code>) lo sube sobre el relleno inferior de <code>main</code>, para que no quede tan separado de las fotos. Como lleva <code>display: block</code>, necesita su propio <code>#load-more[hidden] { display: none }</code>, el mismo despiste de <code>#chip</code> y <code>#progress</code>.</li>
-  <li>Línea 130: la puntuación está siempre en la página pero invisible. Cuando <code>app.js</code> añade <code>show-scores</code> al <code>&lt;body&gt;</code>, todas aparecen a la vez con una transición.</li>
+  <li>Línea 129: la puntuación está siempre en la página pero invisible. Cuando <code>app.js</code> añade <code>show-scores</code> al <code>&lt;body&gt;</code>, todas aparecen a la vez con una transición.</li>
 </ul>
 
 <h3>Visor a pantalla completa, botones y zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 132–170</figcaption>
-<pre data-start="132" data-hl="136,138-147"><code>#viewer {
+<figcaption>líneas 131–169</figcaption>
+<pre data-start="131" data-hl="135,137-146"><code>#viewer {
   width: 100%; height: 100%; max-width: none; max-height: none;  /* toda la ventana, no el tamaño por defecto del navegador */
   margin: 0; padding: 0; border: 0; background: transparent;
 }
@@ -255,26 +254,28 @@ main {
 #drop.on { opacity: 1; }</code></pre>
 </figure>
 <ul>
-  <li>Líneas 132–135: un <code>&lt;dialog&gt;</code> modal trae del navegador un tamaño máximo y un margen. Se quitan (<code>max-width: none</code>, <code>margin: 0</code>…) para que ocupe toda la ventana.</li>
-  <li>Línea 136: el visor abierto es una rejilla de dos filas, el escenario con la foto y la barra de abajo. <code>minmax(0, 1fr)</code> deja al escenario el alto que sobre, y <code>padding-top</code> lo separa del borde de arriba. Va con <code>[open]</code> porque un <code>&lt;dialog&gt;</code> cerrado se oculta con <code>display: none</code>, y un <code>display: grid</code> sin condición lo dejaría siempre visible.</li>
+  <li>Líneas 131–134: un <code>&lt;dialog&gt;</code> modal trae del navegador un tamaño máximo y un margen. Se quitan (<code>max-width: none</code>, <code>margin: 0</code>…) para que ocupe toda la ventana.</li>
+  <li>Línea 135: el visor abierto es una rejilla de dos filas, el escenario con la foto y la barra de abajo. <code>minmax(0, 1fr)</code> deja al escenario el alto que sobre, y <code>padding-top</code> lo separa del borde de arriba. Va con <code>[open]</code> porque un <code>&lt;dialog&gt;</code> cerrado se oculta con <code>display: none</code>, y un <code>display: grid</code> sin condición lo dejaría siempre visible.</li>
   <li><code>::backdrop</code> da estilo al fondo que el navegador pone detrás de un <code>&lt;dialog&gt;</code> modal: aquí, casi negro y desenfocado, para que solo se vea la foto.</li>
-  <li>Líneas 138–141: <code>#stage</code>, el escenario, centra la foto y con <code>overflow: hidden</code> recorta lo que sobresale al ampliarla. <code>touch-action: none</code> le quita al navegador los gestos táctiles de esa zona (ampliar la página al pellizcar, desplazarla al deslizar), porque los gestiona <code>app.js</code>. <code>user-select: none</code> evita que al arrastrar se seleccione nada.</li>
-  <li>Líneas 142–145: la foto nunca supera la ventana. Al ancho se le quitan 160 px para que no quede debajo de las flechas, y al alto, lo que miden la barra y el margen de arriba. <code>dvh</code> es el alto <em>real</em> de la ventana: en el móvil, <code>vh</code> no descuenta la barra de direcciones del navegador. <code>transform-origin: 0 0</code> hace que la escala parta de la esquina de arriba a la izquierda, que es desde donde <code>app.js</code> hace las cuentas del zoom.</li>
-  <li>Líneas 146–147: con zoom, el visor lleva la clase <code>zoomed</code> y el cursor pasa de la lupa (<code>zoom-in</code>) a la mano (<code>grab</code>, y <code>grabbing</code> mientras arrastras). Las esquinas redondeadas se quitan, porque la foto ya llena el escenario.
-  <li>Líneas 148–156: las flechas. <code>position: fixed</code> con <code>top: 50%</code> y <code>translate: 0 -50%</code> las centra en vertical, pegadas a los lados. <code>.nav:disabled</code> usa <code>visibility: hidden</code> y no <code>display: none</code>: el botón deja de verse, pero no cambia nada más de sitio.</li>
+  <li>Líneas 137–140: <code>#stage</code>, el escenario, centra la foto y con <code>overflow: hidden</code> recorta lo que sobresale al ampliarla. <code>touch-action: none</code> le quita al navegador los gestos táctiles de esa zona (ampliar la página al pellizcar, desplazarla al deslizar), porque los gestiona <code>app.js</code>. <code>user-select: none</code> evita que al arrastrar se seleccione nada.</li>
+  <li>Líneas 141–144: la foto nunca supera la ventana. Al ancho se le quitan 160 px para que no quede debajo de las flechas, y al alto, lo que miden la barra y el margen de arriba. <code>dvh</code> es el alto <em>real</em> de la ventana: en el móvil, <code>vh</code> no descuenta la barra de direcciones del navegador. <code>transform-origin: 0 0</code> hace que la escala parta de la esquina de arriba a la izquierda, que es desde donde <code>app.js</code> hace las cuentas del zoom.</li>
+  <li>Líneas 145–146: con zoom, el visor lleva la clase <code>zoomed</code> y el cursor pasa de la lupa (<code>zoom-in</code>) a la mano (<code>grab</code>, y <code>grabbing</code> mientras arrastras). Las esquinas redondeadas se quitan, porque la foto ya llena el escenario.
+  <li>Líneas 147–155: las flechas. <code>position: fixed</code> con <code>top: 50%</code> y <code>translate: 0 -50%</code> las centra en vertical, pegadas a los lados. <code>.nav:disabled</code> usa <code>visibility: hidden</code> y no <code>display: none</code>: el botón deja de verse, pero no cambia nada más de sitio.</li>
   <li><code>margin-right: auto</code> en la fecha la empuja a la izquierda y deja el contador y los botones a la derecha.</li>
   <li><code>#drop</code> cubre toda la ventana (<code>inset: 16px</code>) pero con <code>pointer-events: none</code>, así nunca bloquea clics aunque esté encima. <code>place-items: center</code> centra el texto en ambos ejes.</li>
 </ul>
 
 <h3>Móvil</h3>
 <figure class="code">
-<figcaption>líneas 172–185</figcaption>
-<pre data-start="172" data-hl="173-174,178-184"><code>@media (max-width: 640px) {
+<figcaption>líneas 171–186</figcaption>
+<pre data-start="171" data-hl="172-173,177-178,179-185"><code>@media (max-width: 640px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   #tree { position: static; height: auto; max-height: 40vh; padding: 16px; border-right: 0; border-bottom: 1px solid var(--hair); }
   header { padding: 28px 16px 16px; }
   main { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 8px 16px 40px; }
   #query { font-size: 18px; }
+  .meta { flex-wrap: wrap; gap: 8px 16px; }  /* el estado arriba y los botones debajo, si no caben */
+  #refresh { white-space: nowrap; }
   #viewer-img { max-width: 100vw; max-height: calc(100dvh - 150px); border-radius: 0; }  /* en el móvil, de borde a borde */
   .nav { width: 44px; height: 44px; font-size: 28px; background: rgba(0, 0, 0, 0.45); }
   #prev { left: 8px; }
@@ -285,7 +286,8 @@ main {
 }</code></pre>
 </figure>
 <p>En pantallas estrechas, las dos columnas pasan a ser una: el árbol se coloca encima de las fotos, deja de ser <code>sticky</code> y se limita al 40% del alto de la pantalla, con su propio scroll, para que no tape las fotos. También se reducen los márgenes y el tamaño mínimo de las columnas de fotos (150 px), para que quepan dos por fila.</p>
-<p>En el visor (líneas 178–184), la foto va de borde a borde, las flechas son más pequeñas y se oscurecen para que se vean sobre cualquier foto, y la fecha pasa a su propia línea: con la fecha, el contador y los dos botones en una sola fila, «Más como esta» se partía en tres renglones.</p>
+<p>Líneas 177–178: en el móvil, el estado, «Actualizar fotos» y «Puntuaciones» no caben en una fila. <code>flex-wrap: wrap</code> deja que los botones bajen a una segunda línea, y <code>white-space: nowrap</code> impide que «Actualizar fotos» se parta en dos renglones.</p>
+<p>En el visor (líneas 179–185), la foto va de borde a borde, las flechas son más pequeñas y se oscurecen para que se vean sobre cualquier foto, y la fecha pasa a su propia línea: con la fecha, el contador y los dos botones en una sola fila, «Más como esta» se partía en tres renglones.</p>
 
 </main>
 </div>

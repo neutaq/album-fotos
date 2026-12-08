@@ -12,6 +12,8 @@ import sqlite_vec
 
 from .embedder import DIMS
 
+MAX_K = 4096  # sqlite-vec no devuelve más vecinos en una consulta
+
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS photos (
     id        INTEGER PRIMARY KEY,
@@ -64,7 +66,7 @@ def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int
         JOIN photos ON photos.id = nearest.photo_id
         ORDER BY nearest.distance
         """,
-        (vector.astype(np.float32), k + 1),
+        (vector.astype(np.float32), min(k + 1, MAX_K)),  # +1 por si hay que quitar la propia foto
     ).fetchall()
     results = [
         {"id": r["id"], "path": r["path"], "taken_at": r["taken_at"], "score": round(1 - r["distance"], 4)}
@@ -87,12 +89,16 @@ def indexed_paths(db: sqlite3.Connection) -> dict[str, int]:
     return {row["path"]: row["id"] for row in db.execute("SELECT id, path FROM photos")}
 
 
-def latest(db: sqlite3.Connection, limit: int = 60) -> list[dict]:
+def latest(db: sqlite3.Connection, limit: int = 60, offset: int = 0) -> list[dict]:
     rows = db.execute(
-        "SELECT id, path, taken_at FROM photos ORDER BY taken_at IS NULL, taken_at DESC, id DESC LIMIT ?",
-        (limit,),
+        "SELECT id, path, taken_at FROM photos ORDER BY taken_at IS NULL, taken_at DESC, id DESC LIMIT ? OFFSET ?",
+        (limit, offset),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def count_photos(db: sqlite3.Connection) -> int:
+    return db.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
 
 
 def folder_photos(db: sqlite3.Connection, folder: str) -> list[dict]:

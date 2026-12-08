@@ -4,48 +4,110 @@ const query = $("#query");
 const status = $("#status");
 const chip = $("#chip");
 const viewer = $("#viewer");
-const loadMore = $("#load-more");
+const filter = $("#filter");
+const threshold = $("#threshold");
 
 let shown = []; // fotos de la rejilla, en orden: el visor pasa de una a otra
+let total = 0; // fotos de la lista entera: en las recientes, también las que aún no han llegado
+let nextPage = null; // en las recientes, trae del servidor las siguientes; en lo demás ya está todo
+let found = { results: [], ms: 0, label: "" }; // la búsqueda entera, antes de aplicar el parecido mínimo
 let current = 0; // posición en shown de la foto abierta en el visor
 let currentFolder = null; // <summary> de la carpeta elegida en el árbol
 let lastRequest = 0; // para descartar respuestas de búsquedas que ya no importan
 
-const PAGE = 30; // fotos por búsqueda y por cada «Ver más»
+const PAGE = 60; // recientes que se piden al servidor cada vez
+const ALL = 4096; // en las búsquedas se piden todas: ordenarlas cuesta lo mismo que ordenar 30
+const CHUNK = 60; // tarjetas que se pintan cada vez que te acercas al final de la rejilla
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-async function load(url, options, describe) {
+async function load(url, options, describe, pages = null) {
   const request = ++lastRequest;
   const data = await fetch(url, options).then((response) => response.json());
   if (request !== lastRequest) return null;
-  render(data.results);
+  nextPage = pages;
+  render(data.results, data.total);
   status.textContent = describe(data);
-  loadMore.hidden = true; // solo lo enseña loadPaged
+  filter.hidden = true; // solo lo enseña loadSearch
   return data;
 }
 
-// «Ver más»: la búsqueda de vecinos no admite «del 31 al 60», así que se repite con k más grande
-async function loadPaged(makeUrl, options, describe, step, k = step) {
-  const data = await load(makeUrl(k), options, describe);
+// Trae la siguiente página de recientes y la añade a shown. Si ya se está pidiendo, espera a esa
+let fetching = null;
+function grow() {
+  if (!fetching) {
+    const request = lastRequest;
+    fetching = nextPage(shown.length)
+      .then((results) => {
+        if (request === lastRequest) shown.push(...results); // si mientras tanto se pidió otra cosa, se tira
+      })
+      .finally(() => (fetching = null));
+  }
+  return fetching;
+}
+const hasMore = () => shown.length < total;
+
+// Una búsqueda trae todas las fotos, ordenadas; el deslizador decide hasta qué parecido se ven
+async function loadSearch(url, options, label) {
+  const data = await load(url, options, () => "");
   if (!data) return; // respuesta descartada: ya se pidió otra cosa
-  loadMore.hidden = data.results.length < k; // si llegan menos de las pedidas, no hay más
-  loadMore.onclick = () => loadPaged(makeUrl, options, describe, step, k + step);
+  found = { ...data, label };
+  const scores = data.results.map((photo) => photo.score);
+  threshold.max = scores[0] ?? 1; // la más parecida va primero
+  threshold.min = Math.floor((scores.at(-1) ?? 0) * 100) / 100;
+  threshold.value = threshold.min; // al empezar, todas: eres tú quien decide dónde cortar
+  filter.hidden = !scores.length;
+  applyThreshold();
 }
 
-function render(results) {
+function applyThreshold() {
+  const min = Number(threshold.value);
+  const visible = found.results.filter((photo) => photo.score >= min);
+  render(visible);
+  $("#threshold-value").textContent = min.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const of = visible.length < found.results.length ? ` de ${found.results.length}` : "";
+  status.textContent = `${plural(visible.length, "foto")}${of}${found.label} · ${found.ms} ms`;
+}
+threshold.addEventListener("input", applyThreshold); // filtra en el navegador, sin volver a buscar
+
+function render(results, all = results.length) {
   shown = results;
-  grid.replaceChildren(
-    ...results.map((photo, index) => {
-      const card = document.createElement("button");
-      card.className = "card";
-      card.innerHTML = `<img src="${photo.thumb}" loading="lazy" alt="">`;
-      if (photo.score !== undefined) {
-        card.insertAdjacentHTML("beforeend", `<span class="score">${photo.score.toFixed(2)}</span>`);
-      }
-      card.onclick = () => openViewer(index);
-      return card;
-    }),
-  );
+  total = all;
+  grid.replaceChildren();
+  paintMore();
+  watchEnd();
+}
+
+function paintMore() {
+  const start = grid.children.length;
+  grid.append(...shown.slice(start, start + CHUNK).map((photo, i) => card(photo, start + i)));
+}
+
+function card(photo, index) {
+  const button = document.createElement("button");
+  button.className = "card";
+  button.innerHTML = `<img src="${photo.thumb}" loading="lazy" alt="">`;
+  if (photo.score !== undefined) {
+    button.insertAdjacentHTML("beforeend", `<span class="score">${photo.score.toFixed(2)}</span>`);
+  }
+  button.onclick = () => openViewer(index);
+  return button;
+}
+
+// Desplazamiento infinito: #sentinel está bajo la rejilla y, al acercarse a la pantalla, se pinta otro trozo
+const sentinel = $("#sentinel");
+const pager = new IntersectionObserver(async (entries) => {
+  if (!entries[0].isIntersecting) return;
+  if (grid.children.length >= shown.length) { // todo lo que hay ya está pintado
+    if (!hasMore() || !nextPage) return;
+    await grow(); // en las recientes, se piden más al servidor
+  }
+  paintMore();
+  watchEnd();
+}, { rootMargin: "800px" }); // 800 px antes de llegar: al bajar no se ve el hueco
+
+function watchEnd() {
+  pager.unobserve(sentinel); // y se vuelve a observar: si aún está a la vista, el aviso llega otra vez
+  pager.observe(sentinel);
 }
 
 function setChip(src) {
@@ -56,22 +118,23 @@ function setChip(src) {
 function showLatest() {
   setChip(null);
   selectFolder(null);
-  return loadPaged((k) => `/api/photos?limit=${k}`, {}, (d) => `${plural(d.results.length, "foto")} recientes`, 60);
+  const url = (offset) => `/api/photos?limit=${PAGE}&offset=${offset}`;
+  const more = (offset) => fetch(url(offset)).then((response) => response.json()).then((data) => data.results);
+  return load(url(0), {}, (d) => `${plural(d.total, "foto")} recientes`, more);
 }
 
 function searchText(text) {
   setChip(null);
   selectFolder(null);
   if (!text.trim()) return showLatest();
-  const url = (k) => `/api/search?q=${encodeURIComponent(text)}&k=${k}`;
-  loadPaged(url, {}, (d) => `${plural(d.results.length, "foto")} · ${d.ms} ms`, PAGE);
+  loadSearch(`/api/search?q=${encodeURIComponent(text)}&k=${ALL}`, {}, "");
 }
 
 function searchSimilar(photo) {
   query.value = "";
   setChip(photo.thumb);
   selectFolder(null);
-  loadPaged((k) => `/api/similar/${photo.id}?k=${k}`, {}, (d) => `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`, PAGE);
+  loadSearch(`/api/similar/${photo.id}?k=${ALL}`, {}, " parecidas");
 }
 
 function searchByImage(file) {
@@ -80,8 +143,7 @@ function searchByImage(file) {
   selectFolder(null);
   const body = new FormData();
   body.append("file", file);
-  const url = (k) => `/api/search-by-image?k=${k}`; // cada «Ver más» vuelve a enviar la foto
-  loadPaged(url, { method: "POST", body }, (d) => `${plural(d.results.length, "foto")} parecidas · ${d.ms} ms`, PAGE);
+  loadSearch(`/api/search-by-image?k=${ALL}`, { method: "POST", body }, " parecidas");
 }
 
 // Búsqueda mientras escribes, con un pequeño margen entre teclas
@@ -110,16 +172,17 @@ function showPhoto(index) {
   $("#viewer-date").textContent = photo.taken_at
     ? new Date(photo.taken_at).toLocaleDateString("es-ES", { dateStyle: "long" })
     : "";
-  $("#viewer-count").textContent = `${index + 1} / ${shown.length}`;
+  $("#viewer-count").textContent = `${index + 1} / ${total}`;
   $("#prev").disabled = index === 0; // sin dar la vuelta: en los extremos la flecha desaparece
-  $("#next").disabled = index === shown.length - 1;
+  $("#next").disabled = index === total - 1;
   for (const near of [shown[index - 1], shown[index + 1]]) {
     if (near) new Image().src = original(near); // precarga: el paso a la vecina es instantáneo
   }
 }
 
-function step(delta) {
+async function step(delta) {
   const index = current + delta;
+  if (index === shown.length && hasMore() && nextPage) await grow(); // la siguiente aún no ha llegado
   if (index >= 0 && index < shown.length) showPhoto(index);
 }
 
@@ -376,7 +439,9 @@ refresh.onclick = async () => {
   if (response?.ok || response?.status === 409) followRefresh(); // 409: ya había una en marcha y se sigue esa
 };
 
-$("#scores").onchange = (event) => document.body.classList.toggle("show-scores", event.target.checked);
+const showScores = () => document.body.classList.toggle("show-scores", $("#scores").checked);
+$("#scores").onchange = showScores;
+addEventListener("pageshow", showScores); // al recargar, Firefox recuerda la casilla marcada: hay que aplicarla
 
 showLatest();
 loadTree();

@@ -29,11 +29,16 @@
             <label class="toggle"><input id="scores" type="checkbox"> Puntuaciones</label>
           </div>
         </div>
+        <label id="filter" hidden>
+          Parecido mínimo
+          <input id="threshold" type="range" step="0.005">
+          <output id="threshold-value"></output>
+        </label>
         <progress id="progress" hidden></progress>
       </header>
 
       <main id="grid"></main>
-      <button id="load-more" type="button" hidden>Ver más</button>
+      <div id="sentinel"></div>
     </div>
   </div>
 

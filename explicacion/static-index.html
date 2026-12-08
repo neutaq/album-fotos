@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/index.html · 53 líneas</p>
+<p class="crumb">src/photosearch/static/index.html · 63 líneas</p>
 <h1><code>static/index.html</code></h1>
 <p class="lede">El esqueleto de la web. Solo define la estructura: una cabecera con la caja de búsqueda, la rejilla de fotos, un visor y la zona para soltar imágenes. Todo el comportamiento lo pone <code>app.js</code>.</p>
 <ul class="tags"><li>HTML semántico</li><li>&lt;dialog&gt;</li><li>atributo hidden</li><li>&lt;aside&gt;</li></ul>
@@ -37,8 +37,8 @@
 
 <h3>El árbol, la cabecera y la búsqueda</h3>
 <figure class="code">
-<figcaption>líneas 10–33</figcaption>
-<pre data-start="10" data-hl="10-12,17-23"><code>  &lt;div class="layout"&gt;
+<figcaption>líneas 10–38</figcaption>
+<pre data-start="10" data-hl="10-12,17-23,32-36"><code>  &lt;div class="layout"&gt;
     &lt;aside id="tree" aria-label="Carpetas"&gt;&lt;/aside&gt;
     &lt;div class="page"&gt;
       &lt;header&gt;
@@ -60,6 +60,11 @@
             &lt;label class="toggle"&gt;&lt;input id="scores" type="checkbox"&gt; Puntuaciones&lt;/label&gt;
           &lt;/div&gt;
         &lt;/div&gt;
+        &lt;label id="filter" hidden&gt;
+          Parecido mínimo
+          &lt;input id="threshold" type="range" step="0.005"&gt;
+          &lt;output id="threshold-value"&gt;&lt;/output&gt;
+        &lt;/label&gt;
         &lt;progress id="progress" hidden&gt;&lt;/progress&gt;
       &lt;/header&gt;</code></pre>
 </figure>
@@ -71,16 +76,17 @@
   <li><strong><code>type="button"</code></strong> en la × es importante: dentro de un <code>&lt;form&gt;</code>, un botón sin tipo es <code>submit</code> y enviaría el formulario.</li>
   <li><strong><code>aria-label="Quitar"</code></strong>: la × no dice nada a un lector de pantalla; esta etiqueta sí.</li>
   <li><strong><code>type="search"</code> y <code>autofocus</code></strong>: el campo de búsqueda recibe el foco al cargar, así puedes escribir directamente.</li>
-  <li><strong><code>#status</code></strong>: aquí aparece «30 fotos · 25 ms». <strong><code>#scores</code></strong> muestra u oculta la puntuación de cada foto.</li>
+  <li><strong><code>#status</code></strong>: aquí aparece «112 fotos de 2096 · 40 ms». <strong><code>#scores</code></strong> muestra u oculta la puntuación de cada foto.</li>
+  <li><strong><code>#filter</code></strong> (líneas 32–36): el deslizador «Parecido mínimo», que solo aparece en las búsquedas. <code>&lt;input type="range"&gt;</code> es un deslizador nativo: <code>app.js</code> le pone el mínimo y el máximo según las puntuaciones de cada búsqueda, y <code>step="0.005"</code> fija cuánto cambia en cada paso. <code>&lt;output&gt;</code> es el elemento de HTML pensado para mostrar el resultado de un control, aquí el valor elegido («0,69»). Que todo vaya dentro de un <code>&lt;label&gt;</code> hace que el texto quede asociado al deslizador, también para los lectores de pantalla.</li>
   <li><strong><code>#refresh</code></strong>: el botón «Actualizar fotos». Va junto al interruptor dentro de <code>.actions</code>, para que <code>.meta</code> siga teniendo dos bloques (estado a la izquierda, acciones a la derecha). Lleva <code>type="button"</code> por costumbre: aquí no está dentro del <code>&lt;form&gt;</code>, pero así no enviaría nada aunque lo movieras dentro.</li>
   <li><strong><code>&lt;progress id="progress" hidden&gt;</code></strong>: la barra de progreso de «Actualizar fotos». Es el elemento nativo de HTML para esto: con <code>value</code> y <code>max</code> dibuja cuánto lleva, y sin <code>value</code> indica «trabajando, sin saber cuánto falta». Empieza oculta; <code>app.js</code> la enseña mientras se actualiza.</li>
 </ul>
 
 <h3>Rejilla, visor y zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 35–58</figcaption>
-<pre data-start="35" data-hl="35-38,41-45,49"><code>      &lt;main id="grid"&gt;&lt;/main&gt;
-      &lt;button id="load-more" type="button" hidden&gt;Ver más&lt;/button&gt;
+<figcaption>líneas 40–63</figcaption>
+<pre data-start="40" data-hl="40-43,46-50,54"><code>      &lt;main id="grid"&gt;&lt;/main&gt;
+      &lt;div id="sentinel"&gt;&lt;/div&gt;
     &lt;/div&gt;
   &lt;/div&gt;
 
@@ -106,8 +112,8 @@
 </figure>
 <ul>
   <li><strong><code>&lt;main id="grid"&gt;</code></strong> empieza vacío: <code>app.js</code> lo rellena con las fotos que devuelve la API, sean las recientes, una búsqueda o las de una carpeta del árbol.</li>
-  <li><strong><code>#load-more</code></strong>: el botón «Ver más», debajo de la rejilla. Empieza oculto con <code>hidden</code>; <code>app.js</code> lo enseña cuando puede haber más resultados.</li>
-  <li><strong>Las líneas 37–38</strong> cierran <code>.page</code> y <code>.layout</code>. El visor y <code>#drop</code> quedan fuera a propósito: se colocan encima de toda la pantalla y no forman parte de ninguna columna.</li>
+  <li><strong><code>#sentinel</code></strong>: un <code>&lt;div&gt;</code> vacío justo debajo de la rejilla. No se ve, pero <code>app.js</code> lo vigila: cuando se acerca a la pantalla, pinta otro trozo de fotos (desplazamiento infinito).</li>
+  <li><strong>Las líneas 42–43</strong> cierran <code>.page</code> y <code>.layout</code>. El visor y <code>#drop</code> quedan fuera a propósito: se colocan encima de toda la pantalla y no forman parte de ninguna columna.</li>
   <li><strong>El visor</strong> lleva la foto dentro de <code>#stage</code>, el «escenario» que recorta la foto ampliada y recibe los gestos. <code>draggable="false"</code> evita que el navegador empiece a arrastrar la imagen (y que salga el aviso de «Suelta la foto») cuando la mueves con el zoom. Además lleva dos botones de flecha (<code>#prev</code> y <code>#next</code>, con <code>aria-label</code> para que un lector de pantalla diga «Anterior» y «Siguiente» en vez de «‹» y «›») y una barra con la fecha, el contador (<code>#viewer-count</code>), «Más como esta» y «Cerrar».</li>
   <li><strong><code>&lt;dialog&gt;</code></strong> es el elemento nativo de HTML para ventanas modales. Con <code>showModal()</code> el navegador se encarga solo de oscurecer el fondo, bloquear el resto de la página y cerrarlo con <kbd>Esc</kbd>. Antes había que programar todo eso a mano.</li>
   <li><strong><code>#drop</code></strong> es la capa a pantalla completa que aparece al arrastrar un fichero. Está siempre en el HTML pero invisible (opacidad 0 en el CSS).</li>

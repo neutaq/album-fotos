@@ -76,10 +76,12 @@ def search_by_image(file: UploadFile, k: int = 30) -> dict:
 
 
 @app.get("/api/photos")
-def latest(limit: int = 60, folder: str | None = None) -> dict:
+def latest(limit: int = 60, offset: int = 0, folder: str | None = None) -> dict:
     if folder is not None:  # las de una carpeta del árbol, en vez de las más recientes
         return respond(store.folder_photos(state["db"], folder), time.perf_counter())
-    return respond(store.latest(state["db"], limit), time.perf_counter())
+    page = respond(store.latest(state["db"], limit, offset), time.perf_counter())
+    page["total"] = store.count_photos(state["db"])  # para saber si quedan más páginas
+    return page
 
 
 @app.get("/api/folders")

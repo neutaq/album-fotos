@@ -117,7 +117,7 @@
 <ol class="steps">
   <li>Escribes en la caja; <code>app.js</code> espera 200 ms a que dejes de teclear y llama a <code>/api/search?q=…</code>.</li>
   <li><code>app.py</code> le pide a <code>embedder.py</code> el vector de la frase (con el prefijo de consulta que el modelo espera).</li>
-  <li><code>db.py</code> lanza una consulta SQL con <code>MATCH</code> que devuelve las 30 fotos más cercanas por distancia coseno. El botón «Ver más» repite la búsqueda pidiendo 30 más cada vez.</li>
+  <li><code>db.py</code> lanza una consulta SQL con <code>MATCH</code> que devuelve todas las fotos ordenadas por distancia coseno (hasta 4096, el máximo de sqlite-vec). La web las va pintando al bajar, y el deslizador «Parecido mínimo» esconde las que se parecen poco sin volver a buscar.</li>
   <li>La API responde con JSON, y <code>app.js</code> pinta la rejilla con las miniaturas.</li>
 </ol>
 

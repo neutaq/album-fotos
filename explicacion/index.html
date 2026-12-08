@@ -90,7 +90,7 @@
   <path class="a" d="M330,235 H366"/>
   <path class="a" d="M530,235 H566"/>
   <path class="a" d="M655,280 V320 H80 V284"/>
-  <text class="tm" x="368" y="338" text-anchor="middle">JSON: [{id, path, score, thumb}, …] → rejilla de fotos</text>
+  <text class="tm" x="368" y="338" text-anchor="middle">JSON: [{id, path, ratio, score, thumb}, …] → rejilla de fotos</text>
 
   <path class="a" d="M260,280 V300 H600 V284" stroke-dasharray="4 3"/>
   <text class="tm" x="430" y="296" text-anchor="middle">«más como esta»: el vector ya está guardado, no usa el modelo</text>
@@ -137,9 +137,9 @@
   <a href="indexer.html"><strong>indexer.py</strong><span>Recorre la carpeta, procesa por lotes y crea miniaturas.</span><em>Paso 3 · Pipeline</em></a>
   <a href="app.html"><strong>app.py</strong><span>La API HTTP: buscar por texto, por imagen y «más como esta».</span><em>Paso 4 · Servidor</em></a>
   <a href="cli.html"><strong>cli.py</strong><span>Los comandos <code>try</code>, <code>index</code> y <code>serve</code>.</span><em>Entrada</em></a>
-  <a href="static-index.html"><strong>static/index.html</strong><span>La estructura de la página web.</span><em>Web</em></a>
+  <a href="static-index.html"><strong>static/index.html</strong><span>La estructura de la página web, los iconos y el tema sin destello.</span><em>Web</em></a>
   <a href="static-app.html"><strong>static/app.js</strong><span>La lógica del navegador: búsqueda al teclear, árbol de carpetas, visor a pantalla completa con zoom y gestos, arrastrar.</span><em>Web</em></a>
-  <a href="static-style.html"><strong>static/style.css</strong><span>El aspecto visual: rejilla, visor, modo oscuro.</span><em>Web</em></a>
+  <a href="static-style.html"><strong>static/style.css</strong><span>El aspecto visual: tokens de diseño, tema claro y oscuro, rejilla justificada por meses, visor y móvil.</span><em>Web</em></a>
   <a href="download-sample-photos.html"><strong>download_sample_photos.py</strong><span>Descarga 400 fotos de prueba en paralelo.</span><em>Utilidad</em></a>
   <a href="manual-pdf.html"><strong>manual_pdf.py</strong><span>Genera este manual en un PDF con enlaces internos, índice y marcadores.</span><em>Utilidad</em></a>
   <a href="pyproject.html"><strong>pyproject.toml</strong><span>Dependencias y el comando <code>photosearch</code>.</span><em>Configuración</em></a>
@@ -166,7 +166,8 @@
 │   └── static/                 ← la web
 │       ├── index.html
 │       ├── app.js
-│       └── style.css
+│       ├── style.css
+│       └── fonts/              ← la fuente Inter y su licencia
 └── data/                       ← se crea al indexar (no está en git)
     ├── photos.db
     └── thumbs/&lt;id&gt;.jpg</pre>

@@ -37,7 +37,7 @@
   <tr><td><code>POST /api/refresh</code></td><td>Botón «Actualizar fotos»: empieza a indexar en segundo plano las nuevas de <code>fotos/</code> y a quitar las borradas o movidas</td><td>Sí, solo si hay fotos nuevas</td></tr>
   <tr><td><code>GET /api/refresh</code></td><td>Cómo va la actualización (para la barra de progreso)</td><td>No</td></tr>
   <tr><td><code>GET /thumbs/{id}.jpg</code></td><td>Miniatura</td><td>No (fichero estático)</td></tr>
-  <tr><td><code>GET /</code></td><td>La web: <code>index.html</code>, <code>app.js</code>, <code>style.css</code></td><td>No (fichero estático)</td></tr>
+  <tr><td><code>GET /</code></td><td>La web: <code>index.html</code>, <code>app.js</code>, <code>style.css</code> y la fuente de <code>fonts/</code></td><td>No (fichero estático)</td></tr>
 </table>
 </div>
 
@@ -69,10 +69,11 @@ refresh_state: dict = {"running": False, "done": 0, "total": None, "result": Non
 
 <h3>Cargar una vez, al arrancar</h3>
 <figure class="code">
-<figcaption>líneas 29–36</figcaption>
+<figcaption>líneas 29–37</figcaption>
 <pre data-start="29"><code>@asynccontextmanager
 async def lifespan(app: FastAPI):
     state["db"] = store.connect(DATA_DIR / "photos.db")
+    fill_ratios(state["db"], DATA_DIR / "thumbs")  # las fotos indexadas antes de guardar su proporción
     state["embedder"] = Embedder()  # se carga una vez, al arrancar
     yield
 
@@ -80,6 +81,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)</code></pre>
 </figure>
 <p>El <strong>lifespan</strong> de FastAPI es una función que se ejecuta al arrancar (antes del <code>yield</code>) y al apagar (después). Es el lugar correcto para cargar recursos caros. Si el modelo se cargara dentro de cada endpoint, cada búsqueda tardaría segundos en lugar de milisegundos.</p>
+<p>La línea 32 aprovecha el arranque para una tarea de mantenimiento: si la base de datos es de antes de guardar la proporción de cada foto, <code>fill_ratios()</code> la saca de las miniaturas. Así la rejilla justificada de la web funciona sin volver a indexar.</p>
 
 <div class="box ai">
   <span class="label">Concepto de IA · servir modelos</span>
@@ -88,8 +90,8 @@ app = FastAPI(lifespan=lifespan)</code></pre>
 
 <h3>Que el navegador no use una versión vieja de la web</h3>
 <figure class="code">
-<figcaption>líneas 39–43</figcaption>
-<pre data-start="39"><code>@app.middleware("http")
+<figcaption>líneas 40–44</figcaption>
+<pre data-start="40"><code>@app.middleware("http")
 async def no_cache(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-cache"  # el navegador pregunta siempre si hay una versión nueva
@@ -100,18 +102,21 @@ async def no_cache(request: Request, call_next):
 
 <h3>Respuesta común</h3>
 <figure class="code">
-<figcaption>líneas 46–49</figcaption>
-<pre data-start="46"><code>def respond(results: list[dict], start: float) -&gt; dict:
+<figcaption>líneas 47–50</figcaption>
+<pre data-start="47"><code>def respond(results: list[dict], start: float) -&gt; dict:
     for result in results:
         result["thumb"] = f"/thumbs/{result['id']}.jpg"
     return {"results": results, "ms": round((time.perf_counter() - start) * 1000)}</code></pre>
 </figure>
-<p>Todos los endpoints de búsqueda devuelven la misma forma: una lista de fotos (cada una con la URL de su miniatura) y los milisegundos que ha tardado. La web enseña ese tiempo debajo de la caja de búsqueda. FastAPI convierte el diccionario a JSON solo.</p>
+<p>Todos los endpoints de búsqueda devuelven la misma forma: una lista de fotos y los milisegundos que ha tardado. La web enseña ese tiempo debajo de la caja de búsqueda. FastAPI convierte el diccionario a JSON solo. Cada foto llega así:</p>
+<pre class="shell">{"id": 342, "path": "fotos/unsplash-44.jpg", "taken_at": null, "ratio": 1.5015,
+ "score": 0.6986, "thumb": "/thumbs/342.jpg"}</pre>
+<p><code>ratio</code> (ancho / alto) lo usa la web para que cada miniatura ocupe en su fila el ancho que le corresponde; <code>score</code> solo aparece en las búsquedas.</p>
 
 <h3>Buscar por texto</h3>
 <figure class="code">
-<figcaption>líneas 52–57</figcaption>
-<pre data-start="52" data-hl="55-56"><code>@app.get("/api/search")
+<figcaption>líneas 53–58</figcaption>
+<pre data-start="53" data-hl="56-57"><code>@app.get("/api/search")
 def search(q: str, k: int = 30) -&gt; dict:
     start = time.perf_counter()
     with model_lock:
@@ -124,8 +129,8 @@ def search(q: str, k: int = 30) -&gt; dict:
 
 <h3>«Más como esta»</h3>
 <figure class="code">
-<figcaption>líneas 60–66</figcaption>
-<pre data-start="60"><code>@app.get("/api/similar/{photo_id}")
+<figcaption>líneas 61–67</figcaption>
+<pre data-start="61"><code>@app.get("/api/similar/{photo_id}")
 def similar(photo_id: int, k: int = 30) -&gt; dict:
     start = time.perf_counter()
     vector = store.get_vector(state["db"], photo_id)  # ya está guardado: no hace falta el modelo
@@ -138,8 +143,8 @@ def similar(photo_id: int, k: int = 30) -&gt; dict:
 
 <h3>Buscar con una imagen subida</h3>
 <figure class="code">
-<figcaption>líneas 69–75</figcaption>
-<pre data-start="69"><code>@app.post("/api/search-by-image")
+<figcaption>líneas 70–76</figcaption>
+<pre data-start="70"><code>@app.post("/api/search-by-image")
 def search_by_image(file: UploadFile, k: int = 30) -&gt; dict:
     start = time.perf_counter()
     image, _ = load_photo(io.BytesIO(file.file.read()))
@@ -155,8 +160,8 @@ def search_by_image(file: UploadFile, k: int = 30) -&gt; dict:
 
 <h3>Las más recientes, las de una carpeta y el árbol</h3>
 <figure class="code">
-<figcaption>líneas 78–89</figcaption>
-<pre data-start="78" data-hl="78-84,87-89"><code>@app.get("/api/photos")
+<figcaption>líneas 79–90</figcaption>
+<pre data-start="79" data-hl="79-85,88-90"><code>@app.get("/api/photos")
 def latest(limit: int = 60, offset: int = 0, folder: str | None = None) -&gt; dict:
     if folder is not None:  # las de una carpeta del árbol, en vez de las más recientes
         return respond(store.folder_photos(state["db"], folder), time.perf_counter())
@@ -178,8 +183,8 @@ def folders() -&gt; dict:
 
 <h3>El original</h3>
 <figure class="code">
-<figcaption>líneas 92–103</figcaption>
-<pre data-start="92"><code>@app.get("/api/photos/{photo_id}/original")
+<figcaption>líneas 93–104</figcaption>
+<pre data-start="93"><code>@app.get("/api/photos/{photo_id}/original")
 def original(photo_id: int) -&gt; Response:
     photo = store.get_photo(state["db"], photo_id)
     if photo is None:
@@ -197,8 +202,8 @@ def original(photo_id: int) -&gt; Response:
 
 <h3>Actualizar fotos, en segundo plano</h3>
 <figure class="code">
-<figcaption>líneas 106–135</figcaption>
-<pre data-start="106" data-hl="114,126,129,133-135"><code>def report_progress(done: int, total: int) -&gt; None:
+<figcaption>líneas 107–136</figcaption>
+<pre data-start="107" data-hl="115,127,130,134-136"><code>def report_progress(done: int, total: int) -&gt; None:
     refresh_state.update(done=done, total=total)
 
 
@@ -231,11 +236,11 @@ def refresh_status() -&gt; dict:
 </figure>
 <p>Es lo que hace el botón «Actualizar fotos». Toda la lógica de indexar está en <code>index_folder()</code>, la misma función que usa <code>photosearch index</code>: primero quita del índice las fotos de <code>fotos/</code> que ya no están en disco y después indexa las nuevas. Lo que añade este código es <strong>ejecutarla en segundo plano y contar cómo va</strong>, para que la web pueda enseñar una barra de progreso.</p>
 <ol class="steps">
-  <li><strong><code>POST /api/refresh</code> responde al momento</strong> (líneas 123–130). Coge el cerrojo <code>index_lock</code> sin esperar: si otra actualización ya lo tiene, responde <strong>409 Conflict</strong>. Si no, deja <code>refresh_state</code> a cero, lanza <code>run_refresh</code> en un <strong>hilo aparte</strong> y devuelve <strong>202 Accepted</strong>, el código HTTP para «recibido, lo hago ahora».</li>
-  <li><strong>El hilo hace el trabajo</strong> (líneas 110–120). Llama a <code>index_folder()</code> con el modelo que el servidor ya tiene cargado, su cerrojo <code>model_lock</code> (para no chocar con las búsquedas) y la función <code>report_progress</code>. Al terminar guarda el resumen en <code>refresh_state["result"]</code>; si algo falla, el mensaje en <code>refresh_state["error"]</code>.</li>
-  <li><strong><code>report_progress</code></strong> (líneas 106–107) es un <em>callback</em>: <code>index_folder()</code> la llama después de cada lote de 16 fotos con «llevo 48 de 400», y ella lo apunta en <code>refresh_state</code>.</li>
-  <li><strong><code>GET /api/refresh</code></strong> (líneas 133–135) devuelve <code>refresh_state</code>. La web lo pregunta cada medio segundo y mueve la barra.</li>
-  <li><strong>El cerrojo se suelta siempre</strong> en el <code>finally</code> del hilo (líneas 118–120), también si hay un error. Si no, el botón respondería 409 para siempre.</li>
+  <li><strong><code>POST /api/refresh</code> responde al momento</strong> (líneas 124–131). Coge el cerrojo <code>index_lock</code> sin esperar: si otra actualización ya lo tiene, responde <strong>409 Conflict</strong>. Si no, deja <code>refresh_state</code> a cero, lanza <code>run_refresh</code> en un <strong>hilo aparte</strong> y devuelve <strong>202 Accepted</strong>, el código HTTP para «recibido, lo hago ahora».</li>
+  <li><strong>El hilo hace el trabajo</strong> (líneas 111–121). Llama a <code>index_folder()</code> con el modelo que el servidor ya tiene cargado, su cerrojo <code>model_lock</code> (para no chocar con las búsquedas) y la función <code>report_progress</code>. Al terminar guarda el resumen en <code>refresh_state["result"]</code>; si algo falla, el mensaje en <code>refresh_state["error"]</code>.</li>
+  <li><strong><code>report_progress</code></strong> (líneas 107–108) es un <em>callback</em>: <code>index_folder()</code> la llama después de cada lote de 16 fotos con «llevo 48 de 400», y ella lo apunta en <code>refresh_state</code>.</li>
+  <li><strong><code>GET /api/refresh</code></strong> (líneas 134–136) devuelve <code>refresh_state</code>. La web lo pregunta cada medio segundo y mueve la barra.</li>
+  <li><strong>El cerrojo se suelta siempre</strong> en el <code>finally</code> del hilo (líneas 119–121), también si hay un error. Si no, el botón respondería 409 para siempre.</li>
 </ol>
 <p>Mientras se actualiza, <code>GET /api/refresh</code> devuelve algo como <code>{"running": true, "done": 48, "total": 400, "result": null, "error": null}</code>, y al acabar, <code>{"running": false, …, "result": {"added": 400, "removed": 0, "skipped": 0, "total": 1537, "ms": 18000}}</code>.</p>
 <div class="box ai">
@@ -245,8 +250,8 @@ def refresh_status() -&gt; dict:
 
 <h3>Ficheros estáticos</h3>
 <figure class="code">
-<figcaption>líneas 138–139</figcaption>
-<pre data-start="138"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
+<figcaption>líneas 139–140</figcaption>
+<pre data-start="139"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code></pre>
 </figure>
 <p><code>mount</code> conecta una carpeta a una URL. El orden importa: <code>/</code> captura todo lo que no haya capturado una ruta anterior, por eso va al final. <code>html=True</code> hace que <code>/</code> sirva <code>index.html</code>.</p>

@@ -30,7 +30,7 @@ Pon tus fotos dentro de `fotos/`, organizadas en las subcarpetas que quieras. En
 
 Si añades, borras o mueves fotos, pulsa **Actualizar fotos** en la web (verás una barra de progreso) o relanza `uv run photosearch index`: se indexan las nuevas y se quitan del índice las que ya no están, con sus miniaturas.
 
-En la web puedes buscar mientras escribes, abrir una foto a pantalla completa (pasa a la anterior o la siguiente con las flechas, las teclas ← →, la rueda del ratón o deslizando el dedo; amplía con Ctrl + rueda, pellizcando o con doble clic, y arrastra para moverte por la foto ampliada; Esc o «Cerrar» vuelve a las miniaturas) y pedir «más como esta», o arrastrar una imagen desde el escritorio para encontrar las parecidas. A la izquierda tienes el árbol de carpetas de `fotos/`: pulsa una para ver sus fotos, ordenadas por fecha. Las búsquedas traen todas las fotos ordenadas de más a menos parecida, y se van pintando al bajar; con el deslizador «Parecido mínimo» escondes las que se parecen poco. Las recientes también se van cargando al bajar, de 60 en 60. El indexado solo procesa las fotos nuevas, así que puedes relanzarlo (o pulsar «Actualizar fotos») cuando añadas más.
+En la web puedes buscar mientras escribes, abrir una foto a pantalla completa (pasa a la anterior o la siguiente con las flechas, las teclas ← →, la rueda del ratón o deslizando el dedo; amplía con Ctrl + rueda, pellizcando o con doble clic, y arrastra para moverte por la foto ampliada; Esc o «Cerrar» vuelve a las miniaturas) y pedir «más como esta», o arrastrar una imagen desde el escritorio para encontrar las parecidas. A la izquierda tienes el árbol de carpetas de `fotos/` (en el móvil, se abre con ☰): pulsa una para ver sus fotos, ordenadas por fecha. Las fotos se colocan en una rejilla justificada, sin recortarlas, y las recientes y las carpetas se agrupan por meses. Arriba a la derecha eliges el tema: claro, oscuro o automático (como el sistema). Las búsquedas traen todas las fotos ordenadas de más a menos parecida, y se van pintando al bajar; con el deslizador «Parecido mínimo» escondes las que se parecen poco. Las recientes también se van cargando al bajar, de 60 en 60. El indexado solo procesa las fotos nuevas, así que puedes relanzarlo (o pulsar «Actualizar fotos») cuando añadas más.
 
 ## El manual del código
 
@@ -89,6 +89,8 @@ Con la configuración por defecto del modelo (float32 y 280 tokens) indexaba a 3
 ## Créditos
 
 Las fotos de ejemplo son de [Unsplash](https://unsplash.com/license) y se descargan desde [Lorem Picsum](https://picsum.photos).
+
+La web usa los iconos de [Lucide](https://lucide.dev) (licencia ISC) y la fuente [Inter](https://rsms.me/inter/) (SIL Open Font License; el texto está en `src/photosearch/static/fonts/OFL.txt`).
 
 ## Licencia
 

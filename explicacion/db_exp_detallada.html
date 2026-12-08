@@ -49,12 +49,13 @@ MAX_K = 4096  # sqlite-vec no devuelve más vecinos en una consulta</code></pre>
 
 <h2>2. El esquema: un f-string multilínea</h2>
 <figure class="code">
-<figcaption>líneas 17–28</figcaption>
-<pre data-start="17" data-hl="17,26"><code>SCHEMA = f"""
+<figcaption>líneas 17–29</figcaption>
+<pre data-start="17" data-hl="17,22,27"><code>SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS photos (
     id        INTEGER PRIMARY KEY,
     path      TEXT NOT NULL UNIQUE,
-    taken_at  TEXT
+    taken_at  TEXT,
+    ratio     REAL
 );
 
 CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
@@ -66,7 +67,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
 <dl class="lines">
   <dt>17</dt>
   <dd><p><code>f"""…"""</code> combina dos cosas: triples comillas (la cadena puede ocupar varias líneas y conserva los saltos) y el prefijo <code>f</code> (lo que va entre <code>{}</code> se evalúa y se inserta).</p></dd>
-  <dt>26</dt>
+  <dt>22</dt>
+  <dd><p><code>ratio REAL</code>: un número decimal, la proporción ancho / alto de la foto. Sin <code>NOT NULL</code>, así que puede quedar vacía; es lo que pasa con las fotos indexadas antes de que existiera la columna hasta que <code>fill_ratios()</code> la rellena.</p></dd>
+  <dt>27</dt>
   <dd><p><code>{DIMS}</code> se sustituye por <code>768</code> en el momento de definir la constante, al importar el módulo. El resultado es <code>FLOAT[768]</code>.</p></dd>
 </dl>
 
@@ -78,28 +81,30 @@ CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
 
 <h2>3. <code>connect()</code>: configurar la conexión</h2>
 <figure class="code">
-<figcaption>líneas 31–38</figcaption>
-<pre data-start="31"><code>def connect(path: Path | str) -&gt; sqlite3.Connection:
+<figcaption>líneas 32–41</figcaption>
+<pre data-start="32"><code>def connect(path: Path | str) -&gt; sqlite3.Connection:
     db = sqlite3.connect(path, check_same_thread=False)
     db.row_factory = sqlite3.Row
     db.enable_load_extension(True)
     sqlite_vec.load(db)  # añade a SQLite los tipos y funciones de vectores
     db.enable_load_extension(False)
     db.executescript(SCHEMA)
+    if "ratio" not in [column["name"] for column in db.execute("PRAGMA table_info(photos)")]:
+        db.execute("ALTER TABLE photos ADD COLUMN ratio REAL")  # las bases de datos de antes no la tienen
     return db</code></pre>
 </figure>
 <dl class="lines">
-  <dt>31</dt>
+  <dt>32</dt>
   <dd>
     <p><code>Path | str</code> es una <strong>unión de tipos</strong> (PEP 604, Python 3.10+): acepta un <code>Path</code> o una cadena. Equivale a <code>typing.Union[Path, str]</code>. Se acepta <code>str</code> para poder pasar <code>":memory:"</code>.</p>
     <p>Ojo: esta sintaxis se evalúa al definir la función, así que en Python 3.9 daría <code>TypeError</code>. Por eso <code>pyproject.toml</code> exige 3.11 o más.</p>
   </dd>
-  <dt>32</dt>
+  <dt>33</dt>
   <dd>
     <p><code>sqlite3.connect</code> abre el fichero, y lo crea si no existe. Acepta tanto <code>str</code> como <code>Path</code> (cualquier objeto «path-like»).</p>
     <p><code>check_same_thread=False</code> desactiva una protección: por defecto, usar una conexión desde un hilo distinto al que la creó lanza <code>ProgrammingError</code>. FastAPI atiende peticiones en hilos distintos, así que hace falta. A cambio, la responsabilidad de no pisarse es nuestra.</p>
   </dd>
-  <dt>33</dt>
+  <dt>34</dt>
   <dd>
     <p><code>row_factory</code> decide qué objeto devuelve cada fila. Por defecto es una tupla (<code>row[0]</code>). Con <code>sqlite3.Row</code> se puede acceder por nombre y también por índice:</p>
     <figure class="code"><pre><code>row = db.execute("SELECT id, path FROM photos").fetchone()
@@ -108,19 +113,26 @@ row.keys()              # ['id', 'path']
 dict(row)               # {'id': 1, 'path': '...'}  ← se usa en latest()</code></pre></figure>
     <p>Fíjate en que se asigna la <em>clase</em> <code>sqlite3.Row</code>, sin paréntesis. sqlite3 la llamará para construir cada fila.</p>
   </dd>
-  <dt>34–36</dt>
+  <dt>35–37</dt>
   <dd><p>Se activa la carga de extensiones, se carga sqlite-vec y se vuelve a desactivar. El patrón «abrir la puerta, pasar, cerrar» minimiza el tiempo en que una consulta SQL maliciosa podría cargar una librería nativa con <code>load_extension()</code>.</p></dd>
-  <dt>37</dt>
-  <dd><p><code>executescript</code> ejecuta varias sentencias separadas por <code>;</code>, algo que <code>execute</code> no permite (solo admite una). Antes de ejecutar hace un <code>COMMIT</code> de lo que hubiera pendiente.</p></dd>
   <dt>38</dt>
+  <dd><p><code>executescript</code> ejecuta varias sentencias separadas por <code>;</code>, algo que <code>execute</code> no permite (solo admite una). Antes de ejecutar hace un <code>COMMIT</code> de lo que hubiera pendiente.</p></dd>
+  <dt>39</dt>
+  <dd>
+    <p><code>PRAGMA table_info(photos)</code> es una orden propia de SQLite que devuelve una fila por columna de la tabla, con su nombre en <code>"name"</code>. La comprensión de lista saca solo los nombres, y <code>not in</code> comprueba si falta <code>ratio</code>.</p>
+    <p>Iterar sobre <code>db.execute(...)</code> directamente funciona porque un cursor es iterable; no hace falta <code>fetchall()</code>.</p>
+  </dd>
+  <dt>40</dt>
+  <dd><p><code>ALTER TABLE … ADD COLUMN</code> añade la columna a una tabla que ya existe, con <code>NULL</code> en todas las filas. Solo se ejecuta una vez en la vida de cada base de datos: la próxima vez que se conecte, la columna ya estará y la condición de la línea 39 será falsa. Es una <strong>migración</strong> idempotente: se puede repetir sin miedo.</p></dd>
+  <dt>41</dt>
   <dd><p>Devuelve la conexión ya preparada. Es una pequeña <strong>función fábrica</strong>: concentra toda la configuración para que nadie se olvide de un paso.</p></dd>
 </dl>
 
 <h2>4. <code>add_photo()</code>: insertar con parámetros</h2>
 <figure class="code">
-<figcaption>líneas 41–47</figcaption>
-<pre data-start="41"><code>def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, vector: np.ndarray) -&gt; int:
-    cursor = db.execute("INSERT INTO photos (path, taken_at) VALUES (?, ?)", (path, taken_at))
+<figcaption>líneas 44–50</figcaption>
+<pre data-start="44"><code>def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, vector: np.ndarray, ratio: float | None = None) -&gt; int:
+    cursor = db.execute("INSERT INTO photos (path, taken_at, ratio) VALUES (?, ?, ?)", (path, taken_at, ratio))
     db.execute(
         "INSERT INTO photo_vectors (photo_id, embedding) VALUES (?, ?)",
         (cursor.lastrowid, vector.astype(np.float32)),
@@ -128,19 +140,19 @@ dict(row)               # {'id': 1, 'path': '...'}  ← se usa en latest()</code
     return cursor.lastrowid</code></pre>
 </figure>
 <dl class="lines">
-  <dt>41</dt>
-  <dd><p><code>str | None</code>: la fecha puede faltar. Es la forma moderna de <code>Optional[str]</code>. Que una función reciba la conexión como primer parámetro (en lugar de usar una global) la hace fácil de probar: le pasas una base de datos en memoria y listo.</p></dd>
-  <dt>42</dt>
+  <dt>44</dt>
+  <dd><p><code>str | None</code>: la fecha puede faltar. Es la forma moderna de <code>Optional[str]</code>. <code>ratio: float | None = None</code> va al final porque tiene <strong>valor por defecto</strong>: en Python, los parámetros con valor por defecto tienen que ir detrás de los que no lo tienen. Así, las llamadas antiguas con cuatro argumentos siguen funcionando. Que una función reciba la conexión como primer parámetro (en lugar de usar una global) la hace fácil de probar: le pasas una base de datos en memoria y listo.</p></dd>
+  <dt>45</dt>
   <dd>
     <p><code>Connection.execute</code> es un atajo: crea un cursor, ejecuta y lo devuelve. Los valores van en una <strong>tupla aparte</strong>, uno por cada <code>?</code>, y sqlite3 se encarga de escaparlos. <code>None</code> se convierte en <code>NULL</code>.</p>
     <p>Tipos que sqlite3 entiende directamente: <code>None</code>, <code>int</code>, <code>float</code>, <code>str</code> y <code>bytes</code> (o cualquier objeto con el <em>buffer protocol</em>).</p>
   </dd>
-  <dt>43–46</dt>
+  <dt>46–49</dt>
   <dd>
     <p><code>cursor.lastrowid</code> es el id que SQLite asignó a la fila recién insertada (una columna <code>INTEGER PRIMARY KEY</code> se autonumera).</p>
     <p><code>vector.astype(np.float32)</code> devuelve una <strong>copia</strong> del array con floats de 32 bits. Un array de numpy implementa el <em>buffer protocol</em>, así que sqlite3 lo guarda como BLOB: 768 × 4 = 3072 bytes. sqlite-vec interpreta esos bytes como el vector.</p>
   </dd>
-  <dt>47</dt>
+  <dt>50</dt>
   <dd><p>Devuelve el id; <code>indexer.py</code> lo usa para llamar a la miniatura <code>&lt;id&gt;.jpg</code>.</p></dd>
 </dl>
 
@@ -155,15 +167,15 @@ dict(row)               # {'id': 1, 'path': '...'}  ← se usa en latest()</code
 
 <h2>5. <code>delete_photo()</code>: borrar de las dos tablas</h2>
 <figure class="code">
-<figcaption>líneas 50–52</figcaption>
-<pre data-start="50"><code>def delete_photo(db: sqlite3.Connection, photo_id: int) -&gt; None:
+<figcaption>líneas 53–55</figcaption>
+<pre data-start="53"><code>def delete_photo(db: sqlite3.Connection, photo_id: int) -&gt; None:
     db.execute("DELETE FROM photo_vectors WHERE photo_id = ?", (photo_id,))
     db.execute("DELETE FROM photos WHERE id = ?", (photo_id,))</code></pre>
 </figure>
 <dl class="lines">
-  <dt>50</dt>
+  <dt>53</dt>
   <dd><p><code>-&gt; None</code>: no devuelve nada útil. Anotarlo deja claro que no se olvidó el <code>return</code>, sino que no hay nada que devolver.</p></dd>
-  <dt>51–52</dt>
+  <dt>54–55</dt>
   <dd>
     <p>Dos <code>DELETE</code> con parámetro <code>?</code>, uno por tabla. Las dos tablas no están unidas por una clave foránea con <code>ON DELETE CASCADE</code> (una tabla virtual <code>vec0</code> no las admite), así que hay que borrar de cada una a mano.</p>
     <p>El orden da igual porque las dos sentencias van en la misma transacción implícita: no se guardan hasta el <code>commit()</code> de quien llama. Si algo falla entre una y otra, no se confirma ninguna.</p>
@@ -172,8 +184,8 @@ dict(row)               # {'id': 1, 'path': '...'}  ← se usa en latest()</code
 
 <h2>6. <code>search()</code>: SQL multilínea y comprensión con filtro</h2>
 <figure class="code">
-<figcaption>líneas 55–76</figcaption>
-<pre data-start="55" data-hl="69,71-76"><code>def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None) -&gt; list[dict]:
+<figcaption>líneas 58–79</figcaption>
+<pre data-start="58" data-hl="72,74-79"><code>def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None) -&gt; list[dict]:
     """Las k fotos más cercanas al vector. Distancia coseno: 0 es idéntico."""
     rows = db.execute(
         """
@@ -182,7 +194,7 @@ dict(row)               # {'id': 1, 'path': '...'}  ← se usa en latest()</code
             FROM photo_vectors
             WHERE embedding MATCH ? AND k = ?
         )
-        SELECT photos.id, photos.path, photos.taken_at, nearest.distance
+        SELECT photos.id, photos.path, photos.taken_at, photos.ratio, nearest.distance
         FROM nearest
         JOIN photos ON photos.id = nearest.photo_id
         ORDER BY nearest.distance
@@ -190,43 +202,43 @@ dict(row)               # {'id': 1, 'path': '...'}  ← se usa en latest()</code
         (vector.astype(np.float32), min(k + 1, MAX_K)),  # +1 por si hay que quitar la propia foto
     ).fetchall()
     results = [
-        {"id": r["id"], "path": r["path"], "taken_at": r["taken_at"], "score": round(1 - r["distance"], 4)}
+        {"id": r["id"], "path": r["path"], "taken_at": r["taken_at"], "ratio": r["ratio"], "score": round(1 - r["distance"], 4)}
         for r in rows
         if r["id"] != exclude
     ]
     return results[:k]</code></pre>
 </figure>
 <dl class="lines">
-  <dt>55</dt>
+  <dt>58</dt>
   <dd>
     <p>Dos parámetros con <strong>valor por defecto</strong>: <code>k=30</code> y <code>exclude=None</code>. Usar <code>None</code> como «no se ha pasado» es el idioma estándar de Python.</p>
     <p><code>-&gt; list[dict]</code>: una lista de diccionarios. Podría precisarse más con <code>TypedDict</code>, pero para un proyecto pequeño es suficiente.</p>
   </dd>
-  <dt>57–70</dt>
+  <dt>60–73</dt>
   <dd>
     <p>Llamadas encadenadas: <code>db.execute(...)</code> devuelve un cursor y a ese cursor se le pide <code>.fetchall()</code>, que devuelve una <strong>lista</strong> con todas las filas.</p>
     <p>La consulta va en una cadena con triples comillas <em>sin</em> <code>f</code>: aquí todos los valores entran como parámetros.</p>
   </dd>
-  <dt>69</dt>
+  <dt>72</dt>
   <dd><p>La tupla de parámetros: el vector y el número de vecinos, que es el segundo <code>?</code>. Se pide uno más (<code>k + 1</code>) para compensar el posible <code>exclude</code>. <code>min(…, MAX_K)</code> lo deja en 4096 como mucho: sqlite-vec no admite más y lanzaría <code>sqlite3.OperationalError</code>, que el servidor convertiría en un error 500. Antes pasaba si la web pedía <code>k=4096</code>, porque el +1 lo subía a 4097. Si se recorta, se devuelven 4096 fotos o 4095 con <code>exclude</code>, y <code>results[:k]</code> ya no tiene nada que quitar.</p></dd>
-  <dt>71–75</dt>
+  <dt>74–78</dt>
   <dd>
     <p>Una <strong>comprensión de lista con filtro</strong>. Se lee así: «para cada <code>r</code> en <code>rows</code>, si <code>r["id"]</code> es distinto de <code>exclude</code>, construye este diccionario». Equivale a:</p>
     <figure class="code"><pre><code>results = []
 for r in rows:
     if r["id"] != exclude:
-        results.append({"id": r["id"], ..., "score": round(1 - r["distance"], 4)})</code></pre></figure>
+        results.append({"id": r["id"], ..., "ratio": r["ratio"], "score": round(1 - r["distance"], 4)})</code></pre></figure>
     <p>Si <code>exclude</code> es <code>None</code>, la condición <code>r["id"] != None</code> siempre es cierta y no se filtra nada. Es un truco práctico: no hace falta un <code>if exclude is not None</code> aparte.</p>
     <p><code>round(x, 4)</code> redondea a 4 decimales, para que el JSON no lleve números como <code>0.6812345678</code>.</p>
   </dd>
-  <dt>76</dt>
+  <dt>79</dt>
   <dd><p><code>results[:k]</code>: un <strong>slice</strong> con los primeros k elementos. Si la lista tiene menos, devuelve los que haya, sin error.</p></dd>
 </dl>
 
 <h2>7. Funciones de lectura</h2>
 <figure class="code">
-<figcaption>líneas 79–101</figcaption>
-<pre data-start="79" data-hl="81,89,92,95,97,101"><code>def get_vector(db: sqlite3.Connection, photo_id: int) -&gt; np.ndarray | None:
+<figcaption>líneas 82–112</figcaption>
+<pre data-start="82" data-hl="84,92,103,106,108,112"><code>def get_vector(db: sqlite3.Connection, photo_id: int) -&gt; np.ndarray | None:
     row = db.execute("SELECT embedding FROM photo_vectors WHERE photo_id = ?", (photo_id,)).fetchone()
     return np.frombuffer(row["embedding"], dtype=np.float32) if row else None
 
@@ -239,9 +251,17 @@ def indexed_paths(db: sqlite3.Connection) -&gt; dict[str, int]:
     return {row["path"]: row["id"] for row in db.execute("SELECT id, path FROM photos")}
 
 
+def missing_ratios(db: sqlite3.Connection) -&gt; list[int]:
+    return [row["id"] for row in db.execute("SELECT id FROM photos WHERE ratio IS NULL")]
+
+
+def set_ratio(db: sqlite3.Connection, photo_id: int, ratio: float) -&gt; None:
+    db.execute("UPDATE photos SET ratio = ? WHERE id = ?", (ratio, photo_id))
+
+
 def latest(db: sqlite3.Connection, limit: int = 60, offset: int = 0) -&gt; list[dict]:
     rows = db.execute(
-        "SELECT id, path, taken_at FROM photos ORDER BY taken_at IS NULL, taken_at DESC, id DESC LIMIT ? OFFSET ?",
+        "SELECT id, path, taken_at, ratio FROM photos ORDER BY taken_at IS NULL, taken_at DESC, id DESC LIMIT ? OFFSET ?",
         (limit, offset),
     ).fetchall()
     return [dict(row) for row in rows]
@@ -251,32 +271,36 @@ def count_photos(db: sqlite3.Connection) -&gt; int:
     return db.execute("SELECT COUNT(*) FROM photos").fetchone()[0]</code></pre>
 </figure>
 <dl class="lines">
-  <dt>80</dt>
+  <dt>83</dt>
   <dd>
     <p><code>(photo_id,)</code>, con coma, es una <strong>tupla de un elemento</strong>. Sin la coma, <code>(photo_id)</code> sería solo un número entre paréntesis, y sqlite3 protestaría porque espera una secuencia de parámetros. Es uno de los despistes más típicos.</p>
     <p><code>fetchone()</code> devuelve la primera fila o <code>None</code> si no hay ninguna.</p>
   </dd>
-  <dt>81</dt>
+  <dt>84</dt>
   <dd>
     <p>Expresión condicional otra vez: si hay fila, convierte; si no, <code>None</code>. <code>if row</code> funciona porque <code>None</code> es «falso» y un <code>Row</code> con datos es «verdadero».</p>
     <p><code>np.frombuffer</code> interpreta los bytes del BLOB como floats de 32 bits <strong>sin copiarlos</strong>. El array resultante es de <strong>solo lectura</strong>: si intentaras <code>v[0] = 1</code> obtendrías <code>ValueError: assignment destination is read-only</code>. Para modificarlo, haz <code>v.copy()</code>.</p>
   </dd>
-  <dt>84–85</dt>
+  <dt>87–88</dt>
   <dd><p>Devuelve el <code>Row</code> tal cual (o <code>None</code>). Quien la llama, <code>app.py</code>, hace <code>photo["path"]</code>.</p></dd>
-  <dt>89</dt>
+  <dt>92</dt>
   <dd>
     <p>Una <strong>comprensión de diccionario</strong>: llaves con parejas <code>clave: valor</code>. Sin los dos puntos (<code>{row["path"] for …}</code>) sería una comprensión de conjunto. Además se itera directamente sobre el cursor, sin <code>fetchall()</code>: un cursor es iterable y va trayendo filas según se piden.</p>
     <p>Se usa un diccionario y no una lista porque <code>indexer.py</code> pregunta «¿esta ruta está ya?» para cada foto. En un diccionario (igual que en un set), <code>x in d</code> mira las <strong>claves</strong> y es <em>O(1)</em> de media (tabla hash); en una lista sería <em>O(n)</em>. Con 10.000 fotos, la diferencia son 10.000 comprobaciones rápidas frente a 100 millones de comparaciones.</p>
     <p>El valor de cada clave es el id de la foto. <code>remove_missing()</code> en <code>indexer.py</code> lo necesita para llamar a <code>delete_photo()</code> y para borrar la miniatura <code>&lt;id&gt;.jpg</code>.</p>
   </dd>
-  <dt>92–95</dt>
+  <dt>95</dt>
+  <dd><p><code>WHERE ratio IS NULL</code>: en SQL, <code>NULL</code> significa «desconocido», y cualquier comparación con él (incluso <code>ratio = NULL</code>) da también «desconocido», nunca cierto. Para preguntar si algo está vacío hay que usar <code>IS NULL</code>. Devuelve solo los ids en una lista.</p></dd>
+  <dt>98–99</dt>
+  <dd><p>Un <code>UPDATE</code> con dos parámetros <code>?</code>, que se rellenan en orden: el primero con <code>ratio</code> y el segundo con <code>photo_id</code>. Devuelve <code>None</code> y no hace <code>commit()</code>: <code>fill_ratios()</code> actualiza todas las fotos y confirma una sola vez.</p></dd>
+  <dt>103–106</dt>
   <dd>
     <p>Dos parámetros con valor por defecto, y los dos entran en la consulta con <code>?</code>: también <code>LIMIT</code> y <code>OFFSET</code> admiten parámetros, no solo las comparaciones del <code>WHERE</code>. <code>offset=0</code> por defecto hace que quien no lo pase reciba la primera página, como antes.</p>
     <p>La cadena de SQL es larga pero de una sola línea, así que basta con comillas normales; las triples comillas solo hacen falta si la consulta ocupa varias líneas.</p>
   </dd>
-  <dt>97</dt>
+  <dt>108</dt>
   <dd><p><code>[dict(row) for row in rows]</code> convierte cada <code>Row</code> en un diccionario normal. Hace falta porque FastAPI sabe convertir diccionarios a JSON pero no objetos <code>sqlite3.Row</code>, y porque <code>app.py</code> les añade después la clave <code>"thumb"</code> (un <code>Row</code> no admite asignar claves).</p></dd>
-  <dt>100–101</dt>
+  <dt>111–112</dt>
   <dd>
     <p><code>SELECT COUNT(*)</code> siempre devuelve exactamente una fila con una columna. <code>fetchone()</code> da esa fila y <code>[0]</code>, su primera columna: el número. Como <code>row_factory</code> es <code>sqlite3.Row</code>, también valdría <code>["COUNT(*)"]</code>, pero con una sola columna el índice es más claro.</p>
     <p>El tipo de retorno <code>-&gt; int</code> lo garantiza SQLite: <code>COUNT</code> nunca devuelve <code>NULL</code>, ni siquiera con la tabla vacía (da 0).</p>
@@ -285,13 +309,13 @@ def count_photos(db: sqlite3.Connection) -&gt; int:
 
 <h2>8. Las carpetas: <code>folder_photos()</code> y <code>folder_tree()</code></h2>
 <figure class="code">
-<figcaption>líneas 104–135</figcaption>
-<pre data-start="104" data-hl="109,125,127,135"><code>def folder_photos(db: sqlite3.Connection, folder: str) -&gt; list[dict]:
+<figcaption>líneas 115–146</figcaption>
+<pre data-start="115" data-hl="120,136,138,146"><code>def folder_photos(db: sqlite3.Connection, folder: str) -&gt; list[dict]:
     """Las fotos que están justo en la carpeta, sin las de sus subcarpetas."""
     prefix = folder + "/"
     rows = db.execute(
         """
-        SELECT id, path, taken_at FROM photos
+        SELECT id, path, taken_at, ratio FROM photos
         WHERE substr(path, 1, ?) = ? AND instr(substr(path, ?), '/') = 0
         ORDER BY taken_at IS NULL, taken_at, path
         """,
@@ -320,11 +344,11 @@ def sorted_tree(node: dict) -&gt; dict:
     return {**node, "children": [sorted_tree(child) for child in children]}</code></pre>
 </figure>
 <dl class="lines">
-  <dt>104–106</dt>
+  <dt>115–117</dt>
   <dd><p><code>folder</code> llega como <code>"fotos/viajes"</code> y se le añade la barra: <code>"fotos/viajes/"</code>. Con la barra, la comparación no confunde <code>fotos/viajes</code> con <code>fotos/viajes-2023</code>, que también empieza por <code>fotos/viajes</code>.</p></dd>
-  <dt>107–113</dt>
+  <dt>118–124</dt>
   <dd>
-    <p>Una consulta con tres parámetros <code>?</code>, que se rellenan en orden con la tupla de la línea 112:</p>
+    <p>Una consulta con tres parámetros <code>?</code>, que se rellenan en orden con la tupla de la línea 123:</p>
     <ul>
       <li><code>substr(path, 1, ?)</code> corta los primeros <code>len(prefix)</code> caracteres de la ruta, y <code>= ?</code> los compara con el prefijo. En SQL, <code>substr</code> empieza a contar en 1, no en 0 como Python.</li>
       <li><code>substr(path, ?)</code> sin longitud da el resto de la ruta desde la posición <code>len(prefix) + 1</code>: el nombre del fichero si la foto está justo en la carpeta, o <code>2024/roma.jpg</code> si está en una subcarpeta.</li>
@@ -332,17 +356,17 @@ def sorted_tree(node: dict) -&gt; dict:
     </ul>
     <p><code>len()</code> de Python y <code>substr</code> de SQLite cuentan lo mismo, caracteres (no bytes), así que una carpeta con «ñ» o tildes funciona igual.</p>
   </dd>
-  <dt>112</dt>
+  <dt>123</dt>
   <dd><p>El comentario explica por qué no se usa <code>path LIKE 'fotos/viajes/%'</code>, que es lo primero que se le ocurre a cualquiera: en <code>LIKE</code>, <code>_</code> significa «un carácter cualquiera» y <code>%</code>, «cualquier texto». Una carpeta llamada <code>prueba_1</code> encontraría también las fotos de <code>pruebaX1</code>.</p></dd>
-  <dt>114</dt>
-  <dd><p>La misma conversión que en <code>latest()</code>: cada <code>Row</code> a diccionario, para que FastAPI lo pase a JSON y <code>app.py</code> pueda añadirle <code>"thumb"</code>.</p></dd>
-  <dt>120</dt>
-  <dd><p>El nodo raíz. Todos los nodos tienen la misma forma: nombre, ruta, número de fotos y <code>children</code>. Mientras se construye, <code>children</code> es un <strong>diccionario</strong> <code>{nombre: nodo}</code>, para saber al instante si una carpeta ya existe.</p></dd>
-  <dt>121–123</dt>
-  <dd><p>Recorrer un diccionario da sus claves: aquí, las rutas. Las que no están dentro de <code>root</code> se saltan con <code>continue</code>, por ejemplo fotos que se indexaron desde otra carpeta.</p></dd>
-  <dt>124</dt>
-  <dd><p><code>node = tree</code> no copia nada: las dos variables apuntan al <strong>mismo diccionario</strong>. Por eso, al modificar <code>node</code> más abajo, se modifica el árbol. Es la clave de todo el algoritmo: <code>node</code> es un «cursor» que baja por el árbol.</p></dd>
   <dt>125</dt>
+  <dd><p>La misma conversión que en <code>latest()</code>: cada <code>Row</code> a diccionario, para que FastAPI lo pase a JSON y <code>app.py</code> pueda añadirle <code>"thumb"</code>.</p></dd>
+  <dt>131</dt>
+  <dd><p>El nodo raíz. Todos los nodos tienen la misma forma: nombre, ruta, número de fotos y <code>children</code>. Mientras se construye, <code>children</code> es un <strong>diccionario</strong> <code>{nombre: nodo}</code>, para saber al instante si una carpeta ya existe.</p></dd>
+  <dt>132–134</dt>
+  <dd><p>Recorrer un diccionario da sus claves: aquí, las rutas. Las que no están dentro de <code>root</code> se saltan con <code>continue</code>, por ejemplo fotos que se indexaron desde otra carpeta.</p></dd>
+  <dt>135</dt>
+  <dd><p><code>node = tree</code> no copia nada: las dos variables apuntan al <strong>mismo diccionario</strong>. Por eso, al modificar <code>node</code> más abajo, se modifica el árbol. Es la clave de todo el algoritmo: <code>node</code> es un «cursor» que baja por el árbol.</p></dd>
+  <dt>136</dt>
   <dd>
     <p>De <code>"fotos/viajes/2024/roma.jpg"</code>:</p>
     <ul>
@@ -351,16 +375,16 @@ def sorted_tree(node: dict) -&gt; dict:
       <li><code>[:-1]</code> quita el último elemento, el nombre del fichero: quedan las carpetas <code>["viajes", "2024"]</code>.</li>
     </ul>
   </dd>
-  <dt>126–127</dt>
+  <dt>137–138</dt>
   <dd>
     <p><code>dict.setdefault(clave, valor)</code> hace dos cosas en una: si la clave ya existe, devuelve su valor; si no, guarda <code>valor</code> y lo devuelve. Así, la primera foto de <code>viajes</code> crea la carpeta y las siguientes la reutilizan. Después, <code>node</code> pasa a ser esa carpeta y el bucle baja un nivel.</p>
-    <p>En el f-string de la línea 126, <code>node['path']</code> lleva comillas simples porque el f-string usa dobles.</p>
+    <p>En el f-string de la línea 137, <code>node['path']</code> lleva comillas simples porque el f-string usa dobles.</p>
   </dd>
-  <dt>128</dt>
+  <dt>139</dt>
   <dd><p>Al salir del bucle, <code>node</code> es la carpeta que contiene la foto, así que se le suma una. Si la foto está suelta en <code>fotos/</code>, el bucle no da ninguna vuelta y <code>node</code> sigue siendo la raíz.</p></dd>
-  <dt>132–135</dt>
+  <dt>143–146</dt>
   <dd>
-    <p>Una función <strong>recursiva</strong>: para devolver un nodo ordenado, ordena antes cada una de sus hijas llamándose a sí misma. La recursión termina sola en las carpetas sin hijas, porque la comprensión de la línea 135 no tiene nada que recorrer.</p>
+    <p>Una función <strong>recursiva</strong>: para devolver un nodo ordenado, ordena antes cada una de sus hijas llamándose a sí misma. La recursión termina sola en las carpetas sin hijas, porque la comprensión de la línea 146 no tiene nada que recorrer.</p>
     <ul>
       <li><code>sorted(..., key=lambda child: child["name"].casefold())</code> ordena por nombre sin distinguir mayúsculas: sin <code>key</code>, «Viajes» iría antes que «boda», porque las mayúsculas van antes en Unicode. <code>casefold()</code> es como <code>lower()</code>, pero más completo (por ejemplo, convierte la «ß» alemana en «ss»).</li>
       <li><code>{**node, "children": [...]}</code> crea un diccionario <strong>nuevo</strong> con todas las claves de <code>node</code> y, a continuación, sustituye <code>children</code> por la lista. Las claves posteriores ganan a las de <code>**node</code>.</li>
@@ -370,8 +394,8 @@ def sorted_tree(node: dict) -&gt; dict:
 
 <h2>9. El bloque <code>if __name__ == "__main__"</code></h2>
 <figure class="code">
-<figcaption>líneas 138–157</figcaption>
-<pre data-start="138"><code>if __name__ == "__main__":
+<figcaption>líneas 149–168</figcaption>
+<pre data-start="149"><code>if __name__ == "__main__":
     import json
 
     # Prueba sin modelo: tres vectores al azar en una base de datos en memoria
@@ -383,30 +407,30 @@ def sorted_tree(node: dict) -&gt; dict:
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
     paths = ["fotos/gato.jpg", "fotos/viajes/playa.jpg", "fotos/viajes/2024/roma.jpg"]
     for path, vector in zip(paths, vectors):
-        add_photo(db, path, None, vector)
+        add_photo(db, path, None, vector, ratio=4 / 3)
 
     query = vectors[1] + 0.01 * rng.normal(size=DIMS)  # casi igual que la foto 1
     for result in search(db, query / np.linalg.norm(query), k=3):
-        print(f"  {result['score']:.3f}  {result['path']}")
+        print(f"  {result['score']:.3f}  {result['path']}  (proporción {result['ratio']:.2f})")
 
     print(json.dumps(folder_tree(db, "fotos"), indent=2, ensure_ascii=False))  # el árbol de carpetas
     print([photo["path"] for photo in folder_photos(db, "fotos/viajes")])  # sin las de viajes/2024</code></pre>
 </figure>
 <dl class="lines">
-  <dt>138</dt>
+  <dt>149</dt>
   <dd>
     <p>Cada módulo tiene la variable <code>__name__</code>. Si se importa, vale <code>"photosearch.db"</code>; si se ejecuta directamente, vale <code>"__main__"</code>. Así este bloque solo corre al lanzarlo como programa, nunca al importarlo desde <code>app.py</code>.</p>
     <p>Hay que lanzarlo con <code>python -m photosearch.db</code> y no con <code>python src/photosearch/db.py</code>. Con la segunda forma Python no sabe que el fichero pertenece a un paquete y la importación relativa de la línea 13 falla con <code>ImportError: attempted relative import with no known parent package</code>.</p>
   </dd>
-  <dt>139</dt>
+  <dt>150</dt>
   <dd><p>Un <code>import</code> dentro del bloque: <code>json</code> solo hace falta para esta prueba, así que no se carga cuando <code>app.py</code> o <code>indexer.py</code> importan el módulo.</p></dd>
-  <dt>143</dt>
+  <dt>154</dt>
   <dd><p><code>.fetchone()[0]</code>: primera fila y primera columna. Encadenar así es cómodo cuando sabes que la consulta siempre devuelve exactamente un valor.</p></dd>
-  <dt>145</dt>
+  <dt>156</dt>
   <dd><p><code>default_rng(0)</code> crea un generador de números aleatorios con <strong>semilla</strong> 0: cada ejecución produce los mismos números. Imprescindible para que una prueba sea reproducible.</p></dd>
-  <dt>146</dt>
+  <dt>157</dt>
   <dd><p>Una matriz 3×768 de números con distribución normal: tres «fotos» inventadas.</p></dd>
-  <dt>147</dt>
+  <dt>158</dt>
   <dd>
     <p>Normaliza las tres filas a la vez gracias al <strong>broadcasting</strong> de numpy:</p>
     <ul>
@@ -417,17 +441,17 @@ def sorted_tree(node: dict) -&gt; dict:
     <p>Sin <code>keepdims</code>, la división <code>(3, 768) / (3,)</code> fallaría, porque numpy alinea las formas por la derecha y 768 ≠ 3.</p>
     <p><code>/=</code> modifica el array en el sitio, sin crear otro.</p>
   </dd>
-  <dt>148–150</dt>
-  <dd><p>Tres rutas inventadas en carpetas, para poder probar también el árbol. <code>zip(paths, vectors)</code> empareja la primera ruta con el primer vector, la segunda con el segundo… Iterar sobre una matriz 2D de numpy recorre sus filas.</p></dd>
-  <dt>152</dt>
+  <dt>159–161</dt>
+  <dd><p>Tres rutas inventadas en carpetas, para poder probar también el árbol. <code>zip(paths, vectors)</code> empareja la primera ruta con el primer vector, la segunda con el segundo… Iterar sobre una matriz 2D de numpy recorre sus filas. <code>ratio=4 / 3</code> pasa la proporción <strong>por nombre</strong>: se lee mejor que un quinto argumento suelto, y <code>4 / 3</code> da <code>1.333…</code> porque <code>/</code> siempre divide con decimales.</p></dd>
+  <dt>163</dt>
   <dd><p>Suma vectorial: la foto 1 más un poco de ruido (<code>0.01 *</code> escala cada número del ruido). Es una consulta que debería parecerse muchísimo a <code>fotos/viajes/playa.jpg</code>.</p></dd>
-  <dt>153</dt>
+  <dt>164</dt>
   <dd><p>Se normaliza la consulta en la misma línea en que se pasa, porque <code>search</code> espera vectores de longitud 1 para que la distancia coseno sea coherente.</p></dd>
-  <dt>154</dt>
-  <dd><p><code>{result['score']:.3f}</code>: dentro del f-string se usan comillas simples porque el f-string usa dobles. Hasta Python 3.12 no se podían repetir las mismas comillas dentro. <code>:.3f</code> es la <strong>especificación de formato</strong>: float con 3 decimales.</p></dd>
-  <dt>156</dt>
+  <dt>165</dt>
+  <dd><p><code>{result['score']:.3f}</code>: dentro del f-string se usan comillas simples porque el f-string usa dobles. Hasta Python 3.12 no se podían repetir las mismas comillas dentro. <code>:.3f</code> es la <strong>especificación de formato</strong>: float con 3 decimales; <code>:.2f</code>, con 2.</p></dd>
+  <dt>167</dt>
   <dd><p><code>json.dumps</code> convierte el árbol en texto JSON, el mismo que recibirá la web. <code>indent=2</code> lo sangra para leerlo, y <code>ensure_ascii=False</code> deja las tildes y la «ñ» tal cual en vez de escribirlas como <code>\u00f1</code>.</p></dd>
-  <dt>157</dt>
+  <dt>168</dt>
   <dd><p>Una comprensión que se queda solo con las rutas. Sale <code>['fotos/viajes/playa.jpg']</code>: <code>roma.jpg</code> no aparece porque está en la subcarpeta <code>2024</code>.</p></dd>
 </dl>
 
@@ -436,9 +460,9 @@ def sorted_tree(node: dict) -&gt; dict:
   <li><strong>…indexas dos veces la misma ruta</strong>: la restricción <code>UNIQUE</code> de <code>path</code> hace que el <code>INSERT</code> lance <code>sqlite3.IntegrityError</code>. Por eso <code>indexer.py</code> filtra antes con <code>indexed_paths()</code>.</li>
   <li><strong>…en <code>delete_photo</code> solo borras de <code>photos</code></strong>: el vector huérfano sigue en <code>photo_vectors</code>. La búsqueda lo cuenta entre los k más cercanos, pero el <code>JOIN</code> lo descarta, así que recibirías menos resultados de los pedidos sin saber por qué.</li>
   <li><strong>…en <code>folder_photos</code> usas <code>path LIKE ?</code> con <code>folder + "/%"</code></strong>: parece igual, pero <code>_</code> y <code>%</code> en el nombre de una carpeta hacen de comodines, y <code>fotos/prueba_1</code> devolvería también las fotos de <code>fotos/pruebaX1</code>. Además, sin la condición de <code>instr</code>, entrarían las de las subcarpetas.</li>
-  <li><strong>…quitas el <code>[:-1]</code> de la línea 125</strong>: el nombre del fichero se tomaría por una carpeta más, y el árbol tendría una «carpeta» <code>gato.jpg</code> por cada foto.</li>
+  <li><strong>…quitas el <code>[:-1]</code> de la línea 136</strong>: el nombre del fichero se tomaría por una carpeta más, y el árbol tendría una «carpeta» <code>gato.jpg</code> por cada foto.</li>
   <li><strong>…devuelves <code>tree</code> sin pasar por <code>sorted_tree</code></strong>: FastAPI convertiría <code>children</code> en un objeto JSON <code>{"viajes": {…}}</code>, no en una lista, y la web, que espera una lista, fallaría al recorrerlo.</li>
-  <li><strong>…quitas el <code>min(…, MAX_K)</code> de la línea 69</strong>: la web pide <code>k=4096</code> en cada búsqueda, el <code>+ 1</code> lo convierte en 4097 y sqlite-vec responde «k value in knn query too large». Ninguna búsqueda funcionaría.</li>
+  <li><strong>…quitas el <code>min(…, MAX_K)</code> de la línea 72</strong>: la web pide <code>k=4096</code> en cada búsqueda, el <code>+ 1</code> lo convierte en 4097 y sqlite-vec responde «k value in knn query too large». Ninguna búsqueda funcionaría.</li>
   <li><strong>…pasas un vector de 512 números</strong>: sqlite-vec rechaza la inserción porque la columna es <code>FLOAT[768]</code>.</li>
   <li><strong>…el primer <code>INSERT</code> funciona y el segundo falla</strong>: la excepción sube hasta <code>indexer.py</code>, que no la captura, y el programa se detiene sin llegar al <code>commit()</code>. Lo pendiente se descarta y no queda nada a medias. Pero si alguien capturase la excepción y después hiciera <code>commit()</code>, quedaría en <code>photos</code> una fila sin vector. Envolver las dos inserciones en <code>with db:</code> haría la pareja atómica pase lo que pase.</li>
 </ul>
@@ -448,20 +472,22 @@ def sorted_tree(node: dict) -&gt; dict:
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
   <tr><td>Grupos de importaciones e importación relativa</td><td>7–13</td></tr>
-  <tr><td>f-string multilínea (y cuándo no usarlo en SQL)</td><td>17–28</td></tr>
-  <tr><td>Uniones de tipos con <code>|</code></td><td>31, 41, 55, 79, 84</td></tr>
-  <tr><td><code>sqlite3</code>: connect, row_factory, execute, executescript</td><td>32–37</td></tr>
-  <tr><td>Parámetros <code>?</code> y tupla de un elemento <code>(x,)</code></td><td>42, 51–52, 80, 85, 95, 112</td></tr>
-  <tr><td><code>lastrowid</code>, <code>fetchone</code>, <code>fetchall</code>, iterar un cursor</td><td>45, 70, 80, 89</td></tr>
-  <tr><td>Valores por defecto y <code>None</code> como «sin valor»</td><td>55</td></tr>
-  <tr><td>Comprensión de lista con filtro / de diccionario</td><td>71–75, 89, 97, 114, 135, 157</td></tr>
-  <tr><td>Slices</td><td>76, 125</td></tr>
-  <tr><td>Diccionarios como árbol: alias, <code>setdefault</code>, <code>{**d, …}</code></td><td>120–128, 135</td></tr>
-  <tr><td>Recursividad y <code>sorted</code> con <code>key=lambda</code></td><td>132–135</td></tr>
-  <tr><td><code>zip</code> e <code>import</code> local</td><td>139, 149</td></tr>
-  <tr><td>numpy: <code>astype</code>, <code>frombuffer</code>, broadcasting, semillas</td><td>45, 81, 145–153</td></tr>
-  <tr><td><code>if __name__ == "__main__"</code> y <code>python -m</code></td><td>138</td></tr>
-  <tr><td>Especificación de formato en f-strings</td><td>154</td></tr>
+  <tr><td>f-string multilínea (y cuándo no usarlo en SQL)</td><td>17–29</td></tr>
+  <tr><td>Uniones de tipos con <code>|</code></td><td>32, 44, 58, 82, 87</td></tr>
+  <tr><td><code>sqlite3</code>: connect, row_factory, execute, executescript</td><td>33–38</td></tr>
+  <tr><td>Migración con <code>PRAGMA table_info</code> y <code>ALTER TABLE</code></td><td>39–40</td></tr>
+  <tr><td>Parámetros <code>?</code> y tupla de un elemento <code>(x,)</code></td><td>45, 54–55, 83, 88, 99, 106, 124</td></tr>
+  <tr><td><code>IS NULL</code> en SQL</td><td>95</td></tr>
+  <tr><td><code>lastrowid</code>, <code>fetchone</code>, <code>fetchall</code>, iterar un cursor</td><td>39, 48, 73, 83, 92</td></tr>
+  <tr><td>Valores por defecto y <code>None</code> como «sin valor»</td><td>44, 58</td></tr>
+  <tr><td>Comprensión de lista con filtro / de diccionario</td><td>39, 74–78, 92, 95, 108, 126, 146, 168</td></tr>
+  <tr><td>Slices</td><td>79, 136</td></tr>
+  <tr><td>Diccionarios como árbol: alias, <code>setdefault</code>, <code>{**d, …}</code></td><td>131–139, 146</td></tr>
+  <tr><td>Recursividad y <code>sorted</code> con <code>key=lambda</code></td><td>143–146</td></tr>
+  <tr><td><code>zip</code> e <code>import</code> local</td><td>150, 160</td></tr>
+  <tr><td>numpy: <code>astype</code>, <code>frombuffer</code>, broadcasting, semillas</td><td>48, 84, 156–164</td></tr>
+  <tr><td><code>if __name__ == "__main__"</code> y <code>python -m</code></td><td>149</td></tr>
+  <tr><td>Especificación de formato en f-strings</td><td>165</td></tr>
 </table>
 </div>
 

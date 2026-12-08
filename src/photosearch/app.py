@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db as store
 from .embedder import Embedder
-from .indexer import index_folder, load_photo, relative_path
+from .indexer import fill_ratios, index_folder, load_photo, relative_path
 
 DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
 PHOTOS_DIR = Path("fotos")
@@ -29,6 +29,7 @@ refresh_state: dict = {"running": False, "done": 0, "total": None, "result": Non
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     state["db"] = store.connect(DATA_DIR / "photos.db")
+    fill_ratios(state["db"], DATA_DIR / "thumbs")  # las fotos indexadas antes de guardar su proporción
     state["embedder"] = Embedder()  # se carga una vez, al arrancar
     yield
 

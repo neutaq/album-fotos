@@ -58,6 +58,19 @@ def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -> int:
     return len(missing)
 
 
+def fill_ratios(db: sqlite3.Connection, thumbs: Path) -> int:
+    """Guarda la proporción de las fotos indexadas antes de que existiera, sacándola de su miniatura."""
+    missing = store.missing_ratios(db)
+    for photo_id in missing:
+        try:
+            width, height = Image.open(thumbs / f"{photo_id}.jpg").size  # solo lee la cabecera, no la imagen
+        except OSError:  # sin miniatura: la web usará 4:3
+            continue
+        store.set_ratio(db, photo_id, round(width / height, 4))
+    db.commit()
+    return len(missing)
+
+
 def index_folder(
     folder: Path,
     data_dir: Path,
@@ -74,6 +87,7 @@ def index_folder(
     db = store.connect(data_dir / "photos.db")
 
     removed = remove_missing(db, folder, thumbs)
+    fill_ratios(db, thumbs)
     already_indexed = store.indexed_paths(db)
     pending = [path for path in find_photos(folder) if relative_path(path) not in already_indexed]
     print(f"{removed} fotos quitadas y {len(pending)} fotos nuevas en {folder}")
@@ -100,7 +114,8 @@ def index_folder(
             vectors = embedder.embed_images([image for _, image, _ in photos])
 
         for (path, image, taken_at), vector in zip(photos, vectors):
-            photo_id = store.add_photo(db, relative_path(path), taken_at, vector)
+            ratio = round(image.width / image.height, 4)  # ancho / alto, ya enderezada: la web monta las filas con esto
+            photo_id = store.add_photo(db, relative_path(path), taken_at, vector, ratio)
             image.thumbnail((THUMB_SIZE, THUMB_SIZE))
             image.save(thumbs / f"{photo_id}.jpg", quality=85)
         db.commit()

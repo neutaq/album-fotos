@@ -17,7 +17,7 @@ Buscador de fotos en local con lenguaje natural. Convierte fotos y textos en vec
 - Datos: SQLite (`sqlite3` de la biblioteca estándar) con la extensión `sqlite-vec` (tabla virtual `vec0`, distancia coseno).
 - Imágenes: Pillow + `pillow-heif`.
 - Servidor: FastAPI + uvicorn + `python-multipart`.
-- Web: HTML, CSS y JavaScript sin frameworks ni paso de compilación (`src/photosearch/static/`).
+- Web: HTML, CSS y JavaScript sin frameworks ni paso de compilación (`src/photosearch/static/`). Iconos SVG de Lucide en línea (`<symbol>` + `<use>`) y fuente Inter local, sin CDN.
 
 **Manual** (`explicacion/`): HTML estático sin dependencias externas. Se abre con doble clic, sin servidor ni conexión.
 
@@ -26,11 +26,11 @@ Buscador de fotos en local con lenguaje natural. Convierte fotos y textos en vec
 ```
 src/photosearch/
   embedder.py   Paso 1: carga el modelo; embed_images() y embed_query()
-  db.py         Paso 2: esquema, add_photo(), search(), lecturas y árbol de carpetas (folder_tree, folder_photos)
-  indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, procesa por lotes de 16 y crea miniaturas
+  db.py         Paso 2: esquema (photos con path, taken_at y ratio = ancho/alto), add_photo(), search(), lecturas y árbol de carpetas (folder_tree, folder_photos)
+  indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, rellena las proporciones que falten, procesa por lotes de 16 y crea miniaturas
   app.py        Paso 4: API FastAPI y ficheros estáticos; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…
   cli.py        comandos photosearch try | index | serve
-  static/       index.html, app.js, style.css
+  static/       index.html, app.js, style.css y fonts/ (Inter, con su licencia OFL)
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
 scripts/manual_pdf.py              genera explicacion/manual.pdf con Chromium (Playwright); el PDF no está en git
 fotos/          fotos que se indexan, con subcarpetas; no está en git
@@ -78,6 +78,8 @@ uv run scripts/manual_pdf.py                  # explicacion/manual.pdf: el manua
 - `index_folder()` lanza excepciones normales (`FileNotFoundError`, `ValueError`), nunca `SystemExit`: la usan la CLI (que las convierte en `SystemExit`) y el servidor (que las convierte en HTTP 400).
 - El servidor añade `Cache-Control: no-cache` a todas las respuestas (middleware `no_cache`), para que el navegador no use versiones viejas de `static/`.
 - `DIMS` solo se define en `embedder.py`. Si cambia, hay que borrar `data/` y volver a indexar.
+- Si se añade una columna a `photos`, `connect()` la crea con `ALTER TABLE` cuando falte (como `ratio`), para no obligar a reindexar. `fill_ratios()` rellena `ratio` desde las miniaturas al arrancar el servidor y al indexar.
+- La web usa tokens de diseño en `:root` de `style.css`; el tema se elige con `data-theme` en `<html>` (`light`, `dark` o vacío = como el sistema) y se guarda en `localStorage`.
 
 ### Manual (`explicacion/`)
 

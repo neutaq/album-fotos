@@ -18,7 +18,8 @@ SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS photos (
     id        INTEGER PRIMARY KEY,
     path      TEXT NOT NULL UNIQUE,
-    taken_at  TEXT
+    taken_at  TEXT,
+    ratio     REAL
 );
 
 CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
@@ -35,11 +36,13 @@ def connect(path: Path | str) -> sqlite3.Connection:
     sqlite_vec.load(db)  # añade a SQLite los tipos y funciones de vectores
     db.enable_load_extension(False)
     db.executescript(SCHEMA)
+    if "ratio" not in [column["name"] for column in db.execute("PRAGMA table_info(photos)")]:
+        db.execute("ALTER TABLE photos ADD COLUMN ratio REAL")  # las bases de datos de antes no la tienen
     return db
 
 
-def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, vector: np.ndarray) -> int:
-    cursor = db.execute("INSERT INTO photos (path, taken_at) VALUES (?, ?)", (path, taken_at))
+def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, vector: np.ndarray, ratio: float | None = None) -> int:
+    cursor = db.execute("INSERT INTO photos (path, taken_at, ratio) VALUES (?, ?, ?)", (path, taken_at, ratio))
     db.execute(
         "INSERT INTO photo_vectors (photo_id, embedding) VALUES (?, ?)",
         (cursor.lastrowid, vector.astype(np.float32)),
@@ -61,7 +64,7 @@ def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int
             FROM photo_vectors
             WHERE embedding MATCH ? AND k = ?
         )
-        SELECT photos.id, photos.path, photos.taken_at, nearest.distance
+        SELECT photos.id, photos.path, photos.taken_at, photos.ratio, nearest.distance
         FROM nearest
         JOIN photos ON photos.id = nearest.photo_id
         ORDER BY nearest.distance
@@ -69,7 +72,7 @@ def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int
         (vector.astype(np.float32), min(k + 1, MAX_K)),  # +1 por si hay que quitar la propia foto
     ).fetchall()
     results = [
-        {"id": r["id"], "path": r["path"], "taken_at": r["taken_at"], "score": round(1 - r["distance"], 4)}
+        {"id": r["id"], "path": r["path"], "taken_at": r["taken_at"], "ratio": r["ratio"], "score": round(1 - r["distance"], 4)}
         for r in rows
         if r["id"] != exclude
     ]
@@ -89,9 +92,17 @@ def indexed_paths(db: sqlite3.Connection) -> dict[str, int]:
     return {row["path"]: row["id"] for row in db.execute("SELECT id, path FROM photos")}
 
 
+def missing_ratios(db: sqlite3.Connection) -> list[int]:
+    return [row["id"] for row in db.execute("SELECT id FROM photos WHERE ratio IS NULL")]
+
+
+def set_ratio(db: sqlite3.Connection, photo_id: int, ratio: float) -> None:
+    db.execute("UPDATE photos SET ratio = ? WHERE id = ?", (ratio, photo_id))
+
+
 def latest(db: sqlite3.Connection, limit: int = 60, offset: int = 0) -> list[dict]:
     rows = db.execute(
-        "SELECT id, path, taken_at FROM photos ORDER BY taken_at IS NULL, taken_at DESC, id DESC LIMIT ? OFFSET ?",
+        "SELECT id, path, taken_at, ratio FROM photos ORDER BY taken_at IS NULL, taken_at DESC, id DESC LIMIT ? OFFSET ?",
         (limit, offset),
     ).fetchall()
     return [dict(row) for row in rows]
@@ -106,7 +117,7 @@ def folder_photos(db: sqlite3.Connection, folder: str) -> list[dict]:
     prefix = folder + "/"
     rows = db.execute(
         """
-        SELECT id, path, taken_at FROM photos
+        SELECT id, path, taken_at, ratio FROM photos
         WHERE substr(path, 1, ?) = ? AND instr(substr(path, ?), '/') = 0
         ORDER BY taken_at IS NULL, taken_at, path
         """,
@@ -147,11 +158,11 @@ if __name__ == "__main__":
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
     paths = ["fotos/gato.jpg", "fotos/viajes/playa.jpg", "fotos/viajes/2024/roma.jpg"]
     for path, vector in zip(paths, vectors):
-        add_photo(db, path, None, vector)
+        add_photo(db, path, None, vector, ratio=4 / 3)
 
     query = vectors[1] + 0.01 * rng.normal(size=DIMS)  # casi igual que la foto 1
     for result in search(db, query / np.linalg.norm(query), k=3):
-        print(f"  {result['score']:.3f}  {result['path']}")
+        print(f"  {result['score']:.3f}  {result['path']}  (proporción {result['ratio']:.2f})")
 
     print(json.dumps(folder_tree(db, "fotos"), indent=2, ensure_ascii=False))  # el árbol de carpetas
     print([photo["path"] for photo in folder_photos(db, "fotos/viajes")])  # sin las de viajes/2024

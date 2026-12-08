@@ -14,18 +14,20 @@ let found = { results: [], ms: 0, label: "" }; // la búsqueda entera, antes de 
 let current = 0; // posición en shown de la foto abierta en el visor
 let currentFolder = null; // <summary> de la carpeta elegida en el árbol
 let lastRequest = 0; // para descartar respuestas de búsquedas que ya no importan
+let painted = 0; // fotos ya pintadas en la rejilla (con los títulos de mes, grid.children no las cuenta)
+let byDate = false; // las recientes y las carpetas van por fecha: se agrupan por meses
 
 const PAGE = 60; // recientes que se piden al servidor cada vez
 const ALL = 4096; // en las búsquedas se piden todas: ordenarlas cuesta lo mismo que ordenar 30
 const CHUNK = 60; // tarjetas que se pintan cada vez que te acercas al final de la rejilla
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-async function load(url, options, describe, pages = null) {
+async function load(url, options, describe, pages = null, dated = false) {
   const request = ++lastRequest;
   const data = await fetch(url, options).then((response) => response.json());
   if (request !== lastRequest) return null;
   nextPage = pages;
-  render(data.results, data.total);
+  render(data.results, data.total, dated);
   status.textContent = describe(data);
   filter.hidden = true; // solo lo enseña loadSearch
   return data;
@@ -69,23 +71,44 @@ function applyThreshold() {
 }
 threshold.addEventListener("input", applyThreshold); // filtra en el navegador, sin volver a buscar
 
-function render(results, all = results.length) {
+function render(results, all = results.length, dated = false) {
   shown = results;
   total = all;
+  byDate = dated;
+  painted = 0;
   grid.replaceChildren();
   paintMore();
   watchEnd();
 }
 
+// La rejilla es una lista de grupos: uno por mes si van por fecha y uno solo si no
+const monthOf = (photo) =>
+  photo.taken_at ? new Date(photo.taken_at).toLocaleDateString("es-ES", { month: "long", year: "numeric" }) : "Sin fecha";
+
 function paintMore() {
-  const start = grid.children.length;
-  grid.append(...shown.slice(start, start + CHUNK).map((photo, i) => card(photo, start + i)));
+  for (const photo of shown.slice(painted, painted + CHUNK)) {
+    const month = byDate ? monthOf(photo) : "";
+    let group = grid.lastElementChild;
+    if (!group || group.dataset.month !== month) { // empieza otro mes: grupo nuevo, con su título
+      group = document.createElement("section");
+      group.className = "group";
+      group.dataset.month = month;
+      group.innerHTML = month ? `<h2 class="month">${month}</h2><div class="photos"></div>` : `<div class="photos"></div>`;
+      grid.append(group);
+    }
+    group.lastElementChild.append(card(photo, painted++));
+  }
 }
 
 function card(photo, index) {
   const button = document.createElement("button");
   button.className = "card";
+  button.style.setProperty("--r", photo.ratio || 4 / 3); // ancho / alto: decide cuánto ocupa en su fila
+  if (photo.taken_at) {
+    button.dataset.date = new Date(photo.taken_at).toLocaleDateString("es-ES", { dateStyle: "medium" });
+  }
   button.innerHTML = `<img src="${photo.thumb}" loading="lazy" alt="">`;
+  button.firstChild.onload = button.firstChild.onerror = () => button.classList.add("loaded"); // fin del esqueleto
   if (photo.score !== undefined) {
     button.insertAdjacentHTML("beforeend", `<span class="score">${photo.score.toFixed(2)}</span>`);
   }
@@ -97,7 +120,7 @@ function card(photo, index) {
 const sentinel = $("#sentinel");
 const pager = new IntersectionObserver(async (entries) => {
   if (!entries[0].isIntersecting) return;
-  if (grid.children.length >= shown.length) { // todo lo que hay ya está pintado
+  if (painted >= shown.length) { // todo lo que hay ya está pintado
     if (!hasMore() || !nextPage) return;
     await grow(); // en las recientes, se piden más al servidor
   }
@@ -118,9 +141,10 @@ function setChip(src) {
 function showLatest() {
   setChip(null);
   selectFolder(null);
+  allPhotos.classList.add("current");
   const url = (offset) => `/api/photos?limit=${PAGE}&offset=${offset}`;
   const more = (offset) => fetch(url(offset)).then((response) => response.json()).then((data) => data.results);
-  return load(url(0), {}, (d) => `${plural(d.total, "foto")} recientes`, more);
+  return load(url(0), {}, (d) => `${plural(d.total, "foto")} recientes`, more, true);
 }
 
 function searchText(text) {
@@ -356,8 +380,10 @@ addEventListener("drop", (event) => {
 
 // Árbol de carpetas: un <details> por carpeta, que el navegador abre y cierra sin JavaScript
 const tree = $("#tree");
+const allPhotos = $("#all");
 
 function selectFolder(summary) {
+  allPhotos.classList.remove("current");
   currentFolder?.classList.remove("current");
   currentFolder = summary;
   summary?.classList.add("current");
@@ -367,14 +393,15 @@ function showFolder(folder, summary) {
   query.value = "";
   setChip(null);
   selectFolder(summary);
+  closeDrawer();
   const url = `/api/photos?folder=${encodeURIComponent(folder.path)}`;
-  load(url, {}, (d) => `${plural(d.results.length, "foto")} en ${folder.name}`);
+  load(url, {}, (d) => `${plural(d.results.length, "foto")} en ${folder.name}`, null, true);
 }
 
 function folderNode(folder, open) {
   const details = document.createElement("details");
   const summary = document.createElement("summary");
-  summary.innerHTML = "<span></span><small></small>";
+  summary.innerHTML = '<svg class="chev"><use href="#i-right"/></svg><svg><use href="#i-folder"/></svg><span></span><small></small>';
   summary.querySelector("span").textContent = folder.name; // textContent: el nombre no se lee como HTML
   summary.querySelector("small").textContent = folder.count || "";
   summary.title = folder.path; // la ruta entera, al pasar el ratón
@@ -389,9 +416,21 @@ function folderNode(folder, open) {
   return details;
 }
 
+allPhotos.onclick = () => {
+  query.value = "";
+  closeDrawer();
+  showLatest();
+};
+
+// El botón ☰: en el PC esconde o enseña el árbol; en el móvil lo abre como panel lateral
+const mobile = matchMedia("(max-width: 760px)");
+const closeDrawer = () => document.body.classList.remove("drawer");
+$("#menu").onclick = () => document.body.classList.toggle(mobile.matches ? "drawer" : "hide-side");
+$("#scrim").onclick = closeDrawer;
+
 async function loadTree() {
   const root = await fetch("/api/folders").then((response) => response.json());
-  selectFolder(null);
+  currentFolder = null; // el árbol se rehace entero: la carpeta marcada ya no está en él
   tree.replaceChildren(folderNode(root, true));
 }
 
@@ -439,9 +478,41 @@ refresh.onclick = async () => {
   if (response?.ok || response?.status === 409) followRefresh(); // 409: ya había una en marcha y se sigue esa
 };
 
-const showScores = () => document.body.classList.toggle("show-scores", $("#scores").checked);
-$("#scores").onchange = showScores;
-addEventListener("pageshow", showScores); // al recargar, Firefox recuerda la casilla marcada: hay que aplicarla
+// Preferencias de quien mira: se guardan en el navegador. Si no se puede (modo privado), se olvidan al cerrar
+function remember(key, value) {
+  try {
+    value ? localStorage.setItem(key, value) : localStorage.removeItem(key);
+  } catch {}
+}
+const recall = (key) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const scores = $("#scores");
+function showScores(on) {
+  scores.setAttribute("aria-pressed", on);
+  document.body.classList.toggle("show-scores", on);
+  remember("scores", on ? "1" : null);
+}
+scores.onclick = () => showScores(scores.getAttribute("aria-pressed") !== "true");
+showScores(recall("scores") === "1");
+
+// Tema: Claro, Oscuro o Auto (""), que sigue al sistema. El <script> de index.html ya lo aplicó al cargar
+const themes = document.querySelectorAll("#theme button");
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme; // style.css cambia los colores según este atributo
+  for (const button of themes) button.setAttribute("aria-checked", button.dataset.value === theme);
+  remember("theme", theme);
+}
+for (const button of themes) button.onclick = () => setTheme(button.dataset.value);
+setTheme(document.documentElement.dataset.theme || "");
+
+// La cabecera cambia de alto (el deslizador, el móvil): los títulos de mes y el árbol se pegan justo debajo
+new ResizeObserver(() => document.documentElement.style.setProperty("--top", `${$("#top").offsetHeight}px`)).observe($("#top"));
 
 showLatest();
 loadTree();

@@ -133,9 +133,18 @@ main {
   width: 100%; height: 100%; max-width: none; max-height: none;  /* toda la ventana, no el tamaño por defecto del navegador */
   margin: 0; padding: 0; border: 0; background: transparent;
 }
-#viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; place-items: center; }  /* sin [open], display: grid lo enseñaría cerrado */
+#viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; padding-top: 24px; }  /* sin [open], display: grid lo enseñaría cerrado */
 #viewer::backdrop { background: rgba(0, 0, 0, 0.95); backdrop-filter: blur(6px); }
-#viewer-img { display: block; max-width: calc(100vw - 160px); max-height: calc(100dvh - 116px); margin-top: 24px; border-radius: 12px; }
+#stage {
+  display: grid; place-items: center; overflow: hidden;  /* la foto ampliada se recorta aquí */
+  touch-action: none; user-select: none;  /* pellizcar y deslizar los gestiona app.js, no el navegador */
+}
+#viewer-img {
+  display: block; max-width: calc(100vw - 160px); max-height: calc(100dvh - 116px); border-radius: 12px;
+  transform-origin: 0 0; cursor: zoom-in;  /* origen en la esquina: app.js calcula desde ahí */
+}
+.zoomed #viewer-img { border-radius: 0; cursor: grab; }
+.zoomed #viewer-img:active { cursor: grabbing; }
 .nav {
   position: fixed; top: 50%; width: 56px; height: 56px; translate: 0 -50%;
   border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: var(--ink);

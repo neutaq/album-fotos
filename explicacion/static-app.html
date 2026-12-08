@@ -13,7 +13,7 @@
 
 <p class="crumb">src/photosearch/static/app.js · 223 líneas</p>
 <h1><code>static/app.js</code></h1>
-<p class="lede">La lógica del navegador, en JavaScript sin frameworks. Llama a la API, pinta la rejilla, abre el visor a pantalla completa (con flechas, teclado y rueda) y gestiona la búsqueda mientras escribes y el arrastrar y soltar.</p>
+<p class="lede">La lógica del navegador, en JavaScript sin frameworks. Llama a la API, pinta la rejilla, abre el visor a pantalla completa (con flechas, teclado, rueda, zoom y gestos) y gestiona la búsqueda mientras escribes y el arrastrar y soltar.</p>
 <ul class="tags"><li>fetch</li><li>debounce</li><li>condiciones de carrera</li><li>drag &amp; drop</li><li>FormData</li><li>&lt;details&gt;</li><li>recursividad</li><li>«Ver más»</li></ul>
 
 <h2>Dónde encaja</h2>
@@ -182,14 +182,15 @@ chip.querySelector("button").onclick = () =&gt; {
 
 <h3>El visor a pantalla completa</h3>
 <figure class="code">
-<figcaption>líneas 102–153</figcaption>
-<pre data-start="102" data-hl="105,113-118,120-123,125-127,137-139,143-153"><code>// Visor a pantalla completa
+<figcaption>líneas 102–162</figcaption>
+<pre data-start="102" data-hl="105,108,114-119,121-124,126-128,137-145,148-162"><code>// Visor a pantalla completa
 const original = (photo) =&gt; `/api/photos/${photo.id}/original`;
 
 function showPhoto(index) {
   current = index;
   const photo = shown[index];
-  $("#viewer-img").src = original(photo);
+  resetZoom(); // cada foto empieza ajustada a la ventana
+  photoImg.src = original(photo);
   $("#viewer-date").textContent = photo.taken_at
     ? new Date(photo.taken_at).toLocaleDateString("es-ES", { dateStyle: "long" })
     : "";
@@ -218,16 +219,24 @@ $("#more").onclick = () =&gt; {
 };
 $("#close").onclick = () =&gt; viewer.close();
 viewer.addEventListener("click", (event) =&gt; {
-  if (event.target === viewer) viewer.close();
+  if (gesture?.moved) return (gesture = null); // se estaba arrastrando, no era un clic
+  if (event.target === viewer || event.target === stage) viewer.close(); // clic en el fondo, fuera de la foto
 });
-viewer.addEventListener("keydown", (event) =&gt; {
-  if (event.key === "ArrowLeft") step(-1);
-  if (event.key === "ArrowRight") step(1);
+document.addEventListener("keydown", (event) =&gt; { // en document: funciona tenga el foco quien lo tenga
+  if (!viewer.open || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  event.preventDefault();
+  step(event.key === "ArrowLeft" ? -1 : 1);
 });
 let lastWheel = 0;
 let lastDirection = 0;
 viewer.addEventListener("wheel", (event) =&gt; {
-  event.preventDefault(); // que la página de detrás no se desplace
+  event.preventDefault(); // que la página de detrás no se desplace, ni se amplíe con Ctrl
+  if (event.ctrlKey) { // Ctrl + rueda, y también el pellizco en el touchpad, que llega así
+    const dy = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY; // Firefox a veces cuenta en líneas
+    zoomTo(zoom.s * Math.exp(-Math.max(-50, Math.min(50, dy)) / 100), event.clientX, event.clientY);
+    return;
+  }
+  if (zoom.s &gt; 1) return panBy(-event.deltaX, -event.deltaY); // con zoom, la rueda mueve la foto
   const delta = Math.abs(event.deltaX) &gt; Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
   const direction = Math.sign(delta);
   const newGesture = event.timeStamp - lastWheel &gt; 200 || direction !== lastDirection; // un touchpad lanza decenas de eventos seguidos
@@ -236,27 +245,178 @@ viewer.addEventListener("wheel", (event) =&gt; {
   if (direction &amp;&amp; newGesture) step(direction); // un paso por gesto, no por evento
 }, { passive: false });</code></pre>
 </figure>
-<p>El visor ocupa toda la ventana y se puede recorrer de cuatro formas: con las flechas de los lados, con <kbd>←</kbd> <kbd>→</kbd>, con la rueda del ratón y, para salir, con <kbd>Esc</kbd> o «Cerrar». Todas acaban en la misma función, <code>step</code>.</p>
+<p>El visor ocupa toda la ventana y se puede recorrer con las flechas de los lados, con <kbd>←</kbd> <kbd>→</kbd>, con la rueda del ratón y, en el móvil, deslizando el dedo (lo verás en «Gestos»). Para salir, <kbd>Esc</kbd> o «Cerrar». Todas las formas de pasar de foto acaban en la misma función, <code>step</code>.</p>
 <ul>
-  <li><strong><code>showPhoto(index)</code></strong> (líneas 105–118) enseña la foto que está en esa posición de <code>shown</code>. Carga la <strong>original</strong> (no la miniatura) y formatea la fecha EXIF en español, por ejemplo «15 de julio de 2026». Aquí se ve por qué <code>indexer.py</code> convertía la fecha a formato ISO: <code>new Date()</code> la entiende sin más. También escribe el contador «3 / 30».</li>
-  <li>Líneas 113–114: en la primera foto se desactiva la flecha de la izquierda y en la última, la de la derecha. No se da la vuelta: así sabes que has llegado al final. El CSS esconde los botones desactivados.</li>
-  <li>Líneas 115–117: <strong>precarga</strong>. Crear un <code>new Image()</code> y darle un <code>src</code> hace que el navegador descargue la foto aunque no se pinte en ningún sitio. Cuando pases a la vecina, ya estará en memoria y el cambio será instantáneo, aunque sea una foto grande.</li>
-  <li><strong><code>step(delta)</code></strong> (líneas 120–123) suma <code>-1</code> o <code>+1</code> a la posición y comprueba que no se sale de la lista. Por eso pulsar <kbd>→</kbd> en la última foto no hace nada.</li>
+  <li><strong><code>showPhoto(index)</code></strong> (líneas 105–119) enseña la foto que está en esa posición de <code>shown</code>. Carga la <strong>original</strong> (no la miniatura) y formatea la fecha EXIF en español, por ejemplo «15 de julio de 2026». Aquí se ve por qué <code>indexer.py</code> convertía la fecha a formato ISO: <code>new Date()</code> la entiende sin más. También escribe el contador «3 / 30».</li>
+  <li>Líneas 114–115: en la primera foto se desactiva la flecha de la izquierda y en la última, la de la derecha. No se da la vuelta: así sabes que has llegado al final. El CSS esconde los botones desactivados.</li>
+  <li>Líneas 116–118: <strong>precarga</strong>. Crear un <code>new Image()</code> y darle un <code>src</code> hace que el navegador descargue la foto aunque no se pinte en ningún sitio. Cuando pases a la vecina, ya estará en memoria y el cambio será instantáneo, aunque sea una foto grande.</li>
+  <li><strong><code>step(delta)</code></strong> (líneas 121–124) suma <code>-1</code> o <code>+1</code> a la posición y comprueba que no se sale de la lista. Por eso pulsar <kbd>→</kbd> en la última foto no hace nada.</li>
   <li><strong><code>openViewer(index)</code></strong> enseña la foto y abre el <code>&lt;dialog&gt;</code> con <code>showModal()</code>. <kbd>Esc</kbd> no necesita código: un diálogo modal se cierra solo con esa tecla.</li>
   <li>«Más como esta» usa <code>shown[current]</code>, la foto que estás viendo, que puede no ser la que abriste.</li>
-  <li>El clic en el fondo cierra el visor: al pulsar fuera de la imagen, el objetivo del clic es el propio <code>&lt;dialog&gt;</code> y no uno de sus hijos.</li>
-  <li><strong>Teclado</strong> (líneas 139–142): el <code>keydown</code> se escucha en el visor y no en toda la página, así las flechas no hacen nada cuando está cerrado.</li>
-  <li><strong>Rueda</strong> (líneas 143–153): <code>preventDefault()</code> evita que se desplace la página de detrás, y para eso hace falta <code>{ passive: false }</code>: por defecto, el navegador da por hecho que un <code>wheel</code> no lo va a impedir. Se usa el eje con más movimiento, para que también vaya el gesto horizontal de un touchpad.</li>
+  <li>El clic en el fondo cierra el visor (líneas 137–140): al pulsar fuera de la imagen, el objetivo del clic es el propio <code>&lt;dialog&gt;</code> o el escenario <code>#stage</code>, y no la foto. La línea 138 se explica más abajo, en «Gestos».</li>
+  <li><strong>Teclado</strong> (líneas 141–145): el <code>keydown</code> se escucha en todo el <code>document</code>, pero solo hace algo si el visor está abierto (<code>viewer.open</code>). Se escucha en <code>document</code> y no en el visor por el <strong>foco</strong>: las teclas van al elemento que lo tiene, y si es la flecha de la derecha y llegas a la última foto, al desactivarse el botón el navegador le quita el foco y lo manda al <code>&lt;body&gt;</code>, fuera del visor. Escuchando solo en el visor, desde ahí las teclas dejaban de funcionar. <code>preventDefault()</code> evita que el navegador use además las flechas para desplazar algo.</li>
+  <li><strong>Rueda</strong> (líneas 146–162): <code>preventDefault()</code> evita que se desplace la página de detrás, y para eso hace falta <code>{ passive: false }</code>: por defecto, el navegador da por hecho que un <code>wheel</code> no lo va a impedir. Se usa el eje con más movimiento, para que también vaya el gesto horizontal de un touchpad. Las líneas 150–155 son del zoom y se explican en el apartado siguiente.</li>
 </ul>
 <div class="box tip">
   <span class="label">Un paso por gesto, no por evento</span>
   <p>Una sola pasada de dedo en un touchpad lanza decenas de eventos <code>wheel</code> en menos de un segundo. Si cada uno avanzara una foto, saltarías veinte de golpe. Por eso solo se avanza cuando empieza un <strong>gesto nuevo</strong>: han pasado más de 200 ms desde el último evento o ha cambiado la dirección. Cada evento actualiza <code>lastWheel</code>, así que un gesto largo nunca llega a esos 200 ms de pausa y cuenta como uno solo. Con un ratón de rueda, cada «clic» de la rueda que des con calma es un paso.</p>
 </div>
 
+<h3>El zoom</h3>
+<p>La foto del visor ya es la original, con todos sus píxeles. Para ampliarla no hay que pedir nada al servidor: basta con agrandarla en pantalla con <code>transform</code> de CSS y recortar lo que sobresalga. El recorte lo hace <code>#stage</code>, el «escenario» que envuelve la foto y ocupa todo el visor salvo la barra de abajo.</p>
+<figure class="code">
+<figcaption>líneas 164–221</figcaption>
+<pre data-start="164" data-hl="168,171,183,196-197,211-212,219"><code>// Zoom: la foto ya es la original, así que basta con ampliarla con transform
+const stage = $("#stage");
+const photoImg = $("#viewer-img");
+const MAX_ZOOM = 8;
+let zoom = { s: 1, x: 0, y: 0 }; // escala y desplazamiento en píxeles
+
+function applyZoom() {
+  photoImg.style.transform = `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
+  viewer.classList.toggle("zoomed", zoom.s &gt; 1);
+}
+
+function resetZoom() {
+  zoom = { s: 1, x: 0, y: 0 };
+  applyZoom();
+}
+
+// Dónde está la foto sin zoom, medido desde la esquina del escenario
+function layout() {
+  const room = stage.getBoundingClientRect();
+  const box = photoImg.getBoundingClientRect(); // ya ampliada: se deshace el zoom
+  return {
+    room,
+    left: box.left - room.left - zoom.x,
+    top: box.top - room.top - zoom.y,
+    width: box.width / zoom.s,
+    height: box.height / zoom.s,
+  };
+}
+
+// Si la foto no cabe, sus bordes no pueden entrar en el escenario; si cabe, va centrada
+function limit(offset, start, size, room) {
+  const scaled = size * zoom.s;
+  if (scaled &lt;= room) return (room - scaled) / 2 - start;
+  return Math.min(-start, Math.max(room - scaled - start, offset));
+}
+
+function panBy(dx, dy, box = layout()) {
+  zoom.x = limit(zoom.x + dx, box.left, box.width, box.room.width);
+  zoom.y = limit(zoom.y + dy, box.top, box.height, box.room.height);
+  applyZoom();
+}
+
+function zoomTo(scale, clientX, clientY) {
+  const box = layout();
+  const s = Math.min(MAX_ZOOM, Math.max(1, scale));
+  const cx = clientX - box.room.left - box.left; // el punto señalado, desde la esquina de la foto sin zoom
+  const cy = clientY - box.room.top - box.top;
+  zoom.x = cx - ((cx - zoom.x) * s) / zoom.s; // ese punto se queda quieto mientras la foto crece
+  zoom.y = cy - ((cy - zoom.y) * s) / zoom.s;
+  zoom.s = s;
+  panBy(0, 0, box);
+}
+
+function toggleZoom(clientX, clientY) {
+  if (zoom.s &gt; 1) return resetZoom();
+  const real = photoImg.naturalWidth / layout().width; // la escala en la que un píxel de la foto es un píxel de pantalla
+  zoomTo(Math.max(2, real), clientX, clientY);
+}</code></pre>
+</figure>
+<ul>
+  <li><strong>El estado</strong> (línea 168) son tres números: la escala <code>s</code> y el desplazamiento <code>x</code>, <code>y</code> en píxeles. <code>applyZoom</code> los convierte en <code>translate(…) scale(…)</code>. Con <code>transform-origin: 0 0</code> en el CSS, un punto de la foto que estaba a <code>q</code> píxeles de su esquina acaba en <code>esquina + desplazamiento + s · q</code>. Toda la geometría sale de esa fórmula.</li>
+  <li><strong><code>layout()</code></strong> (líneas 181–191) averigua dónde está la foto <em>sin</em> zoom. <code>getBoundingClientRect()</code> devuelve el rectángulo ya transformado, así que se le resta el desplazamiento y se divide por la escala.</li>
+  <li><strong><code>limit()</code></strong> (líneas 194–198) impide perder la foto. Si ampliada no cabe en el escenario, sus bordes no pueden entrar: siempre hay foto hasta el borde de la pantalla. Si cabe, va centrada. Se aplica igual en horizontal y en vertical.</li>
+  <li><strong><code>zoomTo()</code></strong> (líneas 206–215) amplía <em>hacia</em> un punto, el del ratón o el centro de los dedos. La línea 211 despeja de la fórmula de arriba el desplazamiento nuevo para que ese punto se quede quieto: <code>x' = c − (c − x) · s' / s</code>. Sin esto, la foto crecería desde su esquina y lo que señalas se iría de la pantalla.</li>
+  <li><strong><code>toggleZoom()</code></strong> (líneas 217–221) es el doble clic: si hay zoom, vuelve a ajustarse a la ventana; si no, amplía a tamaño real (un píxel de la foto, un píxel de pantalla), o al doble si la foto es pequeña.</li>
+  <li>El zoom vuelve a 1 en cada <code>showPhoto</code> (línea 108): al pasar de foto, la nueva empieza entera.</li>
+</ul>
+<p>Lo pide la rueda (líneas 150–155 del bloque anterior). Si viene con <kbd>Ctrl</kbd>, amplía en vez de pasar de foto. Cada «clic» de rueda multiplica la escala por <code>e<sup>0,5</sup></code> ≈ 1,65, y los pequeños desplazamientos de un touchpad dan un zoom suave. Con la foto ampliada, la rueda sin <kbd>Ctrl</kbd> la mueve (línea 155), para no saltar de foto sin querer.</p>
+<div class="box info">
+  <span class="label">El pellizco del touchpad llega como Ctrl + rueda</span>
+  <p>Los navegadores no tienen un evento para el pellizco en el touchpad del PC: lo envían como un <code>wheel</code> con <code>ctrlKey</code> a <code>true</code>, aunque no pulses <kbd>Ctrl</kbd>. Por eso una sola comprobación vale para los dos gestos. Y por eso, en la feature 6, pellizcar pasaba de foto: el visor trataba todos los <code>wheel</code> igual. El <code>preventDefault()</code> de la línea 149 evita además que el navegador amplíe la página entera.</p>
+</div>
+
+<h3>Gestos: arrastrar, deslizar, pellizcar y doble toque</h3>
+<p>Ratón, dedo y lápiz se manejan con los mismos <strong>Pointer Events</strong> (<code>pointerdown</code>, <code>pointermove</code>, <code>pointerup</code>). Cada dedo tiene su <code>pointerId</code>, así que con dos dedos llegan dos series de eventos a la vez.</p>
+<figure class="code">
+<figcaption>líneas 223–276</figcaption>
+<pre data-start="223" data-hl="224-225,233-237,244-251,254-257,261-273"><code>// Gestos con el ratón o los dedos: arrastrar, deslizar, pellizcar y doble toque
+const pointers = new Map(); // los dedos (o el ratón) apoyados: id → última posición
+let gesture = null; // el gesto en curso: dónde empezó y qué ha pasado
+let lastTap = 0;
+const distance = ([a, b]) =&gt; Math.hypot(a.x - b.x, a.y - b.y);
+const middle = ([a, b]) =&gt; ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+stage.addEventListener("pointerdown", (event) =&gt; {
+  if (event.button !== 0) return; // solo el botón principal
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pointers.size === 1) {
+    gesture = { x: event.clientX, y: event.clientY, onPhoto: event.target === photoImg, moved: false, pinched: false };
+  } else {
+    gesture.pinched = true; // un segundo dedo: ya no es deslizar ni tocar
+  }
+});
+
+stage.addEventListener("pointermove", (event) =&gt; {
+  const last = pointers.get(event.pointerId);
+  if (!last) return; // el ratón pasa por encima sin pulsar
+  const now = { x: event.clientX, y: event.clientY };
+  if (pointers.size === 2) {
+    const before = [...pointers.values()];
+    const after = before.map((p) =&gt; (p === last ? now : p));
+    const [from, to] = [middle(before), middle(after)];
+    zoomTo((zoom.s * distance(after)) / distance(before), from.x, from.y); // separar los dedos amplía
+    panBy(to.x - from.x, to.y - from.y); // y moverlos a la vez desplaza
+  } else if (zoom.s &gt; 1) {
+    panBy(now.x - last.x, now.y - last.y);
+  }
+  pointers.set(event.pointerId, now);
+  if (!gesture.moved &amp;&amp; Math.hypot(now.x - gesture.x, now.y - gesture.y) &gt; 8) {
+    gesture.moved = true;
+    stage.setPointerCapture(event.pointerId); // seguir el gesto aunque salga del escenario
+  }
+});
+
+stage.addEventListener("pointerup", (event) =&gt; {
+  if (!pointers.delete(event.pointerId) || pointers.size) return; // aún queda un dedo apoyado
+  const dx = event.clientX - gesture.x;
+  const dy = event.clientY - gesture.y;
+  if (!gesture.moved &amp;&amp; gesture.onPhoto) {
+    if (event.timeStamp - lastTap &lt; 300) { // dos toques seguidos: doble clic con ratón o con dedo
+      toggleZoom(event.clientX, event.clientY);
+      lastTap = 0;
+    } else {
+      lastTap = event.timeStamp;
+    }
+  } else if (!gesture.pinched &amp;&amp; zoom.s === 1 &amp;&amp; Math.abs(dx) &gt; 50 &amp;&amp; Math.abs(dx) &gt; Math.abs(dy)) {
+    step(dx &lt; 0 ? 1 : -1); // deslizar hacia la izquierda trae la siguiente, como pasar página
+  }
+});
+
+stage.addEventListener("pointercancel", (event) =&gt; pointers.delete(event.pointerId));</code></pre>
+</figure>
+<ul>
+  <li><strong><code>pointers</code></strong> (línea 224) es un <code>Map</code> con los dedos apoyados y su última posición. Su tamaño dice qué gesto es: uno es arrastrar o deslizar; dos, pellizcar.</li>
+  <li><strong><code>gesture</code></strong> guarda dónde empezó el gesto, si empezó sobre la foto, si se ha movido más de 8 px (por debajo es un toque, porque un dedo nunca está quieto del todo) y si en algún momento hubo dos dedos.</li>
+  <li><strong>Pellizcar</strong> (líneas 244–249): se compara la distancia entre los dos dedos antes y después del movimiento. Si ha pasado de 100 a 150 px, la escala se multiplica por 1,5, hacia el punto medio de los dedos. Si los dos se mueven a la vez, la foto los sigue.</li>
+  <li><strong>Arrastrar</strong> (líneas 250–251): con un dedo o el ratón, y la foto ampliada, se mueve lo mismo que el puntero.</li>
+  <li>Línea 256: <code>setPointerCapture</code> hace que los eventos sigan llegando aunque el dedo salga del escenario. Se pide solo cuando el gesto ya se ha movido: si se pidiera al apoyar, el <code>click</code> iría al escenario en vez de a la foto, y un clic en la foto cerraría el visor.</li>
+  <li><strong>Al soltar</strong> (líneas 260–273) se decide qué ha sido. Sin moverse y sobre la foto, es un toque: dos en menos de 300 ms son un doble toque y cambian el zoom. Movido sobre todo en horizontal más de 50 px, sin zoom y sin pellizco, es deslizar: hacia la izquierda trae la siguiente, como al pasar página.</li>
+  <li>El doble toque se programa a mano y no con <code>dblclick</code>: en el móvil ese evento no es fiable, y así un mismo código sirve para el ratón y el dedo.</li>
+  <li>Después de arrastrar, el navegador lanza igualmente un <code>click</code> al soltar. La línea 138 lo ignora si <code>gesture.moved</code>; si no, arrastrar hasta el fondo cerraría el visor.</li>
+</ul>
+<div class="box tip">
+  <span class="label">touch-action: none</span>
+  <p>En el móvil, pellizcar amplía la página y deslizar la desplaza: lo hace el navegador por su cuenta. <code>touch-action: none</code> en <code>#stage</code> (está en <code>style.css</code>) le dice que en esa zona no haga nada, porque los gestos los gestiona <code>app.js</code>. Fuera del escenario, en la barra de abajo, el navegador sigue a cargo.</p>
+</div>
+
 <h3>Arrastrar y soltar</h3>
 <figure class="code">
-<figcaption>líneas 155–169</figcaption>
-<pre data-start="155"><code>// Arrastrar una foto desde el escritorio
+<figcaption>líneas 278–292</figcaption>
+<pre data-start="278"><code>// Arrastrar una foto desde el escritorio
 const drop = $("#drop");
 addEventListener("dragover", (event) =&gt; {
   event.preventDefault();
@@ -281,8 +441,8 @@ addEventListener("drop", (event) =&gt; {
 
 <h3>El árbol de carpetas</h3>
 <figure class="code">
-<figcaption>líneas 171–210</figcaption>
-<pre data-start="171" data-hl="188,195-199,202,209"><code>// Árbol de carpetas: un &lt;details&gt; por carpeta, que el navegador abre y cierra sin JavaScript
+<figcaption>líneas 294–333</figcaption>
+<pre data-start="294" data-hl="311,318-322,325,332"><code>// Árbol de carpetas: un &lt;details&gt; por carpeta, que el navegador abre y cierra sin JavaScript
 const tree = $("#tree");
 
 function selectFolder(summary) {
@@ -325,12 +485,12 @@ async function loadTree() {
 </figure>
 <p>El árbol de la izquierda se construye con dos etiquetas de HTML pensadas justo para esto: <code>&lt;details&gt;</code> es un bloque que se abre y se cierra, y su primer hijo, <code>&lt;summary&gt;</code>, es el título en el que se pulsa. El navegador se encarga solo de abrir, cerrar, recordar el estado (atributo <code>open</code>) y manejarlo con el teclado. Un <code>&lt;details&gt;</code> dentro de otro es una subcarpeta.</p>
 <ul>
-  <li><strong><code>folderNode(folder, open)</code></strong> (líneas 188–204) convierte una carpeta del JSON de <code>/api/folders</code> en su <code>&lt;details&gt;</code>. Es <strong>recursiva</strong>: en la línea 165, <code>folder.children.map(...)</code> llama a <code>folderNode</code> para cada subcarpeta, y cada una hace lo mismo con las suyas. Así, una sola llamada con la raíz construye el árbol entero, tenga la profundidad que tenga. <code>...</code> (el operador de propagación) pasa la lista de hijos a <code>append</code> como argumentos sueltos.</li>
+  <li><strong><code>folderNode(folder, open)</code></strong> (líneas 311–327) convierte una carpeta del JSON de <code>/api/folders</code> en su <code>&lt;details&gt;</code>. Es <strong>recursiva</strong>: en la línea 325, <code>folder.children.map(...)</code> llama a <code>folderNode</code> para cada subcarpeta, y cada una hace lo mismo con las suyas. Así, una sola llamada con la raíz construye el árbol entero, tenga la profundidad que tenga. <code>...</code> (el operador de propagación) pasa la lista de hijos a <code>append</code> como argumentos sueltos.</li>
   <li>El nombre se pone con <code>textContent</code> y no dentro de <code>innerHTML</code>: si una carpeta se llamara <code>&lt;b&gt;fiesta</code>, se vería tal cual y no se interpretaría como HTML. Es la defensa básica contra la inyección de HTML.</li>
   <li>El número es <code>count</code>, las fotos que hay <em>justo</em> en esa carpeta. Si es 0 (una carpeta que solo tiene subcarpetas), <code>folder.count || ""</code> no escribe nada.</li>
   <li><code>summary.title</code> muestra la ruta completa al dejar el ratón encima, útil cuando el nombre no cabe y se corta con «…».</li>
   <li>Las carpetas sin subcarpetas llevan la clase <code>leaf</code> (hoja, como en los árboles de verdad). El CSS les quita la flecha.</li>
-  <li><strong>El clic</strong> (líneas 195–199): un clic en un <code>&lt;summary&gt;</code> abre o cierra su carpeta, y además aquí la elige y pide sus fotos. Pero si al elegir una carpeta abierta se cerrara, al pulsar «fotos» se plegaría el árbol entero. Por eso:
+  <li><strong>El clic</strong> (líneas 318–322): un clic en un <code>&lt;summary&gt;</code> abre o cierra su carpeta, y además aquí la elige y pide sus fotos. Pero si al elegir una carpeta abierta se cerrara, al pulsar «fotos» se plegaría el árbol entero. Por eso:
     <ul>
       <li>si la carpeta ya estaba elegida, el clic solo abre o cierra (<code>return</code> antes de hacer nada más);</li>
       <li>si no estaba elegida y ya estaba abierta, <code>event.preventDefault()</code> cancela el cierre y solo se elige.</li>
@@ -347,8 +507,8 @@ async function loadTree() {
 
 <h3>Actualizar con barra de progreso, y arranque</h3>
 <figure class="code">
-<figcaption>líneas 212–260</figcaption>
-<pre data-start="212" data-hl="218,223,232-233,240,245-247,251-253,258-260"><code>// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
+<figcaption>líneas 335–383</figcaption>
+<pre data-start="335" data-hl="341,346,355-356,363,368-370,374-376,381-383"><code>// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
 const refresh = $("#refresh");
 const progress = $("#progress");
 const wait = (ms) =&gt; new Promise((resolve) =&gt; setTimeout(resolve, ms));
@@ -401,12 +561,12 @@ refreshState().then((data) =&gt; data.running &amp;&amp; followRefresh()); // si
 <ul>
   <li><strong>«Actualizar fotos»</strong> se reparte en dos pasos. Al pulsar, <code>POST /api/refresh</code> solo <em>arranca</em> la actualización en el servidor, que responde al momento. Después, <code>followRefresh()</code> pregunta con <code>GET /api/refresh</code> cada medio segundo cómo va. Esta técnica se llama <strong>sondeo</strong> (<em>polling</em>).</li>
   <li><code>wait(ms)</code> convierte <code>setTimeout</code> en una promesa, para poder escribir <code>await wait(500)</code> dentro de un bucle. Es el «dormir» de JavaScript: no bloquea la página, que sigue respondiendo mientras espera.</li>
-  <li>Dentro del bucle (líneas 223–234): si el servidor ya sabe cuántas fotos hay (<code>total</code>), se ponen <code>max</code> y <code>value</code> en la barra y el texto «Actualizando fotos… 48/400». Mientras busca cambios todavía no lo sabe, y se quita <code>value</code> para que la barra indique «trabajando».</li>
+  <li>Dentro del bucle (líneas 346–357): si el servidor ya sabe cuántas fotos hay (<code>total</code>), se ponen <code>max</code> y <code>value</code> en la barra y el texto «Actualizando fotos… 48/400». Mientras busca cambios todavía no lo sabe, y se quita <code>value</code> para que la barra indique «trabajando».</li>
   <li>Al terminar (<code>running</code> es <code>false</code>): si hay <code>error</code>, se muestra; si no, se recargan a la vez las fotos recientes y el árbol (puede haber carpetas nuevas o vacías) y se escribe el resumen. <code>Promise.all([…])</code> espera a que terminen las dos cosas, que van en paralelo. <code>const { added, removed, total } = data.result</code> es <strong>desestructuración</strong>: crea tres variables con esas claves del objeto.</li>
   <li><code>finally</code> vuelve a activar el botón y oculta la barra pase lo que pase, también tras el <code>return</code> del error.</li>
   <li>Si el <code>POST</code> responde <strong>409</strong> (ya había una actualización en marcha, quizá desde otra pestaña), no es un error: se sigue esa misma. <code>.catch(() =&gt; null)</code> convierte un fallo de red en <code>null</code>, y <code>response?.ok</code> no falla con <code>null</code> gracias al encadenamiento opcional.</li>
   <li>El interruptor de puntuaciones solo pone o quita una clase en <code>&lt;body&gt;</code>; el CSS hace el resto.</li>
-  <li><strong>Arranque</strong> (líneas 258–260): se cargan las fotos recientes y el árbol, y se pregunta si ya hay una actualización en marcha. Si recargas en mitad de una, la barra reaparece donde iba. <code>data.running &amp;&amp; followRefresh()</code> es un atajo de «si está en marcha, síguela».</li>
+  <li><strong>Arranque</strong> (líneas 381–383): se cargan las fotos recientes y el árbol, y se pregunta si ya hay una actualización en marcha. Si recargas en mitad de una, la barra reaparece donde iba. <code>data.running &amp;&amp; followRefresh()</code> es un atajo de «si está en marcha, síguela».</li>
 </ul>
 
 <h2>Para pensar</h2>
@@ -420,7 +580,9 @@ refreshState().then((data) =&gt; data.running &amp;&amp; followRefresh()); // si
   <li>Prueba a cambiar el debounce a 50 ms y a 600 ms. ¿Cuál se siente mejor?</li>
   <li>En la última foto del visor, la flecha de la derecha desaparece aunque «Ver más» pudiera traer más. ¿Cómo harías que, al llegar al final, se pidieran más fotos y el visor siguiera? (Pista: <code>loadMore.onclick</code> ya sabe pedir la página siguiente; haría falta esperar a que termine.)</li>
   <li>Cambia los 200 ms de la rueda por 50 y por 600, y prueba con un touchpad y con un ratón. ¿Qué falla en cada caso?</li>
-  <li>En el móvil no hay rueda ni teclado. ¿Qué eventos usarías para pasar de foto deslizando el dedo? (Pista: <code>pointerdown</code> y <code>pointerup</code>, y la diferencia de <code>clientX</code>.)</li>
+  <li>Al pellizcar, la foto se amplía hacia el punto medio de los dedos <em>de antes</em> del movimiento. ¿Qué notarías si usaras el de después? Prueba a cambiar <code>from</code> por <code>to</code> en la línea 248.</li>
+  <li>Con la foto ampliada, ¿cómo pasarías a la siguiente sin tener que quitar antes el zoom? ¿Te parece buena idea?</li>
+  <li>Abre el visor, pulsa <kbd>Tab</kbd> varias veces y mira qué elemento tiene el foco en cada momento (<code>document.activeElement</code> en la consola). ¿Qué pasa cuando le toca a una flecha desactivada?</li>
 </ul>
 
 </main>

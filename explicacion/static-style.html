@@ -213,14 +213,23 @@ main {
 
 <h3>Visor a pantalla completa, botones y zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 132–161</figcaption>
-<pre data-start="132" data-hl="132-138,139-147,152"><code>#viewer {
+<figcaption>líneas 132–170</figcaption>
+<pre data-start="132" data-hl="136,138-147"><code>#viewer {
   width: 100%; height: 100%; max-width: none; max-height: none;  /* toda la ventana, no el tamaño por defecto del navegador */
   margin: 0; padding: 0; border: 0; background: transparent;
 }
-#viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; place-items: center; }  /* sin [open], display: grid lo enseñaría cerrado */
+#viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; padding-top: 24px; }  /* sin [open], display: grid lo enseñaría cerrado */
 #viewer::backdrop { background: rgba(0, 0, 0, 0.95); backdrop-filter: blur(6px); }
-#viewer-img { display: block; max-width: calc(100vw - 160px); max-height: calc(100dvh - 116px); margin-top: 24px; border-radius: 12px; }
+#stage {
+  display: grid; place-items: center; overflow: hidden;  /* la foto ampliada se recorta aquí */
+  touch-action: none; user-select: none;  /* pellizcar y deslizar los gestiona app.js, no el navegador */
+}
+#viewer-img {
+  display: block; max-width: calc(100vw - 160px); max-height: calc(100dvh - 116px); border-radius: 12px;
+  transform-origin: 0 0; cursor: zoom-in;  /* origen en la esquina: app.js calcula desde ahí */
+}
+.zoomed #viewer-img { border-radius: 0; cursor: grab; }
+.zoomed #viewer-img:active { cursor: grabbing; }
 .nav {
   position: fixed; top: 50%; width: 56px; height: 56px; translate: 0 -50%;
   border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: var(--ink);
@@ -247,18 +256,20 @@ main {
 </figure>
 <ul>
   <li>Líneas 132–135: un <code>&lt;dialog&gt;</code> modal trae del navegador un tamaño máximo y un margen. Se quitan (<code>max-width: none</code>, <code>margin: 0</code>…) para que ocupe toda la ventana.</li>
-  <li>Línea 136: el visor abierto es una rejilla de dos filas, la foto y la barra de abajo. <code>minmax(0, 1fr)</code> deja a la foto el alto que sobre. Va con <code>[open]</code> porque un <code>&lt;dialog&gt;</code> cerrado se oculta con <code>display: none</code>, y un <code>display: grid</code> sin condición lo dejaría siempre visible.</li>
+  <li>Línea 136: el visor abierto es una rejilla de dos filas, el escenario con la foto y la barra de abajo. <code>minmax(0, 1fr)</code> deja al escenario el alto que sobre, y <code>padding-top</code> lo separa del borde de arriba. Va con <code>[open]</code> porque un <code>&lt;dialog&gt;</code> cerrado se oculta con <code>display: none</code>, y un <code>display: grid</code> sin condición lo dejaría siempre visible.</li>
   <li><code>::backdrop</code> da estilo al fondo que el navegador pone detrás de un <code>&lt;dialog&gt;</code> modal: aquí, casi negro y desenfocado, para que solo se vea la foto.</li>
-  <li>Línea 138: la foto nunca supera la ventana. Al ancho se le quitan 160 px para que no quede debajo de las flechas, y al alto, lo que miden la barra y el margen de arriba. <code>dvh</code> es el alto <em>real</em> de la ventana: en el móvil, <code>vh</code> no descuenta la barra de direcciones del navegador.</li>
-  <li>Líneas 139–147: las flechas. <code>position: fixed</code> con <code>top: 50%</code> y <code>translate: 0 -50%</code> las centra en vertical, pegadas a los lados. <code>.nav:disabled</code> usa <code>visibility: hidden</code> y no <code>display: none</code>: el botón deja de verse, pero no cambia nada más de sitio.</li>
+  <li>Líneas 138–141: <code>#stage</code>, el escenario, centra la foto y con <code>overflow: hidden</code> recorta lo que sobresale al ampliarla. <code>touch-action: none</code> le quita al navegador los gestos táctiles de esa zona (ampliar la página al pellizcar, desplazarla al deslizar), porque los gestiona <code>app.js</code>. <code>user-select: none</code> evita que al arrastrar se seleccione nada.</li>
+  <li>Líneas 142–145: la foto nunca supera la ventana. Al ancho se le quitan 160 px para que no quede debajo de las flechas, y al alto, lo que miden la barra y el margen de arriba. <code>dvh</code> es el alto <em>real</em> de la ventana: en el móvil, <code>vh</code> no descuenta la barra de direcciones del navegador. <code>transform-origin: 0 0</code> hace que la escala parta de la esquina de arriba a la izquierda, que es desde donde <code>app.js</code> hace las cuentas del zoom.</li>
+  <li>Líneas 146–147: con zoom, el visor lleva la clase <code>zoomed</code> y el cursor pasa de la lupa (<code>zoom-in</code>) a la mano (<code>grab</code>, y <code>grabbing</code> mientras arrastras). Las esquinas redondeadas se quitan, porque la foto ya llena el escenario.
+  <li>Líneas 148–156: las flechas. <code>position: fixed</code> con <code>top: 50%</code> y <code>translate: 0 -50%</code> las centra en vertical, pegadas a los lados. <code>.nav:disabled</code> usa <code>visibility: hidden</code> y no <code>display: none</code>: el botón deja de verse, pero no cambia nada más de sitio.</li>
   <li><code>margin-right: auto</code> en la fecha la empuja a la izquierda y deja el contador y los botones a la derecha.</li>
   <li><code>#drop</code> cubre toda la ventana (<code>inset: 16px</code>) pero con <code>pointer-events: none</code>, así nunca bloquea clics aunque esté encima. <code>place-items: center</code> centra el texto en ambos ejes.</li>
 </ul>
 
 <h3>Móvil</h3>
 <figure class="code">
-<figcaption>líneas 163–176</figcaption>
-<pre data-start="163" data-hl="164-165,169-175"><code>@media (max-width: 640px) {
+<figcaption>líneas 172–185</figcaption>
+<pre data-start="172" data-hl="173-174,178-184"><code>@media (max-width: 640px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   #tree { position: static; height: auto; max-height: 40vh; padding: 16px; border-right: 0; border-bottom: 1px solid var(--hair); }
   header { padding: 28px 16px 16px; }
@@ -274,7 +285,7 @@ main {
 }</code></pre>
 </figure>
 <p>En pantallas estrechas, las dos columnas pasan a ser una: el árbol se coloca encima de las fotos, deja de ser <code>sticky</code> y se limita al 40% del alto de la pantalla, con su propio scroll, para que no tape las fotos. También se reducen los márgenes y el tamaño mínimo de las columnas de fotos (150 px), para que quepan dos por fila.</p>
-<p>En el visor (líneas 169–175), la foto va de borde a borde, las flechas son más pequeñas y se oscurecen para que se vean sobre cualquier foto, y la fecha pasa a su propia línea: con la fecha, el contador y los dos botones en una sola fila, «Más como esta» se partía en tres renglones.</p>
+<p>En el visor (líneas 178–184), la foto va de borde a borde, las flechas son más pequeñas y se oscurecen para que se vean sobre cualquier foto, y la fecha pasa a su propia línea: con la fecha, el contador y los dos botones en una sola fila, «Más como esta» se partía en tres renglones.</p>
 
 </main>
 </div>

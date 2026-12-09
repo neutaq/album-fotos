@@ -201,7 +201,7 @@ uv run photosearch serve                    # abre http://127.0.0.1:8000; «Actu
 <ul>
   <li><strong>No sabe contar</strong>: «tres personas» puede devolver tres tenedores. Un embedding resume el «tema» de la imagen, no hace razonamiento numérico.</li>
   <li><strong>Las negaciones fallan</strong>: «playa sin gente» se parece mucho a «playa con gente», porque las dos frases comparten casi todas las palabras y el vector apenas cambia.</li>
-  <li><strong>Siempre devuelve algo</strong>: la búsqueda de vecinos siempre encuentra los k más cercanos, aunque estén lejos. Las puntuaciones se mueven entre 0,60 y 0,75, así que importa más el orden que el valor absoluto.</li>
+  <li><strong>Siempre devuelve algo</strong>: la búsqueda de vecinos siempre encuentra los k más cercanos, aunque estén lejos. Las puntuaciones se mueven entre 0,50 y 0,75, así que importa más el orden que el valor absoluto.</li>
 </ul>
 <p>Estas tres limitaciones aparecen en casi cualquier sistema de búsqueda por embeddings, también en RAG. Por eso en producción se combinan con filtros, búsqueda por palabras clave o un modelo de <em>reranking</em>.</p>
 

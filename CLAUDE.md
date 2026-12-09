@@ -35,6 +35,7 @@ scripts/download_sample_photos.py   400 fotos de prueba en fotos/
 scripts/manual_pdf.py              genera explicacion/manual.pdf con Chromium (Playwright); el PDF no está en git
 fotos/          fotos que se indexan, con subcarpetas; no está en git
 data/           photos.db y thumbs/<id>.jpg; se genera al indexar y no está en git
+docs/capturas/  capturas del README (claro y oscuro, visor y móvil), hechas solo con las fotos de ejemplo
 
 explicacion/
   estilo.css    estilos compartidos (claro/oscuro, bloques de código, cajas, tablas)

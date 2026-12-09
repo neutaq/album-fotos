@@ -20,15 +20,18 @@
 <div class="table-wrap">
 <table>
   <tr><th>Sección</th><th>Qué aporta</th></tr>
-  <tr><td>Introducción + diagrama ASCII</td><td>Qué hace y cómo, en dos líneas: <em>fotos → modelo → vector → SQLite</em>.</td></tr>
-  <tr><td>Requisitos</td><td>uv, ~2 GB para el modelo, y qué hardware se espera.</td></tr>
-  <tr><td>Empezar</td><td>Cuatro comandos para tenerlo funcionando.</td></tr>
+  <tr><td>Cabecera</td><td>Nombre, una frase que dice qué hace, insignias del stack (imágenes de <a href="https://shields.io">shields.io</a>) y una captura grande. Va centrada con <code>&lt;div align="center"&gt;</code>, y la captura usa <code>&lt;picture&gt;</code> con <code>prefers-color-scheme</code> para que GitHub enseñe la versión clara u oscura según el tema de quien lo lea.</td></tr>
+  <tr><td>Cómo funciona</td><td>El modelo y sqlite-vec, el diagrama ASCII (<em>fotos → modelo → vector → SQLite</em>) y de qué proyecto parte (con su vídeo) y qué se le ha añadido.</td></tr>
+  <tr><td>Qué puedes hacer</td><td>Lista de lo que hace la web y una tabla HTML con más capturas: carpetas, visor y móvil. Las capturas están en <code>docs/capturas/</code> y solo usan las fotos de ejemplo, nunca fotos personales.</td></tr>
+  <tr><td>Tecnologías</td><td>El stack por capas: IA, datos, imágenes, backend (FastAPI + Uvicorn), frontend (JavaScript sin frameworks) y gestión con uv.</td></tr>
+  <tr><td>Requisitos</td><td>uv, ~2 GB para el modelo (se descarga sin cuenta) y qué hardware se espera.</td></tr>
+  <tr><td>Empezar</td><td>Cuatro comandos para tenerlo funcionando, dónde poner las fotos (que no se suben a git), cómo actualizarlas y las opciones <code>--port</code> y <code>--data</code>.</td></tr>
   <tr><td>El manual del código</td><td>Dónde está este manual y cómo generarlo en PDF con <code>uv run scripts/manual_pdf.py</code>.</td></tr>
-  <tr><td>El código, paso a paso</td><td>Tabla que enlaza cada paso con su fichero y un comando para probarlo. Cada paso tiene un tag de git (<code>git checkout paso-1</code>).</td></tr>
+  <tr><td>El código, paso a paso</td><td>Tabla que enlaza cada paso con su fichero y un comando para probarlo.</td></tr>
   <tr><td>Ajustes que importan</td><td><code>VISION_TOKENS</code>, <code>DIMS</code>, precisión, prefijos. Lo que no es obvio leyendo el código.</td></tr>
   <tr><td>Rendimiento medido</td><td>Números reales: 26 fotos/s indexando, 25 ms buscando, 1 ms en «más como esta», 1,6 GB de GPU.</td></tr>
   <tr><td>Limitaciones</td><td>Contar, negaciones, puntuaciones en franja estrecha.</td></tr>
-  <tr><td>Créditos y licencia</td><td>De dónde salen las fotos, los iconos y la fuente de la web, de qué proyecto parte este y bajo qué condiciones se usa el código.</td></tr>
+  <tr><td>Créditos y licencia</td><td>El proyecto original, el modelo, sqlite-vec, las fotos de ejemplo, los iconos y la fuente de la web, cada uno con su licencia, y bajo qué condiciones se usa el código.</td></tr>
 </table>
 </div>
 <div class="box tip">
@@ -37,7 +40,7 @@
 </div>
 <div class="box info">
   <span class="label">Aprender con la historia de git</span>
-  <p>Los commits siguen los pasos: «Paso 2: base de datos…», «Paso 3: indexar…», «Paso 4: API y web…». Puedes ver cómo creció el proyecto con <code>git log --oneline</code> y <code>git show &lt;commit&gt;</code>, o volver a cualquier paso con su tag.</p>
+  <p>En este repositorio, la historia empieza en un único commit, «Código origen de Antonio Leiva», y cada mejora va después en su propio commit («Feature 7: zoom y gestos en el visor»…). Puedes ver cómo creció con <code>git log --oneline</code> y qué cambió cada mejora con <code>git show &lt;commit&gt;</code>. La construcción paso a paso del proyecto original (con un commit y un tag por paso) está en <a href="https://github.com/devexpert-io/local-photo-search">su repositorio</a>.</p>
 </div>
 
 <h2><code>LICENSE</code></h2>

@@ -1,6 +1,28 @@
+<div align="center">
+
 # Local Photo Search
 
-Busca en tus fotos con lenguaje natural («un perro en la playa», «algo para cenar») sin subir nada a la nube. Usa [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), el modelo de embeddings multimodal y abierto de Google, que se ejecuta en tu máquina, y guarda los vectores en SQLite con [sqlite-vec](https://github.com/asg017/sqlite-vec).
+**Busca en tus fotos con lenguaje natural, sin subir nada a la nube.**
+
+Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que encajan, aunque no tengan nombre ni etiquetas. Todo se ejecuta en tu ordenador.
+
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![EmbeddingGemma 2](https://img.shields.io/badge/EmbeddingGemma_2-4285F4?logo=google&logoColor=white)
+![SQLite + sqlite-vec](https://img.shields.io/badge/SQLite_%2B_sqlite--vec-003B57?logo=sqlite&logoColor=white)
+![JavaScript sin frameworks](https://img.shields.io/badge/JavaScript-sin_frameworks-F7DF1E?logo=javascript&logoColor=black)
+![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-green)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/busqueda-oscuro.jpg">
+  <img src="docs/capturas/busqueda-claro.jpg" alt="Búsqueda «atardecer en la playa»: rejilla de fotos ordenadas por parecido, con su puntuación" width="900">
+</picture>
+
+</div>
+
+## Cómo funciona
+
+Usa [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), el modelo de embeddings multimodal y abierto de Google, que convierte cada foto y cada búsqueda en un vector de 768 números. Los vectores se guardan en SQLite con [sqlite-vec](https://github.com/asg017/sqlite-vec), y buscar es encontrar los vectores más cercanos.
 
 ```
 Indexar:  carpeta de fotos ─▶ EmbeddingGemma 2 ─▶ vector (768 números) ─▶ SQLite + sqlite-vec
@@ -9,12 +31,54 @@ Buscar:   «un perro»       ─▶ EmbeddingGemma 2 ─▶ vector ─▶ vecino
 
 Texto e imágenes caen en el mismo espacio vectorial, así que una frase y una foto que hablan de lo mismo quedan cerca.
 
-El paso a paso está explicado en [este vídeo](https://www.youtube.com/watch?v=ZLP-49T5gW4).
+Este repositorio parte del proyecto [local-photo-search](https://github.com/devexpert-io/local-photo-search) de Antonio Leiva / DevExpert, que explica cómo construirlo paso a paso en [este vídeo](https://www.youtube.com/watch?v=ZLP-49T5gW4). Sobre esa base se han añadido subcarpetas, actualización de fotos desde la web, árbol de carpetas, visor a pantalla completa con zoom, búsquedas completas con parecido mínimo, un estilo nuevo con tema claro y oscuro, y un manual del código.
+
+## Qué puedes hacer
+
+- **Buscar mientras escribes.** Las búsquedas traen todas las fotos, de más a menos parecida, y se van pintando al bajar. Con el deslizador «Parecido mínimo» escondes las que se parecen poco, y «Puntuaciones» muestra la de cada foto.
+- **Buscar por imagen:** arrastra una foto desde el escritorio, o abre una foto y pulsa «Más como esta».
+- **Navegar por carpetas:** a la izquierda está el árbol de `fotos/` (en el móvil, se abre con ☰). Al pulsar una carpeta ves sus fotos, ordenadas por fecha. «Todas las fotos» vuelve a las recientes, que se cargan de 60 en 60 al bajar.
+- **Ver en grande:** al pulsar una foto se abre a pantalla completa. Pasa de foto con las flechas, las teclas ← →, la rueda del ratón o deslizando el dedo. Amplía con Ctrl + rueda, pellizcando o con doble clic, y arrastra para moverte por la foto ampliada. Esc o «Cerrar» vuelve a las miniaturas.
+- **A tu gusto:** las fotos se colocan en una rejilla justificada, sin recortarlas, agrupadas por meses. Arriba a la derecha eliges el tema: claro, oscuro o automático (como el sistema).
+- **Mantenerlo al día:** el botón «Actualizar fotos» indexa las fotos nuevas y quita las borradas o movidas, con una barra de progreso.
+
+<table>
+  <tr>
+    <td width="66%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/carpetas-oscuro.jpg">
+        <img src="docs/capturas/carpetas-claro.jpg" alt="Árbol de carpetas a la izquierda y las fotos de la carpeta Playa, agrupadas por meses">
+      </picture>
+      <p align="center"><sub>Árbol de carpetas y fotos agrupadas por meses</sub></p>
+      <img src="docs/capturas/visor.jpg" alt="Visor a pantalla completa con una puesta de sol en la playa">
+      <p align="center"><sub>Visor a pantalla completa, con zoom y «Más como esta»</sub></p>
+    </td>
+    <td width="34%">
+      <img src="docs/capturas/movil-inicio.jpg" alt="La web en el móvil: fotos recientes agrupadas por meses">
+      <p align="center"><sub>En el móvil…</sub></p>
+      <img src="docs/capturas/movil-carpetas.jpg" alt="El panel de carpetas abierto en el móvil">
+      <p align="center"><sub>…con el panel de carpetas</sub></p>
+    </td>
+  </tr>
+</table>
+
+<sub>Las capturas usan solo las fotos de ejemplo de Unsplash, repartidas en carpetas por temas y con fechas de ejemplo.</sub>
+
+## Tecnologías
+
+| Capa | Qué se usa |
+|---|---|
+| IA | [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) con [sentence-transformers](https://sbert.net), [Transformers](https://huggingface.co/docs/transformers) y [PyTorch](https://pytorch.org) (+ torchvision). bfloat16 en GPU (CUDA o Apple Silicon) y float32 en CPU |
+| Datos | [SQLite](https://sqlite.org) (el `sqlite3` de Python) con la extensión [sqlite-vec](https://github.com/asg017/sqlite-vec): una tabla virtual `vec0` con distancia coseno. Sin servidor de base de datos |
+| Imágenes | [Pillow](https://python-pillow.org) y [pillow-heif](https://github.com/bigcat88/pillow_heif) (para las fotos HEIC del iPhone) |
+| Backend | [FastAPI](https://fastapi.tiangolo.com) servido con [Uvicorn](https://www.uvicorn.org); la actualización de fotos corre en un hilo aparte y la web consulta su progreso |
+| Frontend | HTML, CSS y **JavaScript puro, sin frameworks ni paso de compilación**: rejilla justificada solo con CSS, tema claro y oscuro con variables CSS, iconos SVG de [Lucide](https://lucide.dev) en línea y la fuente [Inter](https://rsms.me/inter/) servida en local (sin CDN) |
+| Proyecto | Python 3.11 o superior gestionado con [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`) |
 
 ## Requisitos
 
 - [uv](https://docs.astral.sh/uv/)
-- Unos 2 GB libres para el modelo, que se descarga la primera vez
+- Unos 2 GB libres para el modelo, que se descarga solo de Hugging Face la primera vez (no hace falta cuenta ni aceptar ninguna licencia)
 - Mac con Apple Silicon, GPU NVIDIA o, más despacio, solo CPU
 
 ## Empezar
@@ -28,9 +92,18 @@ uv run photosearch serve                    # http://127.0.0.1:8000
 
 Pon tus fotos dentro de `fotos/`, organizadas en las subcarpetas que quieras. En la base de datos se guardan rutas relativas con `/` (`fotos/viajes/playa.jpg`), que valen igual en Linux, macOS y Windows. Por eso hay que lanzar `index` y `serve` desde la carpeta que contiene `fotos/` y `data/`.
 
-Si añades, borras o mueves fotos, pulsa **Actualizar fotos** en la web (verás una barra de progreso) o relanza `uv run photosearch index`: se indexan las nuevas y se quitan del índice las que ya no están, con sus miniaturas.
+`fotos/` y `data/` (el índice y las miniaturas) están en `.gitignore`: tus fotos nunca se suben al repositorio.
 
-En la web puedes buscar mientras escribes, abrir una foto a pantalla completa (pasa a la anterior o la siguiente con las flechas, las teclas ← →, la rueda del ratón o deslizando el dedo; amplía con Ctrl + rueda, pellizcando o con doble clic, y arrastra para moverte por la foto ampliada; Esc o «Cerrar» vuelve a las miniaturas) y pedir «más como esta», o arrastrar una imagen desde el escritorio para encontrar las parecidas. A la izquierda tienes el árbol de carpetas de `fotos/` (en el móvil, se abre con ☰): pulsa una para ver sus fotos, ordenadas por fecha. Las fotos se colocan en una rejilla justificada, sin recortarlas, y las recientes y las carpetas se agrupan por meses. Arriba a la derecha eliges el tema: claro, oscuro o automático (como el sistema). Las búsquedas traen todas las fotos ordenadas de más a menos parecida, y se van pintando al bajar; con el deslizador «Parecido mínimo» escondes las que se parecen poco. Las recientes también se van cargando al bajar, de 60 en 60. El indexado solo procesa las fotos nuevas, así que puedes relanzarlo (o pulsar «Actualizar fotos») cuando añadas más.
+Si añades, borras o mueves fotos, pulsa **Actualizar fotos** en la web (verás una barra de progreso) o relanza `uv run photosearch index`. Solo se procesan las fotos nuevas, y se quitan del índice las que ya no están, con sus miniaturas.
+
+Opciones útiles:
+
+```bash
+uv run photosearch serve --port 8080         # otro puerto
+uv run photosearch --data otra-base index    # índice y miniaturas en otra carpeta (va antes del comando)
+```
+
+El servidor escucha solo en `127.0.0.1`, así que la web solo se abre desde el mismo ordenador.
 
 ## El manual del código
 
@@ -84,13 +157,15 @@ Con la configuración por defecto del modelo (float32 y 280 tokens) indexaba a 3
 
 - No sabe contar: «tres personas» puede devolver tres tenedores.
 - Entiende mal las negaciones: con «playa sin gente» se cuela alguna playa con gente.
-- Siempre devuelve resultados, aunque no haya nada parecido. La puntuación se mueve en una franja estrecha (de 0,60 a 0,75), así que importa más el orden y la distancia entre el primer resultado y el resto que el número en sí.
+- Siempre devuelve resultados, aunque no haya nada parecido. La puntuación se mueve en una franja estrecha (de 0,50 a 0,75), así que importa más el orden y la distancia entre el primer resultado y el resto que el número en sí.
 
 ## Créditos
 
-Las fotos de ejemplo son de [Unsplash](https://unsplash.com/license) y se descargan desde [Lorem Picsum](https://picsum.photos).
-
-La web usa los iconos de [Lucide](https://lucide.dev) (licencia ISC) y la fuente [Inter](https://rsms.me/inter/) (SIL Open Font License; el texto está en `src/photosearch/static/fonts/OFL.txt`).
+- **Proyecto original:** [local-photo-search](https://github.com/devexpert-io/local-photo-search), de Antonio Leiva / [DevExpert](https://devexpert.io), con su [vídeo explicativo](https://www.youtube.com/watch?v=ZLP-49T5gW4).
+- **Modelo:** [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), de Google (licencia Apache 2.0). No viene en el repositorio: se descarga al usarlo por primera vez.
+- **Búsqueda vectorial:** [sqlite-vec](https://github.com/asg017/sqlite-vec), de Alex Garcia (licencias MIT y Apache 2.0).
+- **Fotos de ejemplo:** [Unsplash](https://unsplash.com/license), descargadas desde [Lorem Picsum](https://picsum.photos).
+- **Web:** iconos de [Lucide](https://lucide.dev) (licencia ISC) y fuente [Inter](https://rsms.me/inter/) (SIL Open Font License; el texto está en `src/photosearch/static/fonts/OFL.txt`).
 
 ## Licencia
 

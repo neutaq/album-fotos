@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>readme_capturas.py en detalle · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">scripts/readme_capturas.py · explicación detallada</p>
+<h1><code>readme_capturas.py</code>, línea a línea</h1>
+<p class="lede">Un script de 185 líneas que monta un entorno de usar y tirar: carpetas temporales, cambiar de carpeta de trabajo, lanzar otro proceso y esperarlo, reintentos con plazo, comprobar un puerto, <code>try</code>/<code>finally</code> y el producto de matrices de NumPy para clasificar.</p>
+<ul class="tags">
+  <li>Path.resolve</li><li>tempfile</li><li>os.chdir</li><li>subprocess.Popen</li><li>time.monotonic</li><li>try/finally</li><li>socket</li><li>np.argmax</li><li>random.seed</li><li>**kwargs</li>
+</ul>
+
+<h2>1. Docstring, importaciones y constantes</h2>
+<figure class="code">
+<figcaption>líneas 1–42</figcaption>
+<pre data-start="1" data-hl="23-25,27-28,32"><code>"""Hace las capturas del README con una colección de ejemplo, nunca con tus fotos.
+
+    uv run --with playwright scripts/readme_capturas.py
+
+Copia las fotos de ejemplo (fotos/unsplash-*.jpg, de download_sample_photos.py) a una carpeta temporal,
+las indexa allí, arranca la web con ese índice y guarda siete capturas en docs/capturas/.
+"""
+
+import os
+import random
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+from playwright.sync_api import Page, sync_playwright
+
+from photosearch.db import connect
+from photosearch.embedder import Embedder
+from photosearch.indexer import index_folder
+
+SAMPLES = Path("fotos").resolve()
+OUT = Path("docs/capturas").resolve()
+PORT = 8765  # otro puerto, para no chocar con un photosearch serve abierto
+URL = f"http://127.0.0.1:{PORT}/"
+QUERY = "atardecer en la playa"
+FOLDERS = {  # carpeta → frase con la que el modelo decide qué fotos van en ella
+    "Animales": "un animal",
+    "Ciudades": "calles y edificios de una ciudad",
+    "Naturaleza/Bosque": "un bosque con árboles",
+    "Naturaleza/Montaña": "montañas",
+    "Naturaleza/Playa": "playa y mar",
+    "Personas": "retrato de una persona",
+    "Varios": "un objeto",
+}
+DESKTOP = {"viewport": {"width": 1440, "height": 900}}
+MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}</code></pre>
+</figure>
+<dl class="lines">
+  <dt>1–7</dt>
+  <dd><p>El docstring del módulo dice cómo se ejecuta. <code>uv run --with playwright</code> usa el entorno del proyecto (con <code>photosearch</code>, el modelo y NumPy) y le suma Playwright solo para esta ejecución, sin añadirlo a <code>pyproject.toml</code>. Por eso este script <strong>no</strong> lleva la cabecera PEP 723 de <code>manual_pdf.py</code>: con ella, <code>uv</code> montaría un entorno aislado sin <code>photosearch</code>.</p></dd>
+  <dt>9–18</dt>
+  <dd><p>Todo de la biblioteca estándar: <code>os</code> para cambiar de carpeta, <code>socket</code> para comprobar el puerto, <code>tempfile</code> para la carpeta temporal, <code>subprocess</code> para lanzar el servidor, <code>urllib.request</code> para preguntarle si ya responde y <code>datetime</code>/<code>timedelta</code> para inventar fechas.</p></dd>
+  <dt>21</dt>
+  <dd><p>Se importa <code>Page</code> solo para las anotaciones de tipo (<code>page: Page</code>). No cambia nada al ejecutar, pero el editor puede autocompletar sus métodos.</p></dd>
+  <dt>23–25</dt>
+  <dd><p>Importaciones del propio proyecto. Funcionan porque <code>uv run</code> instala el paquete <code>photosearch</code> en el entorno: da igual que el script esté en <code>scripts/</code> y no dentro de <code>src/</code>.</p></dd>
+  <dt>27–28</dt>
+  <dd><p><code>resolve()</code> convierte la ruta relativa en absoluta <strong>en ese momento</strong>, cuando la carpeta de trabajo todavía es la raíz del proyecto. Más tarde el script hace <code>os.chdir</code> a la carpeta temporal y <code>Path("fotos")</code> ya señalaría otra cosa.</p></dd>
+  <dt>29–30</dt>
+  <dd><p>El puerto va en su propia constante para usarlo en la URL y al lanzar el servidor (línea 170) sin repetir el número.</p></dd>
+  <dt>32–40</dt>
+  <dd><p>Un diccionario carpeta → frase. Desde Python 3.7, los diccionarios conservan el orden de inserción, y el script cuenta con ello: la posición de cada frase en <code>FOLDERS.values()</code> coincide con la de su carpeta en <code>list(FOLDERS)</code>. Las barras de <code>"Naturaleza/Bosque"</code> crean subcarpetas.</p></dd>
+  <dt>41–42</dt>
+  <dd><p>Opciones para <code>browser.new_context()</code> guardadas en diccionarios. En la línea 99 se pasan con <code>**options</code>, que reparte cada clave como un argumento con nombre.</p></dd>
+</dl>
+
+<h2>2. <code>build_demo()</code>: indexar y clasificar</h2>
+<figure class="code">
+<figcaption>líneas 45–72</figcaption>
+<pre data-start="45" data-hl="47-49,56,60,63,65-66"><code>def build_demo() -&gt; None:
+    """Indexa las fotos de ejemplo en la carpeta actual y las reparte por temas, con fechas inventadas."""
+    samples = sorted(SAMPLES.glob("unsplash-*.jpg"))
+    if not samples:
+        raise SystemExit("No hay fotos de ejemplo: lanza antes uv run scripts/download_sample_photos.py")
+    Path("fotos").mkdir()
+    for photo in samples:
+        shutil.copy2(photo, "fotos")
+
+    embedder = Embedder()
+    index_folder(Path("fotos"), Path("data"), embedder=embedder)
+    topics = np.stack([embedder.embed_query(text) for text in FOLDERS.values()])
+
+    random.seed(7)  # siempre las mismas fechas, para que las capturas no cambien sin motivo
+    db = connect("data/photos.db")
+    rows = db.execute("SELECT id, path, embedding FROM photos JOIN photo_vectors ON photo_id = id").fetchall()
+    for row in rows:
+        vector = np.frombuffer(row["embedding"], dtype=np.float32)
+        folder = Path("fotos", list(FOLDERS)[int(np.argmax(topics @ vector))])  # el tema más parecido
+        folder.mkdir(parents=True, exist_ok=True)
+        path = Path(row["path"]).rename(folder / Path(row["path"]).name)
+        taken_at = datetime(2025, 3, 1) + timedelta(days=635 * random.random())  # de marzo de 2025 a noviembre de 2026
+        db.execute(
+            "UPDATE photos SET path = ?, taken_at = ? WHERE id = ?",
+            (path.as_posix(), taken_at.isoformat(timespec="seconds"), row["id"]),
+        )
+    db.commit()
+    db.close()</code></pre>
+</figure>
+<dl class="lines">
+  <dt>47–49</dt>
+  <dd><p><code>glob("unsplash-*.jpg")</code> solo mira la raíz de <code>fotos/</code>, no las subcarpetas, y solo los nombres que pone <code>download_sample_photos.py</code>. Es lo que garantiza que ninguna foto tuya entre en la colección. Una lista vacía es falsa, así que <code>if not samples</code> detecta que no hay fotos de ejemplo y para con un mensaje que dice qué hacer.</p></dd>
+  <dt>50–52</dt>
+  <dd><p>Aquí la carpeta de trabajo ya es la temporal (lo hace <code>main()</code>), así que <code>"fotos"</code> es <code>&lt;temporal&gt;/fotos</code>. <code>shutil.copy2</code> copia también la fecha de modificación; si el destino es una carpeta, conserva el nombre.</p></dd>
+  <dt>54–55</dt>
+  <dd><p>El modelo se carga una vez y se le pasa a <code>index_folder()</code>, que acepta uno ya cargado (es lo que hace el servidor). Si no, lo cargaría por su cuenta y habría que cargarlo otra vez en la línea 56.</p></dd>
+  <dt>56</dt>
+  <dd><p>Una comprensión de lista genera un vector por frase y <code>np.stack</code> los apila en una matriz de 7 × 768: una fila por carpeta.</p></dd>
+  <dt>58</dt>
+  <dd><p><code>random.seed(7)</code> fija el punto de partida del generador de números aleatorios. Con la misma semilla, <code>random.random()</code> devuelve siempre la misma secuencia, así que las fechas inventadas son las mismas en cada ejecución.</p></dd>
+  <dt>59–60</dt>
+  <dd><p>Se usa <code>connect()</code> de <code>db.py</code>, que ya carga sqlite-vec: sin la extensión, SQLite no sabría leer la tabla virtual <code>photo_vectors</code>. El <code>JOIN</code> trae cada foto con su vector en una sola consulta, y <code>fetchall()</code> lo lee todo antes del bucle, porque dentro se modifica la misma tabla.</p></dd>
+  <dt>62</dt>
+  <dd><p>sqlite-vec guarda el vector como bytes: 768 números <code>float32</code> de 4 bytes cada uno. <code>np.frombuffer</code> los interpreta como un array sin copiarlos.</p></dd>
+  <dt>63</dt>
+  <dd>
+    <p>La clasificación entera en una línea. <code>topics @ vector</code> es un producto de matriz por vector: da 7 números, la similitud coseno de la foto con cada frase (los vectores están normalizados). <code>np.argmax</code> devuelve la posición del mayor, y con ella se saca el nombre de la carpeta de <code>list(FOLDERS)</code>.</p>
+    <p><code>int(...)</code> convierte el entero de NumPy en un <code>int</code> de Python, que es lo que espera el índice de una lista. <code>Path("fotos", "Naturaleza/Playa")</code> une las partes como <code>/</code>.</p>
+  </dd>
+  <dt>64</dt>
+  <dd><p><code>parents=True</code> crea también <code>Naturaleza/</code> si no existe, y <code>exist_ok=True</code> evita el error cuando la carpeta ya está creada por una foto anterior.</p></dd>
+  <dt>65</dt>
+  <dd><p><code>Path.rename()</code> mueve el fichero y devuelve la ruta nueva (desde Python 3.8), que se guarda en <code>path</code>.</p></dd>
+  <dt>66</dt>
+  <dd><p>Sumar un <code>timedelta</code> a un <code>datetime</code> da otra fecha. <code>random.random()</code> va de 0 a 1, así que se suma entre 0 y 635 días (con fracciones, es decir, también horas y minutos) al 1 de marzo de 2025.</p></dd>
+  <dt>67–70</dt>
+  <dd><p>SQL con parámetros <code>?</code>, como en todo el proyecto. <code>as_posix()</code> escribe la ruta con <code>/</code> también en Windows, que es el formato de <code>photos.path</code>. <code>isoformat(timespec="seconds")</code> da <code>2025-05-17T08:41:09</code>, sin microsegundos, igual que las fechas EXIF que guarda el indexador.</p></dd>
+  <dt>71–72</dt>
+  <dd><p>Sin <code>commit()</code>, los cambios se perderían al cerrar. Se cierra la conexión para que el servidor, otro proceso, encuentre la base de datos libre.</p></dd>
+</dl>
+
+<h2>3. <code>wait_for_server()</code>: reintentar con un plazo</h2>
+<figure class="code">
+<figcaption>líneas 75–85</figcaption>
+<pre data-start="75" data-hl="76-78,81,83"><code>def wait_for_server(server: subprocess.Popen, seconds: int = 120) -&gt; None:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() &lt; deadline:
+        if server.poll() is not None:
+            raise SystemExit("El servidor se ha cerrado al arrancar")
+        try:
+            urllib.request.urlopen(URL + "api/folders")
+            return
+        except OSError:  # todavía cargando el modelo
+            time.sleep(1)
+    raise SystemExit(f"El servidor no responde en {URL}")</code></pre>
+</figure>
+<dl class="lines">
+  <dt>76</dt>
+  <dd><p><code>time.monotonic()</code> es un reloj que solo avanza. A diferencia de <code>time.time()</code>, no salta si el sistema cambia la hora, así que es el adecuado para medir plazos.</p></dd>
+  <dt>78–79</dt>
+  <dd><p><code>poll()</code> mira si el proceso ha terminado sin esperarlo: devuelve <code>None</code> si sigue vivo, o su código de salida si ya acabó. Un servidor que ha terminado no va a responder nunca, así que no tiene sentido seguir esperando.</p></dd>
+  <dt>80–84</dt>
+  <dd><p>Si el servidor aún no escucha, <code>urlopen</code> lanza <code>URLError</code>, que es una subclase de <code>OSError</code>; capturando <code>OSError</code> se cubren también los cortes de conexión. El <code>return</code> dentro del <code>try</code> sale de la función en cuanto hay respuesta.</p></dd>
+  <dt>85</dt>
+  <dd><p>Solo se llega aquí si el bucle agota el plazo. <code>SystemExit</code> termina el programa con ese mensaje, pero antes se ejecuta el <code>finally</code> de <code>main()</code>, que para el servidor.</p></dd>
+</dl>
+
+<h2>4. Ayudantes de Playwright</h2>
+<figure class="code">
+<figcaption>líneas 88–121</figcaption>
+<pre data-start="88" data-hl="91-94,99-100,113,120"><code>def ready(page: Page) -&gt; None:
+    """Espera a que se vean las miniaturas de la primera pantalla."""
+    page.wait_for_load_state("networkidle")
+    page.wait_for_function("""() =&gt; {
+        const visible = [...document.querySelectorAll("#grid img")].filter((img) =&gt; img.getBoundingClientRect().top &lt; innerHeight);
+        return visible.length &gt; 0 &amp;&amp; visible.every((img) =&gt; img.complete);
+    }""")
+    page.wait_for_timeout(700)  # el fundido de las miniaturas al aparecer
+
+
+def open_page(browser, theme: str, options: dict) -&gt; Page:
+    context = browser.new_context(**options)
+    context.add_init_script(f"localStorage.setItem('theme', '{theme}')")  # el tema que la web recuerda
+    page = context.new_page()
+    page.goto(URL)
+    ready(page)
+    return page
+
+
+def open_folder(page: Page, name: str) -&gt; None:
+    page.locator("#tree summary", has_text=name).first.click()
+    ready(page)
+
+
+def search(page: Page, text: str) -&gt; None:
+    for query in (text + " ", text):  # la primera calienta el modelo; la segunda enseña el tiempo real
+        page.fill("#query", query)
+        page.wait_for_timeout(1500)
+    ready(page)
+
+
+def shot(page: Page, name: str) -&gt; None:
+    page.screenshot(path=OUT / f"{name}.jpg", type="jpeg", quality=82)
+    print(f"  docs/capturas/{name}.jpg")</code></pre>
+</figure>
+<dl class="lines">
+  <dt>90</dt>
+  <dd><p><code>networkidle</code> espera a que no haya peticiones en marcha durante medio segundo: la API ha respondido y las miniaturas han llegado.</p></dd>
+  <dt>91–94</dt>
+  <dd><p><code>wait_for_function</code> ejecuta una función de JavaScript en la página una y otra vez hasta que devuelve algo verdadero. Va en una cadena de triples comillas porque ocupa varias líneas. Comprueba que las imágenes de la rejilla que se ven en pantalla (<code>top &lt; innerHeight</code>) han terminado de cargar (<code>complete</code>).</p></dd>
+  <dt>95</dt>
+  <dd><p>Una pausa fija para el fundido con el que aparecen las miniaturas. Es la única espera que no se puede detectar de otra forma sencilla.</p></dd>
+  <dt>98</dt>
+  <dd><p><code>browser</code> va sin anotación de tipo para no importar otra clase de Playwright solo para eso.</p></dd>
+  <dt>99–100</dt>
+  <dd><p>Un <strong>contexto</strong> es como una ventana de incógnito: sus cookies y su <code>localStorage</code> no se mezclan con los de otros contextos. <code>add_init_script</code> ejecuta un trozo de JavaScript al empezar cada página, antes que los scripts de la web, así que cuando <code>index.html</code> lee el tema guardado, ya está ahí. Las llaves de la f-string meten el tema dentro de las comillas simples de JavaScript.</p></dd>
+  <dt>108</dt>
+  <dd><p><code>locator(…, has_text=…)</code> busca un <code>&lt;summary&gt;</code> del árbol que contenga ese texto, y <code>.first</code> se queda con el primero, por si hubiera varios.</p></dd>
+  <dt>113</dt>
+  <dd><p>Se recorre una tupla de dos textos casi iguales. El primero, con un espacio al final, lanza una búsqueda que calienta el modelo; el segundo es distinto, así que la web vuelve a buscar, y esta vez el tiempo que enseña es el de una búsqueda normal.</p></dd>
+  <dt>120</dt>
+  <dd><p>JPEG con calidad 82 en vez de PNG: las capturas llenas de fotos ocupan unas cinco veces menos y la diferencia no se nota.</p></dd>
+</dl>
+
+<h2>5. <code>take_screenshots()</code>: el guion</h2>
+<figure class="code">
+<figcaption>líneas 124–151</figcaption>
+<pre data-start="124" data-hl="125,127,137,146"><code>def take_screenshots() -&gt; None:
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for theme, suffix in (("dark", "oscuro"), ("light", "claro")):
+            page = open_page(browser, theme, DESKTOP)
+            open_folder(page, "Naturaleza")  # abre la carpeta para que se vean sus hijas
+            open_folder(page, "Playa")
+            shot(page, f"carpetas-{suffix}")
+            page.click("#all")
+            ready(page)
+            page.click("#scores")
+            search(page, QUERY)
+            shot(page, f"busqueda-{suffix}")
+            page.context.close()
+
+        page = open_page(browser, "dark", DESKTOP)
+        search(page, QUERY)
+        page.locator("#grid .card").first.click()
+        page.wait_for_timeout(1200)  # la animación del visor y la foto original
+        shot(page, "visor")
+        page.context.close()
+
+        page = open_page(browser, "light", MOBILE)
+        shot(page, "movil-inicio")
+        page.click("#menu")
+        page.wait_for_timeout(600)  # el panel entra deslizándose
+        shot(page, "movil-carpetas")
+        browser.close()</code></pre>
+</figure>
+<dl class="lines">
+  <dt>125–126</dt>
+  <dd><p><code>sync_playwright()</code> se usa como gestor de contexto: al salir del <code>with</code> se cierra Playwright y el proceso del navegador, aunque haya un error.</p></dd>
+  <dt>127</dt>
+  <dd><p>Bucle sobre una tupla de tuplas que se desempaqueta en dos variables: el valor que entiende la web (<code>"dark"</code>) y el sufijo en español para el nombre del fichero (<code>"oscuro"</code>).</p></dd>
+  <dt>132–134</dt>
+  <dd><p>Primero se vuelve a «Todas las fotos» para que no quede ninguna carpeta marcada en el árbol, y luego se activan las puntuaciones para que la captura de la búsqueda las enseñe.</p></dd>
+  <dt>137</dt>
+  <dd><p><code>page.context</code> es el contexto en el que vive la página. Cerrarlo cierra también la página y borra su <code>localStorage</code>, así que la siguiente captura empieza limpia.</p></dd>
+  <dt>141</dt>
+  <dd><p>Abre en el visor la primera foto de la búsqueda, la que más se parece a «atardecer en la playa».</p></dd>
+  <dt>146</dt>
+  <dd><p>El mismo <code>open_page</code> con otras opciones: <code>MOBILE</code> pone una pantalla de 390 × 844, <code>is_mobile</code> y pantalla táctil, así que se aplican los estilos del móvil.</p></dd>
+</dl>
+
+<h2>6. <code>port_is_free()</code> y <code>main()</code>: preparar y recoger</h2>
+<figure class="code">
+<figcaption>líneas 154–185</figcaption>
+<pre data-start="154" data-hl="155-156,160-161,164-167,177-181,184"><code>def port_is_free() -&gt; bool:
+    with socket.socket() as sock:
+        return sock.connect_ex(("127.0.0.1", PORT)) != 0  # 0: alguien ha contestado
+
+
+def main() -&gt; None:
+    if not port_is_free():  # si no, las capturas podrían salir de otra web, con otras fotos
+        raise SystemExit(f"Ya hay algo escuchando en el puerto {PORT}: ciérralo antes")
+    OUT.mkdir(parents=True, exist_ok=True)
+    home = Path.cwd()
+    with tempfile.TemporaryDirectory() as demo:
+        os.chdir(demo)  # el índice guarda rutas relativas a la carpeta de trabajo
+        server = None
+        try:
+            build_demo()
+            server = subprocess.Popen(
+                [shutil.which("photosearch"), "serve", "--port", str(PORT)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            wait_for_server(server)
+            print("Capturas:")
+            take_screenshots()
+        finally:
+            if server:
+                server.terminate()
+                server.wait()
+            os.chdir(home)  # Windows no deja borrar la carpeta en la que se está
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+</figure>
+<dl class="lines">
+  <dt>155–156</dt>
+  <dd><p>Un <code>socket</code> es el extremo de una conexión de red. <code>connect_ex</code> intenta conectar con el puerto y, en vez de lanzar una excepción como <code>connect</code>, devuelve un número: <code>0</code> si alguien ha contestado y un código de error si no. El <code>with</code> cierra el socket al terminar.</p></dd>
+  <dt>160–161</dt>
+  <dd><p>Si el puerto está ocupado, el script para antes de crear nada. Sin esta comprobación, <code>wait_for_server()</code> podría recibir la respuesta de esa otra web (que quizá enseña tus fotos) antes de que arranque el servidor de ejemplo, y las capturas saldrían de ella.</p></dd>
+  <dt>163</dt>
+  <dd><p>Se guarda la carpeta del proyecto para volver a ella al final.</p></dd>
+  <dt>164</dt>
+  <dd><p><code>TemporaryDirectory()</code> crea una carpeta con un nombre único en la carpeta temporal del sistema (<code>/tmp</code> en Linux) y, como gestor de contexto, da su ruta como texto en <code>demo</code> y la borra entera al salir del <code>with</code>.</p></dd>
+  <dt>165</dt>
+  <dd><p><code>os.chdir</code> cambia la carpeta de trabajo de todo el proceso. Hace falta porque <code>index_folder()</code> guarda las rutas relativas a ella y exige que la carpeta de fotos esté dentro.</p></dd>
+  <dt>166</dt>
+  <dd><p><code>server</code> empieza en <code>None</code> para que el <code>finally</code> sepa si llegó a arrancar: si <code>build_demo()</code> falla, no hay servidor que parar.</p></dd>
+  <dt>169–173</dt>
+  <dd><p><code>Popen</code> lanza un proceso y <strong>no espera</strong> a que termine, a diferencia de <code>subprocess.run</code>. El nuevo proceso hereda la carpeta de trabajo (la temporal), así que el servidor usa <code>fotos/</code> y <code>data/</code> de la colección de ejemplo. <code>shutil.which</code> busca el ejecutable <code>photosearch</code> en el <code>PATH</code>, donde <code>uv run</code> ha puesto el del entorno. Su salida se tira a <code>DEVNULL</code> para que el registro de peticiones no llene la terminal.</p></dd>
+  <dt>177–181</dt>
+  <dd><p><code>finally</code> se ejecuta siempre: si todo va bien, si hay una excepción o si alguien pulsa Ctrl + C. <code>terminate()</code> pide al servidor que se cierre y <code>wait()</code> espera a que lo haga. Después se vuelve a la carpeta del proyecto, porque Windows no deja borrar una carpeta que es la de trabajo de un proceso.</p></dd>
+  <dt>184–185</dt>
+  <dd><p>El cuerpo solo se ejecuta al lanzar el fichero, no si otro código lo importa.</p></dd>
+</dl>
+
+<h2>Qué pasaría si…</h2>
+<ul>
+  <li><strong>…no has descargado las fotos de ejemplo</strong>: la línea 49 para el programa con «No hay fotos de ejemplo: lanza antes uv run scripts/download_sample_photos.py». La carpeta temporal se borra igual.</li>
+  <li><strong>…tienes <code>photosearch serve --port 8765</code> abierto</strong>: la línea 160 lo detecta y el script para con «Ya hay algo escuchando en el puerto 8765: ciérralo antes», sin hacer ninguna captura de esa web.</li>
+  <li><strong>…el servidor de ejemplo se cierra al arrancar</strong>: la línea 78 lo detecta con <code>poll()</code> y el script para con «El servidor se ha cerrado al arrancar», sin esperar los dos minutos.</li>
+  <li><strong>…lo lanzas con <code>uv run scripts/readme_capturas.py</code></strong>, sin <code>--with playwright</code>: falla en la línea 21 con <code>ModuleNotFoundError: No module named 'playwright'</code>.</li>
+  <li><strong>…quitas el <code>resolve()</code> de la línea 27</strong>: tras el <code>os.chdir</code>, <code>SAMPLES</code> apuntaría a la carpeta <code>fotos/</code> que acabas de crear (vacía) y no encontraría ninguna foto.</li>
+  <li><strong>…quitas el <code>db.commit()</code> de la línea 71</strong>: el servidor vería las rutas antiguas (<code>fotos/unsplash-7.jpg</code>), que ya no existen, el árbol solo tendría <code>fotos</code> y el visor no podría abrir las fotos.</li>
+</ul>
+
+<h2>Resumen de Python en este fichero</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Concepto</th><th>Dónde</th></tr>
+  <tr><td>Importar solo para anotaciones de tipo</td><td>21</td></tr>
+  <tr><td><code>Path.resolve()</code>: de relativa a absoluta</td><td>27–28</td></tr>
+  <tr><td>Diccionarios que conservan el orden</td><td>32–40, 56, 63</td></tr>
+  <tr><td><code>Path.glob</code> y lista vacía como falso</td><td>47–48</td></tr>
+  <tr><td><code>np.stack</code> con una comprensión de lista</td><td>56</td></tr>
+  <tr><td><code>random.seed</code>: aleatorio repetible</td><td>58</td></tr>
+  <tr><td><code>np.frombuffer</code>: bytes como array</td><td>62</td></tr>
+  <tr><td>Producto matricial <code>@</code> y <code>np.argmax</code></td><td>63</td></tr>
+  <tr><td><code>Path.rename()</code> devuelve la ruta nueva</td><td>65</td></tr>
+  <tr><td><code>datetime</code> + <code>timedelta</code></td><td>66</td></tr>
+  <tr><td><code>time.monotonic()</code> para plazos</td><td>76–77</td></tr>
+  <tr><td><code>return</code> dentro de <code>try</code> y jerarquía de excepciones</td><td>80–84</td></tr>
+  <tr><td>Desempaquetar un diccionario con <code>**</code></td><td>99</td></tr>
+  <tr><td>Desempaquetado en el <code>for</code></td><td>127</td></tr>
+  <tr><td>Gestores de contexto (<code>with</code>)</td><td>125, 164</td></tr>
+  <tr><td><code>os.chdir</code> y carpeta temporal</td><td>164–165</td></tr>
+  <tr><td><code>subprocess.Popen</code>, <code>poll</code>, <code>terminate</code> y <code>wait</code></td><td>78, 169–173, 179–180</td></tr>
+  <tr><td><code>try</code>/<code>finally</code></td><td>167–181</td></tr>
+  <tr><td><code>socket</code> y <code>connect_ex</code></td><td>155–156</td></tr>
+  <tr><td><code>if __name__ == "__main__"</code></td><td>184–185</td></tr>
+</table>
+</div>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

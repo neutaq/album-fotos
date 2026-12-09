@@ -62,7 +62,7 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
   </tr>
 </table>
 
-<sub>Las capturas usan solo las fotos de ejemplo de Unsplash, repartidas en carpetas por temas y con fechas de ejemplo.</sub>
+<sub>Las capturas usan solo las fotos de ejemplo de Unsplash, repartidas en carpetas por temas y con fechas de ejemplo. Se rehacen con <code>uv run --with playwright scripts/readme_capturas.py</code>.</sub>
 
 ## Tecnologías
 

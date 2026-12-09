@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>readme_capturas.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">scripts/readme_capturas.py · 185 líneas</p>
+<h1><code>readme_capturas.py</code></h1>
+<p class="lede">Hace las siete capturas del README con una colección de ejemplo montada en una carpeta temporal, para que en GitHub nunca aparezcan tus fotos.</p>
+<ul class="tags"><li>Playwright</li><li>carpeta temporal</li><li>subprocess</li><li>el modelo como clasificador</li><li>privacidad</li></ul>
+
+<h2>Dónde encaja</h2>
+<p>Vive en <code>scripts/</code>, como <code>download_sample_photos.py</code> y <code>manual_pdf.py</code>, y no forma parte del buscador. Escribe en <code>docs/capturas/</code>, que es de donde el README saca sus imágenes. A diferencia de <code>manual_pdf.py</code>, sí <strong>usa el paquete <code>photosearch</code></strong> (el modelo, la base de datos y el indexador), así que se ejecuta dentro del entorno del proyecto y se le añade Playwright solo para esa ejecución:</p>
+<pre class="shell">uv run --with playwright scripts/readme_capturas.py</pre>
+
+<div class="box warn">
+  <span class="label">El problema</span>
+  <p>Un README con capturas queda mucho mejor, pero las capturas son públicas. Si las haces con la web que usas a diario, salen tus fotos. Difuminarlas a mano es pesado y fácil de olvidar. Mejor que la web de las capturas <strong>no pueda ver</strong> tus fotos: otra carpeta de trabajo, otra base de datos y otro servidor.</p>
+</div>
+
+<h3>La idea en cuatro pasos</h3>
+<ol class="steps">
+  <li>Crear una carpeta temporal y copiar en ella las 400 fotos de ejemplo de Unsplash.</li>
+  <li>Indexarlas con el indexador de siempre y usar el propio modelo para repartirlas en carpetas por temas, con fechas inventadas para que se vean los meses.</li>
+  <li>Arrancar <code>photosearch serve</code> en esa carpeta, en el puerto 8765.</li>
+  <li>Abrir la web con Chromium (Playwright), hacer las capturas y, al terminar, parar el servidor y borrar la carpeta temporal.</li>
+</ol>
+
+<h2>Recorrido por el código</h2>
+
+<h3>Cabecera y constantes</h3>
+<figure class="code">
+<figcaption>líneas 1–42</figcaption>
+<pre data-start="1" data-hl="27-28,32-40"><code>"""Hace las capturas del README con una colección de ejemplo, nunca con tus fotos.
+
+    uv run --with playwright scripts/readme_capturas.py
+
+Copia las fotos de ejemplo (fotos/unsplash-*.jpg, de download_sample_photos.py) a una carpeta temporal,
+las indexa allí, arranca la web con ese índice y guarda siete capturas en docs/capturas/.
+"""
+
+import os
+import random
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+from playwright.sync_api import Page, sync_playwright
+
+from photosearch.db import connect
+from photosearch.embedder import Embedder
+from photosearch.indexer import index_folder
+
+SAMPLES = Path("fotos").resolve()
+OUT = Path("docs/capturas").resolve()
+PORT = 8765  # otro puerto, para no chocar con un photosearch serve abierto
+URL = f"http://127.0.0.1:{PORT}/"
+QUERY = "atardecer en la playa"
+FOLDERS = {  # carpeta → frase con la que el modelo decide qué fotos van en ella
+    "Animales": "un animal",
+    "Ciudades": "calles y edificios de una ciudad",
+    "Naturaleza/Bosque": "un bosque con árboles",
+    "Naturaleza/Montaña": "montañas",
+    "Naturaleza/Playa": "playa y mar",
+    "Personas": "retrato de una persona",
+    "Varios": "un objeto",
+}
+DESKTOP = {"viewport": {"width": 1440, "height": 900}}
+MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}</code></pre>
+</figure>
+<p><code>SAMPLES</code> y <code>OUT</code> se convierten en rutas absolutas con <code>resolve()</code> nada más empezar, porque después el script cambia de carpeta de trabajo y las rutas relativas dejarían de apuntar al proyecto. <code>FOLDERS</code> es la parte curiosa: cada carpeta lleva una frase, y el modelo decide qué fotos van en ella.</p>
+
+<h3>Montar la colección de ejemplo</h3>
+<figure class="code">
+<figcaption>líneas 45–72</figcaption>
+<pre data-start="45" data-hl="54-56,60-63"><code>def build_demo() -&gt; None:
+    """Indexa las fotos de ejemplo en la carpeta actual y las reparte por temas, con fechas inventadas."""
+    samples = sorted(SAMPLES.glob("unsplash-*.jpg"))
+    if not samples:
+        raise SystemExit("No hay fotos de ejemplo: lanza antes uv run scripts/download_sample_photos.py")
+    Path("fotos").mkdir()
+    for photo in samples:
+        shutil.copy2(photo, "fotos")
+
+    embedder = Embedder()
+    index_folder(Path("fotos"), Path("data"), embedder=embedder)
+    topics = np.stack([embedder.embed_query(text) for text in FOLDERS.values()])
+
+    random.seed(7)  # siempre las mismas fechas, para que las capturas no cambien sin motivo
+    db = connect("data/photos.db")
+    rows = db.execute("SELECT id, path, embedding FROM photos JOIN photo_vectors ON photo_id = id").fetchall()
+    for row in rows:
+        vector = np.frombuffer(row["embedding"], dtype=np.float32)
+        folder = Path("fotos", list(FOLDERS)[int(np.argmax(topics @ vector))])  # el tema más parecido
+        folder.mkdir(parents=True, exist_ok=True)
+        path = Path(row["path"]).rename(folder / Path(row["path"]).name)
+        taken_at = datetime(2025, 3, 1) + timedelta(days=635 * random.random())  # de marzo de 2025 a noviembre de 2026
+        db.execute(
+            "UPDATE photos SET path = ?, taken_at = ? WHERE id = ?",
+            (path.as_posix(), taken_at.isoformat(timespec="seconds"), row["id"]),
+        )
+    db.commit()
+    db.close()</code></pre>
+</figure>
+<div class="box ai">
+  <span class="label">El modelo como clasificador</span>
+  <p>Sin entrenar nada, un modelo de embeddings ya sirve para clasificar: conviertes el nombre de cada categoría en un vector (<code>embed_query</code>) y cada foto va a la categoría cuyo vector está más cerca. Es la misma búsqueda de siempre, pero al revés: en vez de buscar fotos para una frase, se busca la frase que mejor encaja con cada foto. Se llama <strong>clasificación zero-shot</strong>. No es perfecta: alguna foto cae en la carpeta que no toca, y por eso hay una carpeta «Varios» que recoge lo que no encaja en ninguna.</p>
+</div>
+<p>Las fotos ya están indexadas con su ruta antigua (<code>fotos/unsplash-7.jpg</code>), así que al moverlas se actualiza la ruta en la tabla <code>photos</code>. Los vectores y las miniaturas no cambian, porque van por <code>id</code>. Así el modelo solo pasa una vez por cada foto.</p>
+
+<h3>Esperar al servidor</h3>
+<figure class="code">
+<figcaption>líneas 75–85</figcaption>
+<pre data-start="75" data-hl="78-79,83-84"><code>def wait_for_server(server: subprocess.Popen, seconds: int = 120) -&gt; None:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() &lt; deadline:
+        if server.poll() is not None:
+            raise SystemExit("El servidor se ha cerrado al arrancar")
+        try:
+            urllib.request.urlopen(URL + "api/folders")
+            return
+        except OSError:  # todavía cargando el modelo
+            time.sleep(1)
+    raise SystemExit(f"El servidor no responde en {URL}")</code></pre>
+</figure>
+<p>El servidor tarda unos segundos en cargar el modelo. Mientras tanto, la conexión falla y se reintenta cada segundo. Si el proceso se cierra antes de responder (por ejemplo, porque falta algún fichero), se para enseguida en vez de esperar los dos minutos.</p>
+
+<h3>Ayudantes para manejar la web</h3>
+<figure class="code">
+<figcaption>líneas 88–121</figcaption>
+<pre data-start="88" data-hl="91-94,100,113"><code>def ready(page: Page) -&gt; None:
+    """Espera a que se vean las miniaturas de la primera pantalla."""
+    page.wait_for_load_state("networkidle")
+    page.wait_for_function("""() =&gt; {
+        const visible = [...document.querySelectorAll("#grid img")].filter((img) =&gt; img.getBoundingClientRect().top &lt; innerHeight);
+        return visible.length &gt; 0 &amp;&amp; visible.every((img) =&gt; img.complete);
+    }""")
+    page.wait_for_timeout(700)  # el fundido de las miniaturas al aparecer
+
+
+def open_page(browser, theme: str, options: dict) -&gt; Page:
+    context = browser.new_context(**options)
+    context.add_init_script(f"localStorage.setItem('theme', '{theme}')")  # el tema que la web recuerda
+    page = context.new_page()
+    page.goto(URL)
+    ready(page)
+    return page
+
+
+def open_folder(page: Page, name: str) -&gt; None:
+    page.locator("#tree summary", has_text=name).first.click()
+    ready(page)
+
+
+def search(page: Page, text: str) -&gt; None:
+    for query in (text + " ", text):  # la primera calienta el modelo; la segunda enseña el tiempo real
+        page.fill("#query", query)
+        page.wait_for_timeout(1500)
+    ready(page)
+
+
+def shot(page: Page, name: str) -&gt; None:
+    page.screenshot(path=OUT / f"{name}.jpg", type="jpeg", quality=82)
+    print(f"  docs/capturas/{name}.jpg")</code></pre>
+</figure>
+<p>Una captura hecha demasiado pronto sale con esqueletos grises en vez de miniaturas. <code>ready()</code> espera a que la red esté quieta y a que se hayan cargado todas las imágenes visibles. El tema se fija escribiendo en <code>localStorage</code> antes de que cargue la página, igual que si alguien lo hubiera elegido antes. Y la búsqueda se lanza dos veces porque la primera calienta el modelo y tarda más: así el tiempo que sale en la captura es el normal.</p>
+
+<h3>Las siete capturas</h3>
+<figure class="code">
+<figcaption>líneas 124–151</figcaption>
+<pre data-start="124" data-hl="127,139-141,146"><code>def take_screenshots() -&gt; None:
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for theme, suffix in (("dark", "oscuro"), ("light", "claro")):
+            page = open_page(browser, theme, DESKTOP)
+            open_folder(page, "Naturaleza")  # abre la carpeta para que se vean sus hijas
+            open_folder(page, "Playa")
+            shot(page, f"carpetas-{suffix}")
+            page.click("#all")
+            ready(page)
+            page.click("#scores")
+            search(page, QUERY)
+            shot(page, f"busqueda-{suffix}")
+            page.context.close()
+
+        page = open_page(browser, "dark", DESKTOP)
+        search(page, QUERY)
+        page.locator("#grid .card").first.click()
+        page.wait_for_timeout(1200)  # la animación del visor y la foto original
+        shot(page, "visor")
+        page.context.close()
+
+        page = open_page(browser, "light", MOBILE)
+        shot(page, "movil-inicio")
+        page.click("#menu")
+        page.wait_for_timeout(600)  # el panel entra deslizándose
+        shot(page, "movil-carpetas")
+        browser.close()</code></pre>
+</figure>
+<p>Cada captura empieza en un contexto de navegador nuevo, sin nada guardado de la anterior. Las de escritorio se hacen dos veces, en oscuro y en claro, porque el README elige una u otra según el tema de GitHub de quien lo lea (con <code>&lt;picture&gt;</code>). Las del móvil usan un tamaño de iPhone con <code>device_scale_factor=2</code>, como una pantalla retina.</p>
+
+<h3>Comprobar el puerto y el programa principal</h3>
+<figure class="code">
+<figcaption>líneas 154–185</figcaption>
+<pre data-start="154" data-hl="156,160-161,164-165,169-173,177-181"><code>def port_is_free() -&gt; bool:
+    with socket.socket() as sock:
+        return sock.connect_ex(("127.0.0.1", PORT)) != 0  # 0: alguien ha contestado
+
+
+def main() -&gt; None:
+    if not port_is_free():  # si no, las capturas podrían salir de otra web, con otras fotos
+        raise SystemExit(f"Ya hay algo escuchando en el puerto {PORT}: ciérralo antes")
+    OUT.mkdir(parents=True, exist_ok=True)
+    home = Path.cwd()
+    with tempfile.TemporaryDirectory() as demo:
+        os.chdir(demo)  # el índice guarda rutas relativas a la carpeta de trabajo
+        server = None
+        try:
+            build_demo()
+            server = subprocess.Popen(
+                [shutil.which("photosearch"), "serve", "--port", str(PORT)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            wait_for_server(server)
+            print("Capturas:")
+            take_screenshots()
+        finally:
+            if server:
+                server.terminate()
+                server.wait()
+            os.chdir(home)  # Windows no deja borrar la carpeta en la que se está
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+</figure>
+<p>Lo primero es comprobar que nadie escucha ya en el puerto 8765. Si hubiera otra web ahí (por ejemplo, un <code>photosearch serve --port 8765</code> con tus fotos), <code>wait_for_server()</code> recibiría su respuesta antes de que arrancara el servidor de ejemplo, y las capturas saldrían de esa web. Es una defensa de la privacidad, no un detalle técnico. Después, <code>tempfile.TemporaryDirectory()</code> crea la carpeta y la borra al salir del <code>with</code>, también si algo falla. El <code>finally</code> se asegura de parar el servidor y de volver a la carpeta del proyecto antes de ese borrado.</p>
+
+<h2>Pruébalo</h2>
+<pre class="shell">uv run scripts/download_sample_photos.py           # si aún no tienes las fotos de ejemplo
+uv run --with playwright scripts/readme_capturas.py
+# 0 fotos quitadas y 400 fotos nuevas en fotos
+#   400/400 · 34.6 fotos/s
+# Capturas:
+#   docs/capturas/carpetas-oscuro.jpg
+#   …</pre>
+<p>Tarda menos de un minuto con GPU. Después, <code>git diff --stat docs/capturas</code> te dice qué capturas han cambiado. Si Playwright dice que falta el navegador, ejecuta antes <code>uv run --with playwright playwright install chromium</code>.</p>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Cambia las frases de <code>FOLDERS</code> (por ejemplo, añade <code>"Comida": "comida en un plato"</code>) y mira cuántas fotos caen en cada carpeta. ¿Por qué una categoría puede quedarse casi vacía aunque haya fotos de ese tema?</li>
+  <li>Con <code>random.seed(7)</code>, las fechas inventadas salen siempre iguales. ¿Qué pasaría con el diff de git cada vez que regeneras las capturas si quitaras esa línea?</li>
+  <li>El script nunca toca <code>fotos/</code> ni <code>data/</code> del proyecto: solo lee las fotos de ejemplo. ¿Qué líneas garantizan que la web de las capturas no puede ver tus fotos aunque estén en la misma carpeta <code>fotos/</code>? (Busca el <code>glob</code>, el <code>os.chdir</code> y <code>port_is_free</code>.)</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

@@ -71,7 +71,7 @@ uv run --with playwright scripts/readme_capturas.py   # docs/capturas/: las capt
 - Los identificadores del código están en inglés (`embed_query`, `photo_id`, `pending`).
 - Comillas angulares para citar: «un perro en la playa», «más como esta».
 - Coma decimal en la prosa («1,6 GB», «0,60 a 0,75»). En el código, punto.
-- La historia de git empieza en un único commit, «Código origen de Antonio Leiva», en `main`. El trabajo propio va en ramas aparte.
+- La historia de git empieza en el commit «Código origen de Antonio Leiva», marcado con el tag `original`. `main` es la versión que se publica en GitHub: el trabajo nuevo va en ramas aparte (`feature/…`, `fix/…`, `docs/…`) y se lleva a `main` cuando está terminado.
 
 ### Código de la aplicación
 

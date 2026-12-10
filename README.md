@@ -103,7 +103,7 @@ uv run photosearch serve --port 8080         # otro puerto
 uv run photosearch --data otra-base index    # índice y miniaturas en otra carpeta (va antes del comando)
 ```
 
-El servidor escucha solo en `127.0.0.1`, así que la web solo se abre desde el mismo ordenador.
+El servidor escucha solo en `127.0.0.1`, así que la web solo se abre desde el mismo ordenador. Además rechaza las peticiones que lleguen con otro nombre de servidor o desde otra web, para que una página abierta en tu navegador no pueda leer tus fotos.
 
 ## El manual del código
 

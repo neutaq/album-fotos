@@ -35,7 +35,7 @@ requires-python = "&gt;=3.11"</code></pre>
 <figcaption>líneas 7–18</figcaption>
 <pre data-start="7"><code>dependencies = [
     "fastapi&gt;=0.142.2",
-    "pillow&gt;=11",
+    "pillow&gt;=13",  # las anteriores tienen vulnerabilidades conocidas
     "pillow-heif&gt;=1.8.0",
     "python-multipart&gt;=0.0.32",
     "sentence-transformers&gt;=6.1",
@@ -47,6 +47,11 @@ requires-python = "&gt;=3.11"</code></pre>
 ]</code></pre>
 </figure>
 <p><code>&gt;=</code> significa «esta versión o una más nueva». Las versiones exactas que se instalan de verdad están en <a href="uv-lock.html"><code>uv.lock</code></a>.</p>
+<p>El mínimo de <code>pillow</code> es la 13 por seguridad: Pillow abre todas tus fotos y cualquier imagen que arrastres a la web, y las versiones anteriores tienen decenas de vulnerabilidades conocidas al leer ficheros preparados a propósito. Con <code>uv.lock</code> ya se instala la buena, pero el mínimo protege también a quien instale el proyecto sin él.</p>
+<div class="box tip">
+  <span class="label">Revisa tus dependencias</span>
+  <p><code>pip-audit</code> compara las versiones exactas con las bases de datos públicas de vulnerabilidades (PyPI y OSV): <code>uv export --no-hashes --no-emit-project &gt; req.txt</code> y luego <code>uvx pip-audit --no-deps --disable-pip -r req.txt</code>. Para arreglarlo, <code>uv lock --upgrade-package pillow</code>. Mejor una versión con un par de semanas que una publicada ayer: las recién salidas son por donde se cuelan los ataques a la cadena de suministro.</p>
+</div>
 <div class="table-wrap">
 <table>
   <tr><th>Paquete</th><th>Para qué</th><th>Lo usa</th></tr>

@@ -185,6 +185,7 @@
   <tr><td>Búsqueda exacta (fuerza bruta)</td><td>Con pocas fotos comparar contra todas tarda milisegundos y no pierde resultados.</td><td>Índices aproximados (HNSW, IVF) para millones de vectores.</td></tr>
   <tr><td>70 tokens por imagen</td><td>Indexa unas 8 veces más rápido que con 280 y, para fotos, la calidad es casi igual.</td><td>Más tokens si importan detalles pequeños (texto en la imagen, documentos).</td></tr>
   <tr><td>El árbol de carpetas sale de la base de datos</td><td>Las rutas guardadas ya dicen dónde está cada foto. Solo aparece lo indexado, y el navegador no puede listar carpetas del disco.</td><td>Recorrer el disco en cada petición, o una tabla de carpetas aparte.</td></tr>
+  <tr><td>Solo escucha en <code>127.0.0.1</code> y comprueba <code>Host</code> y <code>Origin</code></td><td>Tus fotos no salen del ordenador: ni otra máquina, ni otra web abierta en tu navegador (DNS rebinding, CSRF) pueden leerlas o usar el servidor. Ver <a href="app.html">app.py</a>.</td><td>Usuario y contraseña, o un token en la URL como Jupyter.</td></tr>
   <tr><td>Web sin frameworks</td><td>Tres ficheros estáticos que sirve el propio FastAPI. Nada que compilar.</td><td>React, Vue, Svelte…</td></tr>
 </table>
 </div>

@@ -24,8 +24,13 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 async function load(url, options, describe, pages = null, dated = false) {
   const request = ++lastRequest;
-  const data = await fetch(url, options).then((response) => response.json());
+  const response = await fetch(url, options);
+  const data = await response.json();
   if (request !== lastRequest) return null;
+  if (!response.ok) { // p. ej., un fichero que no es una foto: se dice por qué y la rejilla se queda como estaba
+    status.textContent = data.detail ?? "No se ha podido buscar";
+    return null;
+  }
   nextPage = pages;
   render(data.results, data.total, dated);
   status.textContent = describe(data);

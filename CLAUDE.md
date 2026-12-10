@@ -28,7 +28,7 @@ src/photosearch/
   embedder.py   Paso 1: carga el modelo; embed_images() y embed_query()
   db.py         Paso 2: esquema (photos con path, taken_at y ratio = ancho/alto), add_photo(), search(), lecturas y árbol de carpetas (folder_tree, folder_photos)
   indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, rellena las proporciones que falten, procesa por lotes de 16 y crea miniaturas
-  app.py        Paso 4: API FastAPI y ficheros estáticos; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…
+  app.py        Paso 4: API FastAPI y ficheros estáticos, con defensas de Host, Origin y tamaño de subida; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…
   cli.py        comandos photosearch try | index | serve
   static/       index.html, app.js, style.css y fonts/ (Inter, con su licencia OFL)
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
@@ -57,6 +57,7 @@ uv run photosearch index                      # por defecto, fotos/ y sus subcar
 uv run photosearch serve                      # http://127.0.0.1:8000
 uv run python -m photosearch.db               # prueba de db.py sin modelo
 uv run scripts/manual_pdf.py                  # explicacion/manual.pdf: el manual entero, con enlaces internos e índice
+uv export --no-hashes --no-emit-project > /tmp/req.txt && uvx pip-audit --no-deps --disable-pip -r /tmp/req.txt   # vulnerabilidades conocidas
 uv run --with playwright scripts/readme_capturas.py   # docs/capturas/: las capturas del README, nunca con tus fotos
 ```
 
@@ -80,6 +81,9 @@ uv run --with playwright scripts/readme_capturas.py   # docs/capturas/: las capt
 - Las rutas de `photos.path` son relativas a la carpeta de trabajo y usan `/` (`fotos/viajes/playa.jpg`); las calcula `relative_path()` en `indexer.py`. Nunca se guardan rutas absolutas, para que la base de datos valga en Linux y en Windows y en un futuro ejecutable.
 - `index_folder()` lanza excepciones normales (`FileNotFoundError`, `ValueError`), nunca `SystemExit`: la usan la CLI (que las convierte en `SystemExit`) y el servidor (que las convierte en HTTP 400).
 - El servidor añade `Cache-Control: no-cache` a todas las respuestas (middleware `no_cache`), para que el navegador no use versiones viejas de `static/`.
+- Seguridad del servidor: `TrustedHostMiddleware` solo acepta los `Host` de `LOCAL_HOSTS` (`127.0.0.1` y `localhost`), contra el DNS rebinding, y el middleware `same_origin` rechaza con 403 los `POST` con un `Origin` ajeno (CSRF). Si algún día se escucha en otra dirección (`--host`), hay que añadirla a `LOCAL_HOSTS`.
+- Lo que llega del navegador no es de fiar: las subidas se leen con límite (`MAX_UPLOAD`) y un fichero que Pillow no abre da 400, no 500. La web enseña el `detail` de los errores en la barra de estado.
+- Antes de publicar, revisa las dependencias con `pip-audit` (ver «Comandos»). Al actualizar, mejor la versión más antigua que ya trae el arreglo que una publicada hace pocos días.
 - `DIMS` solo se define en `embedder.py`. Si cambia, hay que borrar `data/` y volver a indexar.
 - Si se añade una columna a `photos`, `connect()` la crea con `ALTER TABLE` cuando falte (como `ratio`), para no obligar a reindexar. `fill_ratios()` rellena `ratio` desde las miniaturas al arrancar el servidor y al indexar.
 - La web usa tokens de diseño en `:root` de `style.css`; el tema se elige con `data-theme` en `<html>` (`light`, `dark` o vacío = como el sistema) y se guarda en `localStorage`.

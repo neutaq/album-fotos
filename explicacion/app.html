@@ -11,10 +11,10 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/app.py · 139 líneas</p>
+<p class="crumb">src/photosearch/app.py · 159 líneas</p>
 <h1>Paso 4 · <code>app.py</code></h1>
 <p class="lede">El servidor web. Con FastAPI expone una pequeña API JSON para buscar y sirve la web estática y las miniaturas. Es donde el modelo y la base de datos se encuentran con el usuario.</p>
-<ul class="tags"><li>FastAPI</li><li>lifespan</li><li>hilos y locks</li><li>servir modelos</li><li>reindexar desde la web</li><li>tareas en segundo plano</li><li>middleware</li><li>árbol de carpetas</li></ul>
+<ul class="tags"><li>FastAPI</li><li>lifespan</li><li>hilos y locks</li><li>servir modelos</li><li>reindexar desde la web</li><li>tareas en segundo plano</li><li>middleware</li><li>seguridad en local</li><li>árbol de carpetas</li></ul>
 
 <h2>Dónde encaja</h2>
 <ul>
@@ -45,10 +45,12 @@
 
 <h3>Configuración global</h3>
 <figure class="code">
-<figcaption>líneas 18–26</figcaption>
-<pre data-start="18"><code>DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
+<figcaption>líneas 20–30</figcaption>
+<pre data-start="20"><code>DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
 PHOTOS_DIR = Path("fotos")
 STATIC_DIR = Path(__file__).parent / "static"
+LOCAL_HOSTS = ["127.0.0.1", "localhost"]  # los nombres con los que se abre la web en este ordenador
+MAX_UPLOAD = 50 * 1024 * 1024  # 50 MB: de sobra para una foto, y nadie llena la memoria con una subida
 (DATA_DIR / "thumbs").mkdir(parents=True, exist_ok=True)
 
 state: dict = {}
@@ -60,6 +62,7 @@ refresh_state: dict = {"running": False, "done": 0, "total": None, "result": Non
   <li><code>DATA_DIR</code> se lee de una <strong>variable de entorno</strong>. <code>cli.py</code> la rellena con la opción <code>--data</code>. Se hace así porque uvicorn importa este módulo por su nombre y no hay otra forma sencilla de pasarle argumentos.</li>
   <li><code>PHOTOS_DIR</code> es la carpeta que indexa el botón «Actualizar fotos». Es relativa, como las rutas de la base de datos: se busca en la carpeta desde la que arrancas el servidor.</li>
   <li><code>STATIC_DIR</code> se calcula relativo a <em>este fichero</em> (<code>__file__</code>), así funciona lances el servidor desde donde lo lances.</li>
+  <li><code>LOCAL_HOSTS</code> y <code>MAX_UPLOAD</code> son dos defensas: los únicos nombres de servidor que se aceptan y el tamaño máximo de una foto subida. Las vemos más abajo.</li>
   <li>Se crea <code>thumbs/</code> por adelantado porque <code>StaticFiles</code> (al final del fichero) falla si la carpeta no existe.</li>
   <li><code>state</code> es un diccionario donde se guardan la conexión y el modelo cuando arranca el servidor.</li>
   <li><code>model_lock</code> es un cerrojo: garantiza que solo una petición a la vez usa el modelo. Lo vemos abajo.</li>
@@ -69,8 +72,8 @@ refresh_state: dict = {"running": False, "done": 0, "total": None, "result": Non
 
 <h3>Cargar una vez, al arrancar</h3>
 <figure class="code">
-<figcaption>líneas 29–37</figcaption>
-<pre data-start="29"><code>@asynccontextmanager
+<figcaption>líneas 33–41</figcaption>
+<pre data-start="33"><code>@asynccontextmanager
 async def lifespan(app: FastAPI):
     state["db"] = store.connect(DATA_DIR / "photos.db")
     fill_ratios(state["db"], DATA_DIR / "thumbs")  # las fotos indexadas antes de guardar su proporción
@@ -81,29 +84,53 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)</code></pre>
 </figure>
 <p>El <strong>lifespan</strong> de FastAPI es una función que se ejecuta al arrancar (antes del <code>yield</code>) y al apagar (después). Es el lugar correcto para cargar recursos caros. Si el modelo se cargara dentro de cada endpoint, cada búsqueda tardaría segundos en lugar de milisegundos.</p>
-<p>La línea 32 aprovecha el arranque para una tarea de mantenimiento: si la base de datos es de antes de guardar la proporción de cada foto, <code>fill_ratios()</code> la saca de las miniaturas. Así la rejilla justificada de la web funciona sin volver a indexar.</p>
+<p>La línea 36 aprovecha el arranque para una tarea de mantenimiento: si la base de datos es de antes de guardar la proporción de cada foto, <code>fill_ratios()</code> la saca de las miniaturas. Así la rejilla justificada de la web funciona sin volver a indexar.</p>
 
 <div class="box ai">
   <span class="label">Concepto de IA · servir modelos</span>
   <p>Este es el patrón básico para servir un modelo en producción: cargarlo una vez en memoria y atender muchas peticiones con él. Servidores como vLLM, TGI o Triton hacen lo mismo a gran escala, y además agrupan peticiones concurrentes en lotes.</p>
 </div>
 
+<h3>Solo esta web, en este ordenador</h3>
+<figure class="code">
+<figcaption>líneas 42–50</figcaption>
+<pre data-start="42" data-hl="42,48"><code>app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)  # contra el DNS rebinding
+
+
+@app.middleware("http")
+async def same_origin(request: Request, call_next):
+    origin = request.headers.get("origin")  # el navegador dice desde qué web se envía la petición
+    if request.method == "POST" and origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return Response("Solo se aceptan peticiones de esta misma web", status_code=403)
+    return await call_next(request)</code></pre>
+</figure>
+<p>Un <strong>middleware</strong> es una función que envuelve <em>todas</em> las peticiones: la ve antes que los endpoints y puede dejarla pasar (<code>call_next</code>) o contestar ella misma. Aquí hay dos, y los dos protegen la misma idea: <strong>tus fotos solo las ve la web de tu ordenador</strong>.</p>
+<p>Que el servidor escuche solo en <code>127.0.0.1</code> (<a href="cli.html">cli.py</a>) impide entrar desde otra máquina, pero no basta. La web que lo visita es tu propio navegador, y en él puede haber abierta otra página, de cualquiera:</p>
+<ol class="steps">
+  <li><strong>Leer tus fotos (DNS rebinding).</strong> Una página de <code>atacante.example</code> no puede leer las respuestas de <code>127.0.0.1:8000</code>, porque el navegador separa los orígenes. Pero si su dueño hace que el nombre <code>atacante.example</code> pase a apuntar a <code>127.0.0.1</code>, para el navegador las peticiones son ahora del mismo origen y podría descargar todas tus fotos. Lo que la delata es la cabecera <code>Host</code>, que sigue diciendo <code>atacante.example</code>. <code>TrustedHostMiddleware</code> (línea 42) responde <strong>400</strong> a cualquier <code>Host</code> que no sea <code>127.0.0.1</code> o <code>localhost</code>, con el puerto que sea.</li>
+  <li><strong>Darle a los botones (CSRF).</strong> Aunque no pueda leer la respuesta, otra web sí puede <em>enviar</em> un <code>POST</code> a tu servidor: lanzar «Actualizar fotos» o subir imágenes. El navegador añade a esas peticiones la cabecera <code>Origin</code> con la web que las envía. <code>same_origin</code> (línea 48) compara su parte <code>servidor:puerto</code> (<code>urlsplit(origin).netloc</code>) con el <code>Host</code> y, si no coinciden, responde <strong>403 Forbidden</strong>. Las peticiones sin <code>Origin</code>, como las de <code>curl</code>, pasan: no vienen de una página web.</li>
+</ol>
+<div class="box warn">
+  <span class="label">Un servidor «local» también se defiende</span>
+  <p>Muchas herramientas de IA arrancan un servidor en tu ordenador. Ollama tuvo un fallo de DNS rebinding (CVE-2024-28224) y Jupyter Notebook tuvo que empezar a comprobar el <code>Host</code> por lo mismo: escuchar en <code>127.0.0.1</code> no bastaba. Si tu servidor da acceso a datos privados o a un modelo, comprueba siempre <code>Host</code> y <code>Origin</code>.</p>
+</div>
+
 <h3>Que el navegador no use una versión vieja de la web</h3>
 <figure class="code">
-<figcaption>líneas 40–44</figcaption>
-<pre data-start="40"><code>@app.middleware("http")
+<figcaption>líneas 53–57</figcaption>
+<pre data-start="53"><code>@app.middleware("http")
 async def no_cache(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-cache"  # el navegador pregunta siempre si hay una versión nueva
     return response</code></pre>
 </figure>
-<p>Un <strong>middleware</strong> es una función que envuelve <em>todas</em> las peticiones: recibe la petición, deja que FastAPI la atienda con <code>call_next</code> y puede retocar la respuesta antes de enviarla. Aquí añade la cabecera <code>Cache-Control: no-cache</code>.</p>
+<p>Este tercer middleware deja que FastAPI atienda la petición con <code>call_next</code> y retoca la respuesta antes de enviarla: le añade la cabecera <code>Cache-Control: no-cache</code>.</p>
 <p>Sin ella, el navegador puede guardar <code>index.html</code> o <code>app.js</code> y reutilizarlos durante días sin preguntar, así que no verías los cambios de la web (por ejemplo, un botón nuevo) hasta forzar la recarga. <code>no-cache</code> no significa «no guardes»: el navegador guarda el fichero, pero pregunta cada vez si ha cambiado. Si no ha cambiado, el servidor responde <strong>304 Not Modified</strong> sin reenviarlo, gracias a la etiqueta <code>ETag</code> que pone <code>StaticFiles</code>.</p>
 
 <h3>Respuesta común</h3>
 <figure class="code">
-<figcaption>líneas 47–50</figcaption>
-<pre data-start="47"><code>def respond(results: list[dict], start: float) -&gt; dict:
+<figcaption>líneas 60–63</figcaption>
+<pre data-start="60"><code>def respond(results: list[dict], start: float) -&gt; dict:
     for result in results:
         result["thumb"] = f"/thumbs/{result['id']}.jpg"
     return {"results": results, "ms": round((time.perf_counter() - start) * 1000)}</code></pre>
@@ -115,8 +142,8 @@ async def no_cache(request: Request, call_next):
 
 <h3>Buscar por texto</h3>
 <figure class="code">
-<figcaption>líneas 53–58</figcaption>
-<pre data-start="53" data-hl="56-57"><code>@app.get("/api/search")
+<figcaption>líneas 66–71</figcaption>
+<pre data-start="66" data-hl="69-70"><code>@app.get("/api/search")
 def search(q: str, k: int = 30) -&gt; dict:
     start = time.perf_counter()
     with model_lock:
@@ -129,8 +156,8 @@ def search(q: str, k: int = 30) -&gt; dict:
 
 <h3>«Más como esta»</h3>
 <figure class="code">
-<figcaption>líneas 61–67</figcaption>
-<pre data-start="61"><code>@app.get("/api/similar/{photo_id}")
+<figcaption>líneas 74–80</figcaption>
+<pre data-start="74"><code>@app.get("/api/similar/{photo_id}")
 def similar(photo_id: int, k: int = 30) -&gt; dict:
     start = time.perf_counter()
     vector = store.get_vector(state["db"], photo_id)  # ya está guardado: no hace falta el modelo
@@ -143,25 +170,33 @@ def similar(photo_id: int, k: int = 30) -&gt; dict:
 
 <h3>Buscar con una imagen subida</h3>
 <figure class="code">
-<figcaption>líneas 70–76</figcaption>
-<pre data-start="70"><code>@app.post("/api/search-by-image")
+<figcaption>líneas 83–95</figcaption>
+<pre data-start="83"><code>@app.post("/api/search-by-image")
 def search_by_image(file: UploadFile, k: int = 30) -&gt; dict:
     start = time.perf_counter()
-    image, _ = load_photo(io.BytesIO(file.file.read()))
+    data = file.file.read(MAX_UPLOAD + 1)  # un byte de más basta para saber si se pasa
+    if len(data) &gt; MAX_UPLOAD:
+        raise HTTPException(413, "La foto ocupa más de 50 MB")
+    try:
+        image, _ = load_photo(io.BytesIO(data))
+    except Exception:  # como en el indexador: un fichero dañado o que no es una foto
+        raise HTTPException(400, "No es una foto que se pueda abrir")
     with model_lock:
         vector = state["embedder"].embed_images([image])[0]
     return respond(store.search(state["db"], vector, k), start)</code></pre>
 </figure>
 <ul>
   <li><code>UploadFile</code> recibe un fichero enviado como <code>multipart/form-data</code> (por eso el proyecto depende de <code>python-multipart</code>).</li>
+  <li><code>read(MAX_UPLOAD + 1)</code> lee como mucho 50 MB y un byte. Si llega ese byte de más, la foto es demasiado grande y se responde <strong>413 Content Too Large</strong>, sin haber cargado en memoria un fichero de varios gigas.</li>
+  <li>Lo que llega del navegador no es de fiar: puede ser un PDF, un fichero roto o algo hecho a propósito para que Pillow falle. Si <code>load_photo()</code> no puede abrirlo, se responde <strong>400 Bad Request</strong> con un mensaje que la web enseña, en vez de un error 500. Es la misma idea que en <a href="indexer.html">indexer.py</a>, que se salta las fotos que no puede abrir.</li>
   <li><code>io.BytesIO</code> envuelve los bytes en un objeto que se comporta como un fichero, y así se puede reutilizar <code>load_photo()</code> tal cual: el mismo preprocesado que al indexar. Esto es importante, porque si la consulta se procesara distinto que las fotos indexadas, los vectores serían menos comparables.</li>
   <li><code>embed_images([image])[0]</code>: la función trabaja con listas, así que se le da una lista de un elemento y se coge la primera fila.</li>
 </ul>
 
 <h3>Las más recientes, las de una carpeta y el árbol</h3>
 <figure class="code">
-<figcaption>líneas 79–90</figcaption>
-<pre data-start="79" data-hl="79-85,88-90"><code>@app.get("/api/photos")
+<figcaption>líneas 98–109</figcaption>
+<pre data-start="98" data-hl="98-104,107-109"><code>@app.get("/api/photos")
 def latest(limit: int = 60, offset: int = 0, folder: str | None = None) -&gt; dict:
     if folder is not None:  # las de una carpeta del árbol, en vez de las más recientes
         return respond(store.folder_photos(state["db"], folder), time.perf_counter())
@@ -183,8 +218,8 @@ def folders() -&gt; dict:
 
 <h3>El original</h3>
 <figure class="code">
-<figcaption>líneas 93–104</figcaption>
-<pre data-start="93"><code>@app.get("/api/photos/{photo_id}/original")
+<figcaption>líneas 112–123</figcaption>
+<pre data-start="112"><code>@app.get("/api/photos/{photo_id}/original")
 def original(photo_id: int) -&gt; Response:
     photo = store.get_photo(state["db"], photo_id)
     if photo is None:
@@ -202,8 +237,8 @@ def original(photo_id: int) -&gt; Response:
 
 <h3>Actualizar fotos, en segundo plano</h3>
 <figure class="code">
-<figcaption>líneas 107–136</figcaption>
-<pre data-start="107" data-hl="115,127,130,134-136"><code>def report_progress(done: int, total: int) -&gt; None:
+<figcaption>líneas 126–155</figcaption>
+<pre data-start="126" data-hl="134,146,149,153-155"><code>def report_progress(done: int, total: int) -&gt; None:
     refresh_state.update(done=done, total=total)
 
 
@@ -236,11 +271,11 @@ def refresh_status() -&gt; dict:
 </figure>
 <p>Es lo que hace el botón «Actualizar fotos». Toda la lógica de indexar está en <code>index_folder()</code>, la misma función que usa <code>photosearch index</code>: primero quita del índice las fotos de <code>fotos/</code> que ya no están en disco y después indexa las nuevas. Lo que añade este código es <strong>ejecutarla en segundo plano y contar cómo va</strong>, para que la web pueda enseñar una barra de progreso.</p>
 <ol class="steps">
-  <li><strong><code>POST /api/refresh</code> responde al momento</strong> (líneas 124–131). Coge el cerrojo <code>index_lock</code> sin esperar: si otra actualización ya lo tiene, responde <strong>409 Conflict</strong>. Si no, deja <code>refresh_state</code> a cero, lanza <code>run_refresh</code> en un <strong>hilo aparte</strong> y devuelve <strong>202 Accepted</strong>, el código HTTP para «recibido, lo hago ahora».</li>
-  <li><strong>El hilo hace el trabajo</strong> (líneas 111–121). Llama a <code>index_folder()</code> con el modelo que el servidor ya tiene cargado, su cerrojo <code>model_lock</code> (para no chocar con las búsquedas) y la función <code>report_progress</code>. Al terminar guarda el resumen en <code>refresh_state["result"]</code>; si algo falla, el mensaje en <code>refresh_state["error"]</code>.</li>
-  <li><strong><code>report_progress</code></strong> (líneas 107–108) es un <em>callback</em>: <code>index_folder()</code> la llama después de cada lote de 16 fotos con «llevo 48 de 400», y ella lo apunta en <code>refresh_state</code>.</li>
-  <li><strong><code>GET /api/refresh</code></strong> (líneas 134–136) devuelve <code>refresh_state</code>. La web lo pregunta cada medio segundo y mueve la barra.</li>
-  <li><strong>El cerrojo se suelta siempre</strong> en el <code>finally</code> del hilo (líneas 119–121), también si hay un error. Si no, el botón respondería 409 para siempre.</li>
+  <li><strong><code>POST /api/refresh</code> responde al momento</strong> (líneas 143–150). Coge el cerrojo <code>index_lock</code> sin esperar: si otra actualización ya lo tiene, responde <strong>409 Conflict</strong>. Si no, deja <code>refresh_state</code> a cero, lanza <code>run_refresh</code> en un <strong>hilo aparte</strong> y devuelve <strong>202 Accepted</strong>, el código HTTP para «recibido, lo hago ahora».</li>
+  <li><strong>El hilo hace el trabajo</strong> (líneas 130–140). Llama a <code>index_folder()</code> con el modelo que el servidor ya tiene cargado, su cerrojo <code>model_lock</code> (para no chocar con las búsquedas) y la función <code>report_progress</code>. Al terminar guarda el resumen en <code>refresh_state["result"]</code>; si algo falla, el mensaje en <code>refresh_state["error"]</code>.</li>
+  <li><strong><code>report_progress</code></strong> (líneas 126–127) es un <em>callback</em>: <code>index_folder()</code> la llama después de cada lote de 16 fotos con «llevo 48 de 400», y ella lo apunta en <code>refresh_state</code>.</li>
+  <li><strong><code>GET /api/refresh</code></strong> (líneas 153–155) devuelve <code>refresh_state</code>. La web lo pregunta cada medio segundo y mueve la barra.</li>
+  <li><strong>El cerrojo se suelta siempre</strong> en el <code>finally</code> del hilo (líneas 138–140), también si hay un error. Si no, el botón respondería 409 para siempre.</li>
 </ol>
 <p>Mientras se actualiza, <code>GET /api/refresh</code> devuelve algo como <code>{"running": true, "done": 48, "total": 400, "result": null, "error": null}</code>, y al acabar, <code>{"running": false, …, "result": {"added": 400, "removed": 0, "skipped": 0, "total": 1537, "ms": 18000}}</code>.</p>
 <div class="box ai">
@@ -250,8 +285,8 @@ def refresh_status() -&gt; dict:
 
 <h3>Ficheros estáticos</h3>
 <figure class="code">
-<figcaption>líneas 139–140</figcaption>
-<pre data-start="139"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
+<figcaption>líneas 158–159</figcaption>
+<pre data-start="158"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code></pre>
 </figure>
 <p><code>mount</code> conecta una carpeta a una URL. El orden importa: <code>/</code> captura todo lo que no haya capturado una ruta anterior, por eso va al final. <code>html=True</code> hace que <code>/</code> sirva <code>index.html</code>.</p>
@@ -274,10 +309,18 @@ curl "http://127.0.0.1:8000/api/folders"
 # {"name":"fotos","path":"fotos","count":400,"children":[{"name":"viajes","path":"fotos/viajes",…}]}
 curl -G "http://127.0.0.1:8000/api/photos" --data-urlencode "folder=fotos/viajes"</pre>
 <p><code>--data-urlencode</code> codifica la carpeta para la URL; hace falta si el nombre tiene espacios o tildes.</p>
+<p>Y las defensas, haciéndote pasar por otra web:</p>
+<pre class="shell">curl -H "Host: atacante.example" "http://127.0.0.1:8000/api/folders"
+# Invalid host header   (400: el DNS rebinding no llega a los endpoints)
+curl -X POST -H "Origin: https://atacante.example" "http://127.0.0.1:8000/api/refresh"
+# Solo se aceptan peticiones de esta misma web   (403)
+curl -F "file=@README.md" "http://127.0.0.1:8000/api/search-by-image"
+# {"detail":"No es una foto que se pueda abrir"}   (400)</pre>
 
 <h2>Para pensar</h2>
 <ul>
-  <li>El servidor escucha solo en <code>127.0.0.1</code>, así que no es accesible desde otra máquina. ¿Qué tendrías que cambiar (y qué riesgos tendría) para usarlo desde el móvil en tu red local?</li>
+  <li>El servidor escucha solo en <code>127.0.0.1</code>, así que no es accesible desde otra máquina. ¿Qué tendrías que cambiar (y qué riesgos tendría) para usarlo desde el móvil en tu red local? Pista: además de la dirección en la que escucha, la IP del ordenador tendría que estar en <code>LOCAL_HOSTS</code>, y cualquiera de tu wifi vería tus fotos.</li>
+  <li><code>same_origin</code> solo mira los <code>POST</code>. ¿Por qué no hace falta para los <code>GET</code>? (Pista: ¿qué puede hacer otra web con una respuesta que no puede leer?)</li>
   <li>Las búsquedas por texto repetidas recalculan el vector. ¿Cómo añadirías una caché con <code>functools.lru_cache</code>?</li>
   <li>Si reinicias el servidor a mitad de una actualización, el hilo muere con él (<code>daemon=True</code>). ¿Qué fotos quedan indexadas? (Pista: el <code>commit()</code> es por lote.) ¿Y qué pasa al pulsar el botón otra vez?</li>
   <li>La web pregunta cada medio segundo. ¿Cómo podría el servidor avisar él mismo de cada avance? Busca «Server-Sent Events» o WebSockets.</li>

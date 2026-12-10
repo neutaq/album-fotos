@@ -6,8 +6,10 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -18,6 +20,8 @@ from .indexer import fill_ratios, index_folder, load_photo, relative_path
 DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
 PHOTOS_DIR = Path("fotos")
 STATIC_DIR = Path(__file__).parent / "static"
+LOCAL_HOSTS = ["127.0.0.1", "localhost"]  # los nombres con los que se abre la web en este ordenador
+MAX_UPLOAD = 50 * 1024 * 1024  # 50 MB: de sobra para una foto, y nadie llena la memoria con una subida
 (DATA_DIR / "thumbs").mkdir(parents=True, exist_ok=True)
 
 state: dict = {}
@@ -35,6 +39,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)  # contra el DNS rebinding
+
+
+@app.middleware("http")
+async def same_origin(request: Request, call_next):
+    origin = request.headers.get("origin")  # el navegador dice desde qué web se envía la petición
+    if request.method == "POST" and origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return Response("Solo se aceptan peticiones de esta misma web", status_code=403)
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -70,7 +83,13 @@ def similar(photo_id: int, k: int = 30) -> dict:
 @app.post("/api/search-by-image")
 def search_by_image(file: UploadFile, k: int = 30) -> dict:
     start = time.perf_counter()
-    image, _ = load_photo(io.BytesIO(file.file.read()))
+    data = file.file.read(MAX_UPLOAD + 1)  # un byte de más basta para saber si se pasa
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "La foto ocupa más de 50 MB")
+    try:
+        image, _ = load_photo(io.BytesIO(data))
+    except Exception:  # como en el indexador: un fichero dañado o que no es una foto
+        raise HTTPException(400, "No es una foto que se pueda abrir")
     with model_lock:
         vector = state["embedder"].embed_images([image])[0]
     return respond(store.search(state["db"], vector, k), start)

@@ -9,3 +9,7 @@ fotos/
 
 # PDF del manual: se genera con scripts/manual_pdf.py
 explicacion/manual.pdf
+
+# Registro de trabajo con Claude: solo local, cuenta detalles de la colección privada
+MEMORY.md
+.claude/settings.local.json

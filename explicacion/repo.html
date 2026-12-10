@@ -67,7 +67,11 @@ data/
 fotos/
 
 # PDF del manual: se genera con scripts/manual_pdf.py
-explicacion/manual.pdf</code></pre>
+explicacion/manual.pdf
+
+# Registro de trabajo con Claude: solo local, cuenta detalles de la colección privada
+MEMORY.md
+.claude/settings.local.json</code></pre>
 </figure>
 <ul>
   <li><strong><code>.venv/</code></strong>: el entorno virtual con todas las bibliotecas (varios GB con PyTorch). Se recrea con <code>uv sync</code>.</li>
@@ -76,6 +80,8 @@ explicacion/manual.pdf</code></pre>
   <li><strong><code>data/</code></strong>: la base de datos y las miniaturas. Se generan al indexar, dependen de las fotos de cada uno y pueden contener rutas personales.</li>
   <li><strong><code>fotos/</code></strong>: las fotos que se indexan, las de ejemplo o las tuyas. Las de ejemplo se descargan con el script y no se redistribuyen en el repositorio; las tuyas son personales.</li>
   <li><strong><code>explicacion/manual.pdf</code></strong>: el manual en PDF. Lo genera <a href="manual-pdf.html"><code>manual_pdf.py</code></a> a partir de las páginas HTML, que sí están en git; además ocupa unos MB y cambiaría entero con cada retoque.</li>
+  <li><strong><code>MEMORY.md</code></strong>: el registro de lo que se ha pedido a Claude Code y de lo que ha entregado, que <code>CLAUDE.md</code> carga en cada sesión. Es útil en tu ordenador, pero cuenta detalles de tu colección (nombres de carpetas, cuántas fotos tienes), así que no se publica. Se sacó también de toda la historia de git, porque borrarlo solo del último commit lo habría dejado en los anteriores.</li>
+  <li><strong><code>.claude/settings.local.json</code></strong>: los permisos y ajustes personales de Claude Code en este proyecto. Por si acaso: no es algo que se comparta.</li>
 </ul>
 <p>La regla general: a git va lo que <em>no se puede regenerar</em> (código, configuración, <code>uv.lock</code>); fuera queda lo que se genera (entornos, cachés, índices, datos descargados). El modelo tampoco se sube: lo guarda la caché de Hugging Face fuera del proyecto.</p>
 

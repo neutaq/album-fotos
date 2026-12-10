@@ -8,6 +8,8 @@ Buscador de fotos en local con lenguaje natural. Convierte fotos y textos en vec
 
 `MEMORY.md` recoge todo lo que ha pedido el usuario y lo que se le ha entregado. Léelo antes de empezar y añade una entrada cada vez que pida algo nuevo.
 
+`MEMORY.md` es **solo local**: está en `.gitignore` y no se sube a GitHub, porque cuenta detalles de la colección privada del usuario. No lo añadas a ningún commit.
+
 ## Stack
 
 **Aplicación** (`src/photosearch/`):

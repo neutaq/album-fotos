@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tus fotos</title>
+  <title>Probando EmbeddingGemma 2 · Álbum de fotos</title>
   <script>
     // El tema elegido se aplica antes de pintar nada: así no hay un destello del otro color
     try { document.documentElement.dataset.theme = localStorage.getItem("theme") || ""; } catch {}
@@ -25,6 +25,7 @@
     <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
     <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect width="14" height="14" x="5" y="5" rx="2"/></symbol>
     <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.9 15.5a2 2 0 0 0-1.4-1.4l-6.1-1.6a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/></symbol>
   </svg>
 
@@ -32,7 +33,7 @@
     <div class="brand">
       <button id="menu" class="icon" type="button" aria-label="Carpetas" title="Carpetas"><svg><use href="#i-menu"/></svg></button>
       <span class="logo"><svg><use href="#i-images"/></svg></span>
-      <span class="name">Tus fotos</span>
+      <span class="name">Álbum de fotos<small>Probando EmbeddingGemma 2</small></span>
     </div>
     <form id="search" autocomplete="off">
       <svg><use href="#i-search"/></svg>
@@ -53,13 +54,28 @@
         <button type="button" role="radio" data-value="" title="Automático: como el sistema"><svg><use href="#i-monitor"/></svg><span>Auto</span></button>
       </div>
     </div>
-    <span id="status"></span>
-    <label id="filter" hidden>
-      Parecido mínimo
-      <input id="threshold" type="range" step="0.005">
-      <output id="threshold-value"></output>
-    </label>
-    <progress id="progress" hidden></progress>
+    <div class="bar">
+      <div class="info">
+        <span id="status"></span>
+        <label id="filter" class="off">
+          Parecido mínimo
+          <input id="threshold" type="range" step="0.005">
+          <output id="threshold-value"></output>
+        </label>
+      </div>
+      <div class="tokens-box" title="Más tokens, más detalle (letras, cosas pequeñas), pero más lento">
+        <span id="tokens-label">Tokens<span class="long"> por imagen</span></span>
+        <div id="tokens" role="radiogroup" aria-labelledby="tokens-label">
+          <span class="caption">Rápido</span>
+          <button type="button" role="radio" data-value="70"><b>70</b><small></small></button>
+          <button type="button" role="radio" data-value="140"><b>140</b><small></small></button>
+          <button type="button" role="radio" data-value="280"><b>280</b><small></small></button>
+          <span class="caption">Más detalle</span>
+          <button type="button" role="radio" data-value="560"><b>560</b><small></small></button>
+          <button type="button" role="radio" data-value="1120"><b>1120</b><small></small></button>
+        </div>
+      </div>
+    </div>
   </header>
 
   <div class="layout">
@@ -86,6 +102,28 @@
     <button id="prev" class="icon nav" type="button" aria-label="Anterior"><svg><use href="#i-left"/></svg></button>
     <button id="next" class="icon nav" type="button" aria-label="Siguiente"><svg><use href="#i-right"/></svg></button>
   </dialog>
+
+  <dialog id="compute">
+    <form method="dialog">
+      <h2></h2>
+      <p id="compute-text"></p>
+      <p id="compute-warn" class="warn" hidden></p>
+      <p>Mientras se calcula puedes seguir usando la web. Si lo detienes, este índice no se guarda.</p>
+      <div class="buttons">
+        <button class="tool" value="cancel">Cancelar</button>
+        <button class="tool primary" value="ok">Calcular</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Aviso mientras se actualizan las fotos o se calcula un índice: puede durar horas, así que se ve y se puede parar -->
+  <section id="job" role="status" hidden>
+    <strong id="job-title"></strong>
+    <span id="job-device"></span>
+    <progress id="progress"></progress>
+    <span id="job-text"></span>
+    <button id="job-stop" class="tool" type="button"><svg><use href="#i-stop"/></svg><span>Detener</span></button>
+  </section>
 
   <div id="drop">Suelta la foto para buscar parecidas</div>
 

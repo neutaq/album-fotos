@@ -1,5 +1,5 @@
 [project]
-name = "local-photo-search"
+name = "probando-embeddinggemma-2"
 version = "0.1.0"
 description = "Busca en tus fotos con lenguaje natural, 100% en local, con EmbeddingGemma 2"
 readme = "README.md"

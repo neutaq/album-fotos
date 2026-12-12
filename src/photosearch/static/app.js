@@ -16,6 +16,8 @@ let currentFolder = null; // <summary> de la carpeta elegida en el árbol
 let lastRequest = 0; // para descartar respuestas de búsquedas que ya no importan
 let painted = 0; // fotos ya pintadas en la rejilla (con los títulos de mes, grid.children no las cuenta)
 let byDate = false; // las recientes y las carpetas van por fecha: se agrupan por meses
+let tokens = 70; // tokens por imagen del índice en el que se busca; lo corrige loadTokens()
+let again = null; // repite la búsqueda en curso: al cambiar de tokens, los resultados cambian
 
 const PAGE = 60; // recientes que se piden al servidor cada vez
 const ALL = 4096; // en las búsquedas se piden todas: ordenarlas cuesta lo mismo que ordenar 30
@@ -34,8 +36,18 @@ async function load(url, options, describe, pages = null, dated = false) {
   nextPage = pages;
   render(data.results, data.total, dated);
   status.textContent = describe(data);
-  filter.hidden = true; // solo lo enseña loadSearch
+  enableFilter(false); // solo lo activa loadSearch
   return data;
+}
+
+// Sin búsqueda no hay puntuaciones que filtrar: el deslizador sigue a la vista, pero en gris
+function enableFilter(on) {
+  threshold.disabled = !on;
+  filter.classList.toggle("off", !on);
+  filter.title = on ? "" : "Busca algo (o pulsa «Más como esta») para filtrar por parecido";
+  if (on) return;
+  threshold.value = threshold.min; // a la izquierda: sin filtro
+  $("#threshold-value").textContent = "–";
 }
 
 // Trae la siguiente página de recientes y la añade a shown. Si ya se está pidiendo, espera a esa
@@ -62,7 +74,7 @@ async function loadSearch(url, options, label) {
   threshold.max = scores[0] ?? 1; // la más parecida va primero
   threshold.min = Math.floor((scores.at(-1) ?? 0) * 100) / 100;
   threshold.value = threshold.min; // al empezar, todas: eres tú quien decide dónde cortar
-  filter.hidden = !scores.length;
+  enableFilter(scores.length > 0);
   applyThreshold();
 }
 
@@ -72,7 +84,7 @@ function applyThreshold() {
   render(visible);
   $("#threshold-value").textContent = min.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const of = visible.length < found.results.length ? ` de ${found.results.length}` : "";
-  status.textContent = `${plural(visible.length, "foto")}${of}${found.label} · ${found.ms} ms`;
+  status.textContent = `${plural(visible.length, "foto")}${of}${found.label} · ${found.ms} ms${indexNote()}`;
 }
 threshold.addEventListener("input", applyThreshold); // filtra en el navegador, sin volver a buscar
 
@@ -118,6 +130,8 @@ function card(photo, index) {
     button.insertAdjacentHTML("beforeend", `<span class="score">${photo.score.toFixed(2)}</span>`);
   }
   button.onclick = () => openViewer(index);
+  button.ondragstart = () => (dragged = photo); // arrastrarla al buscador (o a cualquier sitio): parecidas a esta
+  button.ondragend = () => (dragged = null);
   return button;
 }
 
@@ -144,6 +158,7 @@ function setChip(src) {
 }
 
 function showLatest() {
+  again = null;
   setChip(null);
   selectFolder(null);
   allPhotos.classList.add("current");
@@ -156,23 +171,26 @@ function searchText(text) {
   setChip(null);
   selectFolder(null);
   if (!text.trim()) return showLatest();
-  loadSearch(`/api/search?q=${encodeURIComponent(text)}&k=${ALL}`, {}, "");
+  again = () => searchText(text);
+  loadSearch(`/api/search?q=${encodeURIComponent(text)}&k=${ALL}&tokens=${tokens}`, {}, "");
 }
 
 function searchSimilar(photo) {
   query.value = "";
   setChip(photo.thumb);
   selectFolder(null);
-  loadSearch(`/api/similar/${photo.id}?k=${ALL}`, {}, " parecidas");
+  again = () => searchSimilar(photo);
+  loadSearch(`/api/similar/${photo.id}?k=${ALL}&tokens=${tokens}`, {}, " parecidas");
 }
 
 function searchByImage(file) {
   query.value = "";
   setChip(URL.createObjectURL(file));
   selectFolder(null);
+  again = () => searchByImage(file);
   const body = new FormData();
   body.append("file", file);
-  loadSearch(`/api/search-by-image?k=${ALL}`, { method: "POST", body }, " parecidas");
+  loadSearch(`/api/search-by-image?k=${ALL}&tokens=${tokens}`, { method: "POST", body }, " parecidas");
 }
 
 // Búsqueda mientras escribes, con un pequeño margen entre teclas
@@ -367,8 +385,9 @@ stage.addEventListener("pointerup", (event) => {
 
 stage.addEventListener("pointercancel", (event) => pointers.delete(event.pointerId));
 
-// Arrastrar una foto desde el escritorio
+// Arrastrar una foto: un fichero desde el ordenador o una miniatura de la propia rejilla
 const drop = $("#drop");
+let dragged = null; // la foto de la rejilla que se está arrastrando, si es de aquí
 addEventListener("dragover", (event) => {
   event.preventDefault();
   drop.classList.add("on");
@@ -379,8 +398,12 @@ addEventListener("dragleave", (event) => {
 addEventListener("drop", (event) => {
   event.preventDefault();
   drop.classList.remove("on");
+  if (dragged) return searchSimilar(dragged); // ya está indexada: como «Más como esta», sin pasar por el modelo
   const file = event.dataTransfer.files[0];
-  if (file?.type.startsWith("image/")) searchByImage(file);
+  if (file && (file.type.startsWith("image/") || /\.hei[cf]$/i.test(file.name))) return searchByImage(file); // HEIC: a veces llega sin tipo
+  status.textContent = file
+    ? "Eso no es una foto"
+    : "Arrastra una foto desde tu ordenador o desde esta página; de otras webs llega solo un enlace";
 });
 
 // Árbol de carpetas: un <details> por carpeta, que el navegador abre y cierra sin JavaScript
@@ -399,6 +422,7 @@ function showFolder(folder, summary) {
   setChip(null);
   selectFolder(summary);
   closeDrawer();
+  again = null; // las carpetas no dependen de los tokens
   const url = `/api/photos?folder=${encodeURIComponent(folder.path)}`;
   load(url, {}, (d) => `${plural(d.results.length, "foto")} en ${folder.name}`, null, true);
 }
@@ -441,46 +465,97 @@ async function loadTree() {
 
 // Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
 const refresh = $("#refresh");
+const job = $("#job");
 const progress = $("#progress");
+const stopButton = $("#job-stop");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const refreshState = () => fetch("/api/refresh").then((response) => response.json());
+let working = false; // hay una actualización o un cálculo en marcha
+
+// Un rato, dicho como lo diría una persona
+function duration(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes <= 1) return "un minuto o menos";
+  if (minutes < 90) return `unos ${minutes} minutos`;
+  return `unas ${Math.round(minutes / 60)} horas`;
+}
+
+// Cuánto falta, a partir de lo que se lleva: tras unos segundos, el ritmo ya es fiable
+function remaining(done, total, since) {
+  const seconds = (performance.now() - since) / 1000;
+  if (!done || seconds < 5) return "";
+  return ` · tiempo restante: ${duration(((total - done) * seconds) / done)}`;
+}
 
 async function followRefresh() {
+  working = true;
   refresh.disabled = true;
-  progress.hidden = false;
+  stopButton.disabled = false;
+  job.hidden = false;
+  let since = null;
   try {
     let data = await refreshState();
+    const computing = data.computing; // un índice nuevo, o null si solo se ponen al día los que hay
+    $("#job-title").textContent = computing ? `Calculando el índice de ${computing} tokens` : "Actualizando fotos";
     while (data.running) {
-      if (data.total) {
+      if (tokenInfo.device) $("#job-device").textContent = `Con ${deviceText()}`; // puede llegar después de empezar
+      if (computing) tokenLabel(computing).textContent = "calculando…";
+      if (data.stopping) {
+        stopButton.disabled = true;
+        $("#job-text").textContent = "Deteniendo: termina lo que tiene a medias…";
+      } else if (data.total) {
+        since ??= performance.now() - 1; // desde el primer avance: así no cuenta el tiempo de buscar cambios
         progress.max = data.total;
         progress.value = data.done;
-        status.textContent = `Actualizando fotos… ${data.done}/${data.total}`;
+        const unit = computing ? " fotos" : ""; // al actualizar cuenta vectores: cada foto nueva, uno por índice
+        $("#job-text").textContent = `${number(data.done)} de ${number(data.total)}${unit}${remaining(data.done, data.total, since)}`;
       } else {
         progress.removeAttribute("value"); // sin valor, la barra no indica cuánto falta
-        status.textContent = "Buscando cambios…";
+        $("#job-text").textContent = "Buscando cambios…";
       }
       await wait(500);
       data = await refreshState();
     }
+    await loadTokens(); // cuántas fotos tiene ahora cada índice (también si ha fallado: puede haberse quedado a medias)
     if (data.error) {
       status.textContent = data.error;
       return;
     }
-    query.value = "";
-    await Promise.all([showLatest(), loadTree()]);
-    const { added, removed, total } = data.result;
-    status.textContent = `${plural(added, "nueva")} · ${plural(removed, "quitada")} · ${plural(total, "foto")}`;
+    const { added, removed, total, stopped } = data.result;
+    const changes = `${plural(added, "nueva")} · ${plural(removed, "quitada")} · ${plural(total, "foto")}`;
+    if (computing && !stopped) {
+      setTokens(computing); // el índice recién calculado pasa a ser el elegido
+      if (again) return again(); // con la búsqueda que había
+      status.textContent = `Índice de ${computing} tokens calculado · ${plural(total, "foto")}`;
+    } else if (computing) {
+      status.textContent = `Cálculo del índice de ${computing} tokens detenido: no se ha guardado`;
+    } else {
+      query.value = "";
+      await Promise.all([showLatest(), loadTree()]);
+      status.textContent = stopped ? `Actualización detenida · ${changes}` : changes;
+    }
   } catch {
     status.textContent = "No se ha podido actualizar";
   } finally {
+    working = false;
     refresh.disabled = false;
-    progress.hidden = true;
+    job.hidden = true;
   }
 }
 
-refresh.onclick = async () => {
-  const response = await fetch("/api/refresh", { method: "POST" }).catch(() => null);
-  if (response?.ok || response?.status === 409) followRefresh(); // 409: ya había una en marcha y se sigue esa
+// Sin tokens, pone al día todos los índices ya calculados; con tokens, además calcula ese
+async function startRefresh(computing = null) {
+  const url = computing ? `/api/refresh?tokens=${computing}` : "/api/refresh";
+  const response = await fetch(url, { method: "POST" }).catch(() => null);
+  if (response?.ok || response?.status === 409) return followRefresh(); // 409: ya había una en marcha y se sigue esa
+  status.textContent = "No se ha podido actualizar";
+}
+refresh.onclick = () => startRefresh();
+
+// «Detener»: el servidor para tras la foto en curso; followRefresh() se entera en su siguiente consulta
+stopButton.onclick = () => {
+  stopButton.disabled = true;
+  fetch("/api/refresh/stop", { method: "POST" }).catch(() => null);
 };
 
 // Preferencias de quien mira: se guardan en el navegador. Si no se puede (modo privado), se olvidan al cerrar
@@ -515,6 +590,90 @@ function setTheme(theme) {
 }
 for (const button of themes) button.onclick = () => setTheme(button.dataset.value);
 setTheme(document.documentElement.dataset.theme || "");
+
+// Tokens por imagen: cada opción tiene su índice. Uno sin calcular se calcula al elegirlo, si se confirma
+const tokenButtons = document.querySelectorAll("#tokens button");
+const compute = $("#compute");
+let tokenInfo = { options: [], total: 0, default: 70, device: null, device_name: null }; // lo rellena loadTokens()
+const option = (value) => tokenInfo.options.find((o) => o.tokens === value);
+const number = (n) => n.toLocaleString("es-ES", { maximumFractionDigits: 1 });
+const tokenLabel = (value) => $(`#tokens [data-value="${value}"] small`);
+
+async function loadTokens() {
+  tokenInfo = await fetch("/api/tokens").then((response) => response.json());
+  for (const button of tokenButtons) {
+    const { tokens: value, computed, photos, per_second } = option(Number(button.dataset.value));
+    const count = photos < tokenInfo.total ? `${number(photos)} de ${number(tokenInfo.total)}` : number(photos);
+    const speed = per_second ? ` · ${number(per_second)} fotos/s` : "";
+    button.querySelector("small").textContent = computed ? `${count} fotos${speed}` : "sin calcular";
+    button.title = `${value} tokens por imagen: ${computed ? `${count} fotos${speed}` : "sin calcular"}`; // también con los botones estrechos
+  }
+}
+
+// Con qué se calculan los vectores: sin tarjeta gráfica, todo va muchísimo más lento
+function deviceText() {
+  if (tokenInfo.device === "cuda") return `la tarjeta gráfica${tokenInfo.device_name ? ` (${tokenInfo.device_name})` : ""}`;
+  if (tokenInfo.device === "mps") return "la tarjeta gráfica del Mac";
+  return "el procesador";
+}
+
+// En el estado de una búsqueda: avisa si el índice aún no tiene todas las fotos
+function indexNote() {
+  const photos = option(tokens)?.photos ?? tokenInfo.total;
+  return photos < tokenInfo.total ? ` · el índice de ${tokens} tokens tiene ${number(photos)} de ${number(tokenInfo.total)} fotos` : "";
+}
+
+function setTokens(value) {
+  tokens = value;
+  for (const button of tokenButtons) button.setAttribute("aria-checked", Number(button.dataset.value) === value);
+  remember("tokens", value === tokenInfo.default ? null : String(value));
+}
+
+// Segundos que tardará, con la velocidad medida en este ordenador o, si no la hay, a partir de otro índice.
+// Medido: con el doble de tokens va unas 2,4 veces más lento (2 elevado a 1,25), en la GPU y en el procesador
+function estimate(value) {
+  const known = option(value).per_second ? option(value) : tokenInfo.options.find((o) => o.per_second);
+  if (!known) return null; // aún no se ha medido nada: no hay con qué calcularlo
+  const perSecond = known.per_second * (known.tokens / value) ** 1.25;
+  return { seconds: tokenInfo.total / perSecond, approximate: known.tokens !== value };
+}
+
+function askCompute(value) {
+  const time = estimate(value);
+  const long = time ? time.seconds > 30 * 60 : tokenInfo.device === "cpu";
+  compute.querySelector("h2").textContent = `Calcular el índice de ${value} tokens`;
+  $("#compute-text").textContent =
+    `Aún no está calculado: hay que pasar ${plural(tokenInfo.total, "foto")} por el modelo con ${value} tokens, con ${deviceText()}.` +
+    (time ? ` Tardará ${duration(time.seconds)}${time.approximate ? " (aproximado)" : ""}.` : "");
+  $("#compute-warn").textContent =
+    (tokenInfo.device === "cpu" ? "Este ordenador no tiene una tarjeta gráfica que el modelo pueda usar: con el procesador va unas 65 veces más lento. " : "") +
+    (long ? `${time ? "Es mucho rato" : "Puede tardar horas"}: el ordenador tiene que seguir encendido y el programa abierto (la web se puede cerrar).` : "");
+  $("#compute-warn").hidden = !$("#compute-warn").textContent;
+  compute.returnValue = "";
+  compute.showModal();
+  return new Promise((resolve) => compute.addEventListener("close", () => resolve(compute.returnValue === "ok"), { once: true }));
+}
+
+async function chooseTokens(value) {
+  if (!tokenInfo.options.length || value === tokens) return; // aún no ha llegado /api/tokens: no se sabe qué hay calculado
+  if (!option(value)?.computed) {
+    if (working) {
+      status.textContent = "Espera a que termine lo que está en marcha, o detenlo";
+      return;
+    }
+    if (!(await askCompute(value))) return; // «Cancelar» o Escape: se queda en la opción que había
+    return startRefresh(value); // se pasa a esta opción cuando termine; mientras, se sigue buscando en la de antes
+  }
+  setTokens(value);
+  again?.(); // la misma búsqueda, en el otro índice
+}
+for (const button of tokenButtons) button.onclick = () => chooseTokens(Number(button.dataset.value));
+
+// Al abrir: la opción guardada, si su índice sigue existiendo; si no, la de partida
+loadTokens().then(() => {
+  const saved = Number(recall("tokens"));
+  setTokens(option(saved)?.computed ? saved : tokenInfo.default);
+});
 
 // La cabecera cambia de alto (el deslizador, el móvil): los títulos de mes y el árbol se pegan justo debajo
 new ResizeObserver(() => document.documentElement.style.setProperty("--top", `${$("#top").offsetHeight}px`)).observe($("#top"));

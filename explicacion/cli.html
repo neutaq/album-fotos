@@ -11,25 +11,41 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/cli.py · 68 líneas</p>
+<p class="crumb">src/photosearch/cli.py · 75 líneas</p>
 <h1><code>cli.py</code></h1>
-<p class="lede">La puerta de entrada. Define el comando <code>photosearch</code> y sus tres subcomandos: <code>try</code> para experimentar con el modelo, <code>index</code> para indexar y <code>serve</code> para arrancar la web.</p>
-<ul class="tags"><li>argparse</li><li>subcomandos</li><li>importaciones perezosas</li></ul>
+<p class="lede">La puerta de entrada. Define el comando <code>photosearch</code> y sus tres subcomandos: <code>try</code> para experimentar con el modelo, <code>index</code> para indexar y <code>serve</code> para arrancar la web. Los dos primeros aceptan <code>--tokens</code> para elegir con cuánto detalle se miran las fotos.</p>
+<ul class="tags"><li>argparse</li><li>subcomandos</li><li>importaciones perezosas</li><li>tokens por imagen</li></ul>
 
 <h2>Dónde encaja</h2>
 <p>En <code>pyproject.toml</code> está la línea <code>photosearch = "photosearch.cli:main"</code>. Cuando ejecutas <code>uv run photosearch …</code>, se llama a la función <code>main()</code> de este fichero. Desde aquí se reparte el trabajo a <code>embedder.py</code>, <code>indexer.py</code> o <code>app.py</code>.</p>
 
 <h2>Recorrido por el código</h2>
 
+<h3>Un texto de ayuda compartido</h3>
+<figure class="code">
+<figcaption>líneas 1–7</figcaption>
+<pre data-start="1" data-hl="7"><code>"""Línea de comandos: `photosearch try | index | serve`."""
+
+import argparse
+import time
+from pathlib import Path
+
+TOKENS_HELP = "tokens por imagen: 70 (el de partida), 140, 280, 560 o 1120"</code></pre>
+</figure>
+<p><code>try</code> e <code>index</code> explican la opción <code>--tokens</code> con el mismo texto, así que se escribe una vez. Lleva los números escritos a mano en vez de leerlos de <code>TOKEN_OPTIONS</code>: para eso habría que importar <code>embedder.py</code>, y con él PyTorch, solo para construir la ayuda (ver «importaciones perezosas», más abajo).</p>
+
 <h3><code>try</code>: el modelo en crudo</h3>
 <figure class="code">
-<figcaption>líneas 8–28</figcaption>
-<pre data-start="8" data-hl="25-26"><code>def cmd_try(args: argparse.Namespace) -&gt; None:
+<figcaption>líneas 10–33</figcaption>
+<pre data-start="10" data-hl="16-18,28,31"><code>def cmd_try(args: argparse.Namespace) -&gt; None:
     """Compara un texto con unas cuantas fotos, sin base de datos de por medio."""
     from PIL import Image
 
-    from .embedder import Embedder
+    from .embedder import TOKEN_OPTIONS, VISION_TOKENS, Embedder
 
+    tokens = VISION_TOKENS if args.tokens is None else args.tokens  # con «or», un 0 pasaría a ser 70 sin avisar
+    if tokens not in TOKEN_OPTIONS:
+        raise SystemExit(f"El modelo no admite {tokens} tokens por imagen")
     start = time.perf_counter()
     embedder = Embedder()
     print(f"Modelo cargado en {time.perf_counter() - start:.1f} s\n")
@@ -39,7 +55,7 @@
     print(f"«{args.text}» → {len(query)} números: [{preview}, …]\n")
 
     images = [Image.open(path).convert("RGB") for path in args.photos]
-    vectors = embedder.embed_images(images)
+    vectors = embedder.embed_images(images, tokens)
 
     # Los vectores están normalizados: el producto escalar es la similitud coseno
     scores = vectors @ query
@@ -48,12 +64,23 @@
 </figure>
 <p>Este comando es didáctico: hace una búsqueda completa en 20 líneas, sin base de datos. Es la mejor forma de entender qué ocurre por debajo.</p>
 <ol class="steps">
+  <li>Comprueba los tokens (líneas 16–18) <em>antes</em> de cargar el modelo: si el número no vale, no tiene sentido esperar cinco segundos para enterarse. Sin <code>--tokens</code>, usa 70.</li>
   <li>Carga el modelo y mide cuánto tarda (normalmente varios segundos: por eso en el servidor se carga una sola vez).</li>
-  <li>Convierte el texto en vector y enseña los primeros 5 números, para que veas que un embedding es «solo» una lista de números.</li>
-  <li>Convierte las fotos en una matriz de vectores.</li>
+  <li>Convierte el texto en vector y enseña los primeros 5 números, para que veas que un embedding es «solo» una lista de números. El texto no depende de los tokens: es el mismo vector con 70 que con 1120.</li>
+  <li>Convierte las fotos en una matriz de vectores, con los tokens elegidos.</li>
   <li><strong><code>vectors @ query</code></strong>: el operador <code>@</code> es la multiplicación de matrices. Una matriz <code>(n, 768)</code> por un vector <code>(768,)</code> da <code>n</code> números: la similitud de cada foto con el texto. Esto es exactamente lo que sqlite-vec hace en <code>db.py</code>, pero a mano.</li>
   <li>Ordena de más a menos parecida e imprime.</li>
 </ol>
+<p>Es la forma más rápida de ver qué cambian los tokens. Con las mismas tres fotos de ejemplo y «un perro»:</p>
+<pre class="shell">$ uv run photosearch try "un perro" fotos/unsplash-129.jpg fotos/unsplash-13.jpg fotos/unsplash-10.jpg
+  0.645  fotos/unsplash-129.jpg
+  0.606  fotos/unsplash-13.jpg
+  0.581  fotos/unsplash-10.jpg
+$ uv run photosearch try --tokens 1120 "un perro" fotos/unsplash-129.jpg fotos/unsplash-13.jpg fotos/unsplash-10.jpg
+  0.616  fotos/unsplash-129.jpg
+  0.558  fotos/unsplash-13.jpg
+  0.538  fotos/unsplash-10.jpg</pre>
+<p>El orden es el mismo, pero con 1120 todas las puntuaciones bajan unas centésimas. Por eso no se pueden comparar puntuaciones de índices distintos: cada uno tiene su escala (<a href="conceptos.html#puntuaciones">Conceptos, §13</a>).</p>
 <div class="box info">
   <span class="label">Nota</span>
   <p>Aquí las fotos se abren con <code>Image.open(...).convert("RGB")</code> y no con <code>load_photo()</code>, así que no se enderezan con el EXIF. Para una prueba rápida da igual, pero con fotos de móvil giradas las puntuaciones podrían diferir un poco de las del índice.</p>
@@ -61,13 +88,13 @@
 
 <h3><code>index</code> y <code>serve</code></h3>
 <figure class="code">
-<figcaption>líneas 31–46</figcaption>
-<pre data-start="31"><code>def cmd_index(args: argparse.Namespace) -&gt; None:
+<figcaption>líneas 36–51</figcaption>
+<pre data-start="36" data-hl="40"><code>def cmd_index(args: argparse.Namespace) -&gt; None:
     from .indexer import index_folder
 
     try:
-        index_folder(Path(args.folder), Path(args.data))
-    except (FileNotFoundError, ValueError) as error:  # carpeta que no existe o fuera de la de trabajo
+        index_folder(Path(args.folder), Path(args.data), tokens=args.tokens)
+    except (FileNotFoundError, ValueError) as error:  # carpeta que no existe o fuera de la de trabajo, o tokens no válidos
         raise SystemExit(error)
 
 
@@ -80,13 +107,18 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     uvicorn.run("photosearch.app:app", host="127.0.0.1", port=args.port)</code></pre>
 </figure>
 <p>Fíjate en que las importaciones están <strong>dentro</strong> de cada función. Se llama <em>importación perezosa</em>: importar PyTorch y sentence-transformers tarda varios segundos, y así <code>photosearch --help</code> responde al instante.</p>
-<p><code>cmd_index</code> traduce los errores de <code>index_folder</code> (la carpeta no existe o está fuera de la de trabajo) en <code>SystemExit</code>: el programa termina con el mensaje y sin el volcado de error. <code>index_folder</code> no hace esto por sí misma porque también la usa el servidor web, que debe responder con un error HTTP en vez de cerrarse.</p>
+<p><code>cmd_index</code> pasa <code>--tokens</code> tal cual a <code>index_folder</code>, que hace lo mismo que el botón «Actualizar fotos» de la web: pone al día todos los índices que ya existen y, si se pide uno nuevo, también lo calcula. Sin <code>--tokens</code> llega <code>None</code>, «solo poner al día».</p>
+<p>Además, traduce los errores de <code>index_folder</code> (la carpeta no existe, está fuera de la de trabajo o el modelo no admite esos tokens) en <code>SystemExit</code>: el programa termina con el mensaje y sin el volcado de error. <code>index_folder</code> no hace esto por sí misma porque también la usa el servidor web, que debe responder con un error HTTP en vez de cerrarse.</p>
+<div class="box tip">
+  <span class="label">En la terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> es una pausa</span>
+  <p>La terminal no tiene botón «Detener». Si cortas <code>photosearch index --tokens 1120</code> con <kbd>Ctrl</kbd>+<kbd>C</kbd>, lo guardado hasta el último lote se queda y el índice queda a medias; el siguiente <code>photosearch index</code> lo completa. En la web, «Detener» borra el índice nuevo entero. Lo explica <a href="indexer.html">indexer.py</a>.</p>
+</div>
 <p><code>cmd_serve</code> pasa la carpeta de datos a <code>app.py</code> mediante una variable de entorno y lanza uvicorn, el servidor ASGI que ejecuta FastAPI. Se le pasa la app como texto (<code>"modulo:variable"</code>) y uvicorn la importa.</p>
 
 <h3>Definir los comandos</h3>
 <figure class="code">
-<figcaption>líneas 49–68</figcaption>
-<pre data-start="49"><code>def main() -&gt; None:
+<figcaption>líneas 54–75</figcaption>
+<pre data-start="54" data-hl="62,67"><code>def main() -&gt; None:
     parser = argparse.ArgumentParser(prog="photosearch")
     parser.add_argument("--data", default="data", help="carpeta del índice y las miniaturas")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -94,10 +126,12 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     try_cmd = commands.add_parser("try", help="compara un texto con unas fotos")
     try_cmd.add_argument("text")
     try_cmd.add_argument("photos", nargs="+")
+    try_cmd.add_argument("--tokens", type=int, help=TOKENS_HELP)
     try_cmd.set_defaults(func=cmd_try)
 
     index_cmd = commands.add_parser("index", help="indexa una carpeta de fotos")
     index_cmd.add_argument("folder", nargs="?", default="fotos", help="por defecto, fotos")
+    index_cmd.add_argument("--tokens", type=int, help=f"{TOKENS_HELP}; además de poner al día los que ya hay")
     index_cmd.set_defaults(func=cmd_index)
 
     serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8000")
@@ -111,19 +145,40 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
 <ul>
   <li><code>--data</code> es una opción <strong>global</strong>, va antes del subcomando: <code>photosearch --data otra-carpeta index fotos/</code>.</li>
   <li><code>add_subparsers</code> crea los subcomandos; cada uno define sus argumentos. <code>nargs="+"</code> significa «uno o más», y <code>nargs="?"</code>, «cero o uno»: por eso <code>photosearch index</code> sin carpeta usa el <code>default</code>, <code>fotos</code>.</li>
+  <li><code>--tokens</code> se define en cada subcomando que lo usa, así que va <strong>después</strong> del subcomando: <code>photosearch index --tokens 280</code>. <code>type=int</code> rechaza <code>--tokens abc</code>; que el número sea uno de los cinco válidos lo comprueba el código de cada comando.</li>
   <li><code>set_defaults(func=...)</code> asocia cada subcomando con su función. Después de parsear, <code>args.func(args)</code> llama a la que toque. Así se evita un <code>if/elif</code> por cada comando.</li>
 </ul>
 
 <h2>Pruébalo</h2>
 <pre class="shell">uv run photosearch --help
+uv run photosearch index --help
 uv run photosearch try "un paisaje nevado" fotos/*.jpg | head
+uv run photosearch try --tokens 1120 "un cartel con letra pequeña" fotos/*.jpg | head
 uv run photosearch index                          # igual que: photosearch index fotos
+uv run photosearch index --tokens 140             # pone al día el de 70 y calcula el de 140
 uv run photosearch --data data-pruebas index fotos/viajes
 uv run photosearch --data data-pruebas serve --port 8001</pre>
+<p>Con 32 fotos de ejemplo y una RTX 5070 Ti, la primera vez, añadir el de 140 y repetir sin cambios:</p>
+<pre class="shell">$ uv run photosearch index
+0 fotos quitadas, 32 nuevas y 32 vectores por calcular (70 tokens)
+  32/32 vectores
+  70 tokens: 93.0 fotos/s
+$ uv run photosearch index --tokens 140
+0 fotos quitadas, 0 nuevas y 32 vectores por calcular (70, 140 tokens)
+  32/32 vectores
+  140 tokens: 50.5 fotos/s
+$ uv run photosearch index
+0 fotos quitadas, 0 nuevas y 0 vectores por calcular (70, 140 tokens)
+$ uv run photosearch index --tokens 100
+El modelo no admite 100 tokens por imagen</pre>
+<p>Sin tarjeta gráfica, puedes ver lo lento que va un PC normal poniendo <code>CUDA_VISIBLE_DEVICES=</code> delante: <code>CUDA_VISIBLE_DEVICES= uv run photosearch try "un perro" fotos/unsplash-1*.jpg</code>.</p>
 
 <h2>Para pensar</h2>
 <ul>
-  <li>Añade un subcomando <code>search "texto"</code> que imprima en terminal las 5 rutas más parecidas usando <code>db.search</code>.</li>
+  <li>Añade un subcomando <code>search "texto"</code> que imprima en terminal las 5 rutas más parecidas usando <code>db.search</code>. ¿Qué opción necesitaría para elegir el índice?</li>
+  <li>La línea 16 antes era <code>tokens = args.tokens or VISION_TOKENS</code>, y con <code>--tokens 0</code> calculaba con 70 sin avisar. ¿Por qué? (Pista: qué valores son «falsos» en Python.) Busca en otros ficheros del proyecto un <code>or</code> usado como valor por defecto: ¿puede llegarle un 0 o una cadena vacía?</li>
+  <li><code>argparse</code> tiene <code>choices=[70, 140, 280, 560, 1120]</code>, que rechaza cualquier otro valor con un mensaje propio. ¿Qué ganarías y qué perderías usándolo aquí en vez de comprobarlo en el código?</li>
+  <li>Falta una forma de borrar un índice que ya no quieres. ¿Cómo sería un subcomando <code>photosearch drop --tokens 1120</code>?</li>
 </ul>
 
 </main>

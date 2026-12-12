@@ -1,4 +1,4 @@
-"""Paso 4 · La API y la web: buscar por texto, por foto y «más como esta», y ver las fotos por carpetas."""
+"""Paso 4 · La API y la web: buscar por texto, por foto y «más como esta», ver las fotos por carpetas y elegir los tokens."""
 
 import io
 import os
@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import db as store
-from .embedder import Embedder
+from .embedder import TOKEN_OPTIONS, VISION_TOKENS, Embedder
 from .indexer import fill_ratios, index_folder, load_photo, relative_path
 
 DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
@@ -27,7 +27,8 @@ MAX_UPLOAD = 50 * 1024 * 1024  # 50 MB: de sobra para una foto, y nadie llena la
 state: dict = {}
 model_lock = threading.Lock()  # un único modelo compartido por todas las peticiones
 index_lock = threading.Lock()  # una sola actualización de fotos a la vez
-refresh_state: dict = {"running": False, "done": 0, "total": None, "result": None, "error": None}
+stop_refresh = threading.Event()  # «Detener»: el hilo lo mira entre foto y foto
+refresh_state: dict = {"running": False, "stopping": False, "computing": None, "done": 0, "total": None, "result": None, "error": None}
 
 
 @asynccontextmanager
@@ -57,6 +58,12 @@ async def no_cache(request: Request, call_next):
     return response
 
 
+def check_tokens(tokens: int) -> int:
+    if tokens not in TOKEN_OPTIONS:
+        raise HTTPException(400, f"El modelo solo admite {', '.join(map(str, TOKEN_OPTIONS))} tokens por imagen")
+    return tokens
+
+
 def respond(results: list[dict], start: float) -> dict:
     for result in results:
         result["thumb"] = f"/thumbs/{result['id']}.jpg"
@@ -64,35 +71,36 @@ def respond(results: list[dict], start: float) -> dict:
 
 
 @app.get("/api/search")
-def search(q: str, k: int = 30) -> dict:
+def search(q: str, k: int = 30, tokens: int = VISION_TOKENS) -> dict:
     start = time.perf_counter()
     with model_lock:
-        vector = state["embedder"].embed_query(q)
-    return respond(store.search(state["db"], vector, k), start)
+        vector = state["embedder"].embed_query(q)  # el texto no usa tokens de imagen: vale para cualquier índice
+    return respond(store.search(state["db"], vector, k, tokens=check_tokens(tokens)), start)
 
 
 @app.get("/api/similar/{photo_id}")
-def similar(photo_id: int, k: int = 30) -> dict:
+def similar(photo_id: int, k: int = 30, tokens: int = VISION_TOKENS) -> dict:
     start = time.perf_counter()
-    vector = store.get_vector(state["db"], photo_id)  # ya está guardado: no hace falta el modelo
+    vector = store.get_vector(state["db"], photo_id, check_tokens(tokens))  # ya está guardado: no hace falta el modelo
     if vector is None:
-        raise HTTPException(404, "Foto no encontrada")
-    return respond(store.search(state["db"], vector, k, exclude=photo_id), start)
+        raise HTTPException(404, "Foto no encontrada en este índice")
+    return respond(store.search(state["db"], vector, k, exclude=photo_id, tokens=tokens), start)
 
 
 @app.post("/api/search-by-image")
-def search_by_image(file: UploadFile, k: int = 30) -> dict:
+def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS) -> dict:
     start = time.perf_counter()
+    check_tokens(tokens)
     data = file.file.read(MAX_UPLOAD + 1)  # un byte de más basta para saber si se pasa
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "La foto ocupa más de 50 MB")
     try:
-        image, _ = load_photo(io.BytesIO(data))
+        image, _ = load_photo(io.BytesIO(data), tokens)
     except Exception:  # como en el indexador: un fichero dañado o que no es una foto
         raise HTTPException(400, "No es una foto que se pueda abrir")
     with model_lock:
-        vector = state["embedder"].embed_images([image])[0]
-    return respond(store.search(state["db"], vector, k), start)
+        vector = state["embedder"].embed_images([image], tokens)[0]  # con los mismos tokens que el índice
+    return respond(store.search(state["db"], vector, k, tokens=tokens), start)
 
 
 @app.get("/api/photos")
@@ -102,6 +110,19 @@ def latest(limit: int = 60, offset: int = 0, folder: str | None = None) -> dict:
     page = respond(store.latest(state["db"], limit, offset), time.perf_counter())
     page["total"] = store.count_photos(state["db"])  # para saber si quedan más páginas
     return page
+
+
+@app.get("/api/tokens")
+def tokens_info() -> dict:
+    """Cada número de tokens: si su índice está calculado, cuántas fotos tiene y a qué velocidad se calculó."""
+    embedder = state["embedder"]
+    return {
+        "options": store.token_stats(state["db"], embedder.device),
+        "total": store.count_photos(state["db"]),
+        "default": VISION_TOKENS,
+        "device": embedder.device,  # "cuda", "mps" o "cpu": sin GPU, la web avisa de que irá mucho más lento
+        "device_name": embedder.device_name,
+    }
 
 
 @app.get("/api/folders")
@@ -127,11 +148,11 @@ def report_progress(done: int, total: int) -> None:
     refresh_state.update(done=done, total=total)
 
 
-def run_refresh() -> None:
+def run_refresh(tokens: int | None) -> None:
     """Se ejecuta en un hilo aparte: indexa fotos/ y deja el resultado en refresh_state."""
     start = time.perf_counter()
     try:
-        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress)
+        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress, tokens, stop_refresh)
         refresh_state["result"] = {**summary, "ms": round((time.perf_counter() - start) * 1000)}
     except Exception as error:  # en un hilo nadie más lo vería: se guarda para la web
         refresh_state["error"] = str(error)
@@ -141,12 +162,26 @@ def run_refresh() -> None:
 
 
 @app.post("/api/refresh", status_code=202)
-def refresh() -> dict:
-    """Empieza a indexar las fotos nuevas de fotos/ y a quitar las borradas o movidas."""
+def refresh(tokens: int | None = None) -> dict:
+    """Pone al día todos los índices calculados (fotos nuevas, borradas o movidas) y, si se pide, calcula uno nuevo."""
+    if tokens is not None:
+        check_tokens(tokens)
     if not index_lock.acquire(blocking=False):  # no espera: si ya hay una en marcha, avisa
         raise HTTPException(409, "Ya se están actualizando las fotos")
-    refresh_state.update(running=True, done=0, total=None, result=None, error=None)
-    threading.Thread(target=run_refresh, daemon=True).start()
+    computing = tokens if tokens not in store.computed_tokens(state["db"]) else None  # un índice nuevo, no solo ponerlo al día
+    stop_refresh.clear()
+    refresh_state.update(running=True, stopping=False, computing=computing, done=0, total=None, result=None, error=None)
+    threading.Thread(target=run_refresh, args=(tokens,), daemon=True).start()
+    return dict(refresh_state)
+
+
+@app.post("/api/refresh/stop")
+def refresh_stop() -> dict:
+    """Pide al hilo que pare. Responde enseguida; el hilo termina la foto (o el lote) en curso y lo deja todo en orden."""
+    if not refresh_state["running"]:
+        raise HTTPException(409, "No hay ninguna actualización en marcha")
+    stop_refresh.set()
+    refresh_state["stopping"] = True
     return dict(refresh_state)
 
 

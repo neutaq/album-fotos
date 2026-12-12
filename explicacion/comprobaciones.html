@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cómo se ha comprobado · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">explicacion / comprobaciones.html</p>
+<h1>Cómo se ha comprobado</h1>
+<p class="lede">Las herramientas y las técnicas con que se ha comprobado cada cambio del proyecto: la web con un navegador de verdad, el servidor sin navegador, el indexado, las medidas, el propio manual, la seguridad y la privacidad. Y lo que todavía falta.</p>
+<ul class="tags">
+  <li>Playwright</li><li>TestClient</li><li>pip-audit</li><li>difflib</li><li>git</li>
+</ul>
+
+<h2>Dónde encaja</h2>
+<p>El proyecto <strong>no tiene pruebas automáticas</strong> todavía: no hay una carpeta <code>tests/</code> que se ejecute con un comando. Cada cambio se ha comprobado con scripts pequeños escritos para la ocasión, que no están en el repositorio. Esta página cuenta qué se usó y por qué, para que puedas hacer lo mismo en tus proyectos. Los ejemplos de código son versiones cortas de esos scripts: no son fragmentos de ningún fichero del proyecto, pero funcionan tal cual.</p>
+
+<div class="box ai">
+  <span class="label">Por qué importa en IA</span>
+  <p>Un programa normal, cuando falla, suele dar un error. Un sistema con un modelo de IA puede fallar <strong>sin avisar</strong>: se olvida un prefijo, se reduce la foto de más o se mezclan vectores de dos índices, y todo sigue funcionando, solo que peor. Por eso aquí no basta con que el código se ejecute: hay que mirar los resultados y medirlos (ver <a href="conceptos.html">Conceptos, §11 y §12</a>).</p>
+</div>
+
+<h2>Cuatro reglas que se han seguido siempre</h2>
+<ol>
+  <li><strong>Nunca con las fotos de verdad.</strong> Las pruebas copian las fotos de ejemplo a una carpeta temporal (<code>tempfile.mkdtemp()</code>), indexan ahí y arrancan un servidor en otro puerto (8765 u 8766). Así no se tocan <code>fotos/</code> ni <code>data/</code>, y en las capturas no puede salir nada privado.</li>
+  <li><strong>Copia antes de cambiar datos.</strong> Antes de migrar la base de datos se guardó una copia (<code>data/photos.db.antes-…</code>), y antes de reescribir la historia de git, un <code>git bundle</code>.</li>
+  <li><strong>Reproducir antes de arreglar.</strong> Si algo falla, primero se escribe una prueba que lo hace fallar. Después se arregla, y la misma prueba demuestra que ya funciona.</li>
+  <li><strong>Probar también el caso malo:</strong> la foto que no es una foto, la petición de otra web, el botón de «Detener» a mitad de un lote o el ordenador sin GPU.</li>
+</ol>
+
+<h2>1. La web, con un navegador de verdad: Playwright</h2>
+<p><a href="https://playwright.dev/python/">Playwright</a> es una biblioteca de Microsoft que controla navegadores reales (Chromium, Firefox y WebKit) desde Python. El script abre la página, escribe en el buscador, pulsa botones, arrastra fotos y comprueba lo que aparece, como lo haría una persona, pero en segundos y siempre igual.</p>
+<p>No es una dependencia del proyecto. Se ejecuta en un entorno temporal que <code>uv</code> crea al momento:</p>
+<pre class="shell"># la primera vez: descargar el navegador
+uv run --no-project --with playwright playwright install chromium
+
+uv run --no-project --with playwright python prueba_web.py</pre>
+
+<figure class="code">
+<figcaption>Ejemplo: una búsqueda en el móvil (con el servidor de prueba ya arrancado en el puerto 8766)</figcaption>
+<pre><code>from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()  # o p.firefox.launch()
+    page = browser.new_page(viewport={"width": 375, "height": 800})  # tamaño de móvil
+    errors, urls = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))  # errores de JavaScript
+    page.on("request", lambda request: urls.append(request.url))  # qué pide la web al servidor
+    page.goto("http://127.0.0.1:8766/")
+    page.wait_for_selector("#grid img")  # esperar a algo concreto, no un tiempo fijo
+    page.fill("#query", "playa")
+    page.wait_for_function("document.querySelector('#status').textContent.includes(' ms')")
+    assert any("q=playa" in url and "tokens=70" in url for url in urls)
+    assert not page.evaluate("document.documentElement.scrollWidth &gt; innerWidth")  # sin scroll lateral
+    page.screenshot(path="movil.png")  # para revisarla a ojo
+    assert not errors
+    browser.close()</code></pre>
+</figure>
+
+<p>Las técnicas que más se han usado:</p>
+<ul>
+  <li><strong>Esperar a condiciones, no a tiempos.</strong> <code>wait_for_selector</code> y <code>wait_for_function</code> esperan justo lo necesario. Un <code>sleep(2)</code> falla en un ordenador lento y hace lentas las pruebas en uno rápido.</li>
+  <li><strong>Escuchar lo que pasa por debajo.</strong> Con <code>page.on("request")</code> se comprueba que la web pide al servidor lo correcto (por ejemplo, <code>tokens=280</code> tras cambiar el selector), y con <code>page.on("pageerror")</code>, que no hay errores de JavaScript.</li>
+  <li><strong>Varios tamaños y navegadores.</strong> Escritorio y móvil (de 360 a 1.180 px de ancho, sin scroll horizontal), en Chromium y en Firefox. Algunos fallos solo salían en uno de los dos.</li>
+  <li><strong>Gestos.</strong> Ratón, teclado y rueda (<code>page.mouse.wheel</code>, con <kbd>Ctrl</kbd> para el zoom). Para el pellizco y el deslizar del móvil se mandan toques directamente al navegador con el protocolo de Chromium (CDP, <code>Input.dispatchTouchEvent</code>).</li>
+  <li><strong>Simular otro ordenador.</strong> El selector de tokens se probó también fingiendo un PC sin GPU, para ver el aviso de que el cálculo va a ser lento.</li>
+  <li><strong>Capturas revisadas a ojo.</strong> Una prueba dice si algo está; solo una persona ve si queda bien. Las capturas del README, además, se revisaron una a una para asegurar que solo salen fotos de ejemplo.</li>
+</ul>
+
+<div class="box warn">
+  <span class="label">La versión de Playwright y la del navegador van juntas</span>
+  <p>Cada versión de Playwright usa una versión concreta de Chromium. Si se actualiza Playwright y no se descarga su navegador, falla al arrancar con «Executable doesn't exist». Hay dos soluciones: ejecutar <code>playwright install chromium</code>, o fijar la versión que corresponde al navegador ya descargado (<code>--with playwright==1.65.3</code>).</p>
+</div>
+
+<h2>2. El servidor, sin navegador: TestClient</h2>
+<p>FastAPI trae <code>TestClient</code>, que llama a la API como si fuera un navegador, pero sin red ni servidor arrancado. Es ideal para probar respuestas concretas, como las defensas de seguridad de <a href="app.html">app.py</a>:</p>
+
+<figure class="code">
+<figcaption>Ejemplo: las defensas de Host y Origin (desde la carpeta del proyecto)</figcaption>
+<pre><code>from fastapi.testclient import TestClient
+from photosearch.app import app
+
+# El Host por defecto de TestClient, «testserver», también se rechazaría
+client = TestClient(app, base_url="http://127.0.0.1:8000")
+
+# DNS rebinding: una web que se hace pasar por este ordenador
+assert client.get("/api/photos", headers={"Host": "atacante.example"}).status_code == 400
+
+# Peticiones enviadas desde otra web o desde otro puerto
+assert client.post("/api/refresh", headers={"Origin": "http://atacante.example"}).status_code == 403
+assert client.post("/api/refresh", headers={"Origin": "http://127.0.0.1:9999"}).status_code == 403</code></pre>
+</figure>
+<p>Sin <code>with TestClient(app) as client:</code>, no se ejecuta el <code>lifespan</code>: no se abre la base de datos ni se carga el modelo, que tarda y ocupa memoria. Para probar los middlewares basta, porque rechazan la petición antes de llegar a la función. Una petición válida, en cambio, sí llega, y falla con <code>KeyError: 'db'</code>, porque <code>state</code> está vacío. Para probar una búsqueda de verdad hace falta el <code>with</code>.</p>
+<p>Así se encontró el fallo más serio de la revisión de seguridad: antes del arreglo, la primera línea daba <strong>200</strong>, es decir, cualquier web abierta en el navegador podía leer tus fotos. Se probaron también una foto que no es una foto (400, no 500) y una subida de 50 MB + 1 byte (413).</p>
+
+<h2>3. El indexado: carpetas temporales y casos raros</h2>
+<p>Para <a href="indexer.html">indexer.py</a> se llama directamente a <code>index_folder()</code> desde un script, en una carpeta temporal con fotos de ejemplo, y luego se mira la base de datos con las funciones de <a href="db.html">db.py</a>. Se probó:</p>
+<ul>
+  <li>Añadir, mover y borrar fotos en subcarpetas, y que «Actualizar fotos» deje exactamente lo que hay en el disco.</li>
+  <li>Dos actualizaciones a la vez (la segunda recibe 409) y búsquedas mientras se indexa.</li>
+  <li><strong>Parar a mitad.</strong> Hay que comprobar que lo guardado está entero (cada foto con su miniatura y su vector) y que lo del lote a medias no ha dejado restos.</li>
+  <li><strong>Fallar a mitad.</strong> Un error inesperado o <kbd>Ctrl</kbd>+<kbd>C</kbd> en mitad de un lote, y después otra actualización, que tiene que completar lo que faltaba. Se hace con el recolector de basura desactivado (<code>gc.disable()</code>): así lo que no se cierre a propósito se queda abierto, como pasaría en el peor caso.</li>
+  <li><strong>Sin GPU.</strong> Con <code>CUDA_VISIBLE_DEVICES=</code> delante del comando, PyTorch no ve la tarjeta gráfica y todo va por el procesador. Así se midió la velocidad de un PC normal y se comprobó que sus vectores casan con los de la GPU.</li>
+</ul>
+
+<figure class="code">
+<figcaption>Ejemplo: «pulsar Detener» a mitad de un lote</figcaption>
+<pre><code>import threading
+from pathlib import Path
+from photosearch.indexer import index_folder
+
+stop = threading.Event()
+
+def progress(done, total):
+    if done &gt;= 40:
+        stop.set()  # como si alguien pulsara «Detener» justo aquí
+
+summary = index_folder(Path("fotos"), Path("data"), progress=progress, tokens=280, stop=stop)
+print(summary["stopped"], summary["vectors"])  # True, y el índice nuevo de 280 ya no aparece</code></pre>
+</figure>
+<p>El truco es usar la función de progreso, que el código ya tenía para la barra de la web, para parar en un punto exacto y repetible.</p>
+<p>Algunos fallos solo aparecen con fotos reales: una foto de la colección del usuario estaba cortada (le faltaban 4 filas de píxeles) y se saltaba en cada actualización. Se reprodujo con esa foto, sin publicarla, y se arregló con <code>ImageFile.LOAD_TRUNCATED_IMAGES</code>.</p>
+
+<h2>4. Medir: velocidad y calidad</h2>
+<p>Las decisiones de este proyecto se tomaron con números, no a ojo: cuántos tokens usar, qué tamaño de lote o hasta cuántas fotos aguanta la búsqueda exacta. Las medidas y sus resultados están en <a href="conceptos.html">Conceptos, §11 y §12</a>. Aquí, cómo se hicieron:</p>
+<ul>
+  <li><strong>Cronometrar con <code>time.perf_counter()</code></strong>, que es el reloj de Python pensado para medir intervalos, y descartar la primera llamada al modelo (el calentamiento).</li>
+  <li><strong>Bases de datos de prueba con vectores al azar</strong> para saber cómo iría la búsqueda con 20.000 o 100.000 fotos, sin tenerlas. Para medir la velocidad no importa que los vectores no signifiquen nada.</li>
+  <li><strong>Experimentos con respuesta conocida</strong>: imágenes inventadas con texto metidas entre las de ejemplo, para ver en qué puesto salen con cada número de tokens.</li>
+</ul>
+
+<figure class="code">
+<figcaption>Ejemplo: ¿cuánto tarda buscar entre 20.000 fotos?</figcaption>
+<pre><code>import tempfile, time
+from pathlib import Path
+import numpy as np
+from photosearch import db as store
+from photosearch.embedder import DIMS
+
+rng = np.random.default_rng(0)
+db = store.connect(Path(tempfile.mkdtemp()) / "prueba.db")  # nunca data/photos.db
+store.ensure_vectors(db, 70)
+vectors = rng.normal(size=(20_000, DIMS)).astype(np.float32)
+vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)  # longitud 1, como los del modelo
+for i, vector in enumerate(vectors):
+    store.add_vector(db, 70, store.add_photo(db, f"fotos/{i}.jpg", None), vector)
+db.commit()
+
+start = time.perf_counter()
+results = store.search(db, vectors[0], k=4096, tokens=70)
+print(f"{len(results)} resultados en {(time.perf_counter() - start) * 1000:.0f} ms")  # 50–60 ms</code></pre>
+</figure>
+
+<h2>5. El propio manual</h2>
+<p>Este manual copia trozos del código, y cada vez que el código cambia, los trozos y sus números de línea pueden quedarse viejos. Se comprueba con tres herramientas:</p>
+<ul>
+  <li><strong>Un comprobador de fragmentos.</strong> Recorre cada <code>&lt;pre data-start&gt;</code> de cada página, lo desescapa con <code>html.unescape</code> y lo compara línea a línea con el fichero fuente. También revisa que el «líneas A–B» del pie coincida y que no haya enlaces <code>.html</code> rotos.</li>
+  <li><strong><code>difflib</code> para renumerar.</strong> Cuando se añaden líneas al código, todas las referencias de debajo se mueven. <code>difflib.SequenceMatcher</code> compara la versión antigua (<code>git show main:src/photosearch/db.py</code>) con la nueva y dice a qué línea nueva corresponde cada línea vieja. Con ese mapa se actualizan <code>data-start</code>, los <code>&lt;dt&gt;</code> de las explicaciones línea a línea y las tablas resumen.</li>
+  <li><strong>Capturas y el PDF.</strong> Las páginas se miran con Playwright, en escritorio y en móvil, y el índice del PDF se comprueba con <code>pypdf</code> (ver <a href="manual-pdf.html">manual_pdf.py</a>). El README se pasa por <code>markdown-it-py</code>, que interpreta Markdown como GitHub, para verlo como lo verá quien visite el repositorio.</li>
+</ul>
+
+<figure class="code">
+<figcaption>Ejemplo: el corazón del comprobador y del renumerador</figcaption>
+<pre><code>import difflib, html, re
+
+# ¿El fragmento del manual coincide con el código?
+pre = re.search(r'&lt;pre data-start="(\d+)"[^&gt;]*&gt;&lt;code&gt;(.*?)&lt;/code&gt;&lt;/pre&gt;', page_html, re.S)
+start = int(pre.group(1))
+manual_lines = html.unescape(re.sub(r"&lt;[^&gt;]+&gt;", "", pre.group(2))).split("\n")
+code_lines = source_text.split("\n")[start - 1 : start - 1 + len(manual_lines)]
+assert manual_lines == code_lines
+
+# ¿A qué línea nueva ha ido a parar cada línea vieja?
+line_map = {}
+for block in difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False).get_matching_blocks():
+    for i in range(block.size):
+        line_map[block.a + i + 1] = block.b + i + 1</code></pre>
+</figure>
+<p>Las líneas que han cambiado no tienen pareja en el mapa: el renumerador las avisa para revisarlas a mano en lugar de adivinar.</p>
+
+<h2>6. Seguridad y privacidad</h2>
+<p>Antes de publicar en GitHub se revisaron todas las versiones de todos los ficheros, no solo la última: lo que ha estado alguna vez en git sigue en la historia aunque se borre después.</p>
+<pre class="shell">uv export --no-hashes --no-emit-project &gt; /tmp/req.txt
+uvx pip-audit --no-deps --disable-pip -r /tmp/req.txt   # vulnerabilidades conocidas de las dependencias
+
+git check-ignore -v fotos/playa.jpg          # ¿qué regla de .gitignore ignora este fichero?
+git ls-files fotos                           # vacío: ninguna foto ha entrado en git
+git log --all --format="%an &lt;%ae&gt;" | sort -u  # todos los autores que aparecen en la historia
+git grep -i "texto" $(git rev-list --all)    # buscar en todas las versiones de todos los ficheros
+git bundle create ../copia.bundle --all      # copia de seguridad antes de reescribir la historia</pre>
+<ul>
+  <li><strong>pip-audit</strong> compara las versiones exactas de <code>uv.lock</code> con una base de datos pública de vulnerabilidades. Encontró 86, la mayoría en Pillow, que es justo la biblioteca que abre todas las fotos. Se actualizó a la versión más antigua que ya traía el arreglo, y la revisión volvió a dar 0.</li>
+  <li><strong>git-filter-repo</strong> reescribió la historia para dejar solo el alias en autores y ficheros, y para sacar <code>MEMORY.md</code> de todos los commits. Después se buscó en toda la historia, con los comandos de arriba, que no quedara nada.</li>
+  <li><strong>Las capturas</strong> se revisaron a ojo, en todas sus versiones, y se comprobó con Pillow que no llevan metadatos EXIF: <code>Image.open(ruta).getexif()</code> vacío.</li>
+  <li><strong>Un puerto ocupado</strong> se simuló abriendo un <code>socket</code> que escucha en él. Así se comprobó que <a href="readme-capturas.html">readme_capturas.py</a> se para en vez de hacer capturas de otra web, que podría ser la tuya con tus fotos.</li>
+</ul>
+
+<h2>Qué se encontró comprobando</h2>
+<p>Ninguno de estos fallos daba un error al ejecutar el código. Unos salieron al probar y otros los notó el usuario al usar la web, y entonces se reprodujeron con una prueba antes de arreglarlos:</p>
+<div class="table-wrap">
+<table>
+  <tr><th>Síntoma</th><th>Cómo se encontró</th><th>Causa y arreglo</th></tr>
+  <tr><td>El botón «Actualizar fotos» no aparecía</td><td>Lo notó el usuario. Una captura con Firefox sin caché sí lo mostraba</td><td>El navegador usaba la página vieja: middleware <code>no_cache</code></td></tr>
+  <tr><td>Error 500 al pedir todas las fotos</td><td>Probar el límite, <code>k = 4096</code></td><td>El <code>+1</code> pedía 4097 a sqlite-vec: <code>MAX_K</code></td></tr>
+  <tr><td>El pellizco del touchpad pasaba de foto</td><td>Al diseñar el zoom: el pellizco del touchpad no se había probado</td><td>El pellizco llega como <code>wheel</code> con <code>ctrlKey</code></td></tr>
+  <tr><td>Las flechas del teclado dejaban de ir en la última foto</td><td>Lo notó el usuario. Se reprodujo con Playwright en Chromium y en Firefox</td><td>Al desactivarse el botón con el foco, el foco pasaba a <code>&lt;body&gt;</code>: se escucha en <code>document</code></td></tr>
+  <tr><td>«Puntuaciones» marcada pero sin puntuaciones, en Firefox</td><td>Lo notó el usuario. Se reprodujo recargando con Playwright en Firefox</td><td>Firefox restaura la casilla sin lanzar <code>change</code></td></tr>
+  <tr><td>Cualquier web podía leer las fotos</td><td><code>TestClient</code> con un <code>Host</code> ajeno: 200</td><td>DNS rebinding: <code>TrustedHostMiddleware</code></td></tr>
+  <tr><td>86 vulnerabilidades conocidas</td><td><code>pip-audit</code></td><td>Dependencias al día en <code>uv.lock</code></td></tr>
+  <tr><td>Las capturas del README podían enseñar fotos privadas</td><td>Revisar el script pensando en el caso malo</td><td>Si el puerto estaba ocupado, fotografiaba otra web: <code>port_is_free()</code></td></tr>
+  <tr><td>Una foto se saltaba en cada actualización</td><td>El mensaje «Me salto…» con la colección real</td><td>Foto cortada: <code>LOAD_TRUNCATED_IMAGES</code></td></tr>
+  <tr><td>Tras un fallo a mitad, la siguiente actualización daba <code>database is locked</code></td><td>Al escribir el manual de <a href="indexer.html">indexer.py</a>, probando qué pasa si el indexado se corta</td><td>La conexión no se cerraba y solo la liberaba el recolector de basura: <code>with closing(...)</code></td></tr>
+  <tr><td><code>photosearch try --tokens 0</code> calculaba con 70 sin avisar</td><td>Al escribir el manual de <a href="cli.html">cli.py</a>, probando valores raros</td><td><code>args.tokens or 70</code> trata el 0 como «no viene»: se pregunta con <code>is None</code></td></tr>
+  <tr><td>Si el cálculo de un índice fallaba a mitad, su botón seguía diciendo «calculando…»</td><td>Revisando <a href="static-app.html">app.js</a>; se reprodujo con Playwright imitando la respuesta del servidor (<code>page.route</code>)</td><td>Salía por el error antes de volver a pedir <code>/api/tokens</code>: ahora se pide siempre</td></tr>
+  <tr><td>Pulsar un botón de tokens nada más abrir la web daba un <code>TypeError</code></td><td>Revisando <code>app.js</code>; Playwright con <code>/api/tokens</code> sin responder</td><td>Se usaba la lista de índices antes de que llegara: el clic se ignora hasta entonces</td></tr>
+  <tr><td>El script de las capturas del README seguía leyendo la tabla <code>photo_vectors</code>, que ya no existe</td><td>Buscando nombres viejos en todo el repositorio al terminar el manual (<code>grep</code>)</td><td>Ahora usa <code>vectors_table(VISION_TOKENS)</code>, como el resto del código; probado en una base de datos nueva</td></tr>
+  <tr><td>Entre 761 y unos 790 px de ancho, la cabecera se salía por la derecha; y en un móvil de 320 px, los números de los tokens quedaban pegados («70140280»)</td><td>Al cambiar «Fotos / Con texto» por «Rápido / Más detalle», que notó el usuario; Playwright midiendo <code>scrollWidth</code> de 320 a 1.500 px, de 3 en 3, con la versión anterior y la nueva</td><td>Ya pasaba antes, con menos píxeles. La franja de abajo ocupa todo el ancho hasta 900 px, los títulos ceden sitio (se parten en dos líneas) y por debajo de 360 px se oculta «Tokens»</td></tr>
+  <tr><td>La captura «búsqueda» en oscuro del README marcaba unos 200 ms, cuando una búsqueda normal tarda unos 30</td><td>Revisando a ojo las capturas rehechas; la que había en git ya marcaba 220 ms</td><td><code>readme_capturas.py</code> buscaba una sola vez para calentar el modelo, y no bastaba: ahora lo hace dos veces</td></tr>
+</table>
+</div>
+
+<h2>Lo que falta: pruebas automáticas</h2>
+<p>Todo lo anterior se ha hecho a mano, cambio a cambio. Funciona, pero tiene un problema: si mañana un cambio rompe algo que se probó hace un mes, nadie se entera hasta que lo ve. La solución habitual es convertir esas comprobaciones en <strong>pruebas automáticas</strong> con <a href="https://docs.pytest.org/">pytest</a>: una carpeta <code>tests/</code> con funciones <code>test_…</code> que se ejecutan todas con un solo comando, antes de cada commit o en GitHub Actions.</p>
+<p>Por dónde empezar, de más fácil a más difícil:</p>
+<ol>
+  <li><code>db.py</code> con vectores al azar: no necesita el modelo y va en milisegundos.</li>
+  <li>Las defensas del servidor con <code>TestClient</code> (el ejemplo del apartado 2 ya casi es una prueba).</li>
+  <li>El comprobador del manual, para que ningún fragmento se quede viejo.</li>
+  <li>El indexado con unas pocas fotos de ejemplo y el modelo (más lento: conviene marcarlas para ejecutarlas aparte).</li>
+  <li>La web con Playwright (existe <code>pytest-playwright</code>).</li>
+</ol>
+
+<h2>Pruébalo</h2>
+<ol>
+  <li>Ejecuta el ejemplo de <code>TestClient</code> del apartado 2 con <code>uv run python</code>, desde la carpeta del proyecto. Añade una línea con <code>Origin: null</code>, que es lo que envía una página abierta con doble clic desde el disco. ¿Qué código esperas? Compruébalo. Después prueba un <code>GET</code> con <code>Host: 127.0.0.1:8000</code> y explica el error.</li>
+  <li>Ejecuta el ejemplo del apartado 4 con 20.000 y luego con 100.000 vectores. ¿Crece el tiempo en proporción?</li>
+  <li>Ejecuta los dos comandos de <code>pip-audit</code> del apartado 6. ¿Han salido vulnerabilidades nuevas desde la última revisión?</li>
+</ol>
+
+<h2>Para pensar</h2>
+<ol>
+  <li>¿Por qué es mala idea esperar con <code>time.sleep(2)</code> a que aparezcan los resultados en una prueba de Playwright?</li>
+  <li>Las pruebas de velocidad usan vectores al azar. ¿Para qué medidas no servirían esos vectores?</li>
+  <li>Si tuvieras que elegir una sola prueba automática para este proyecto, ¿cuál sería y por qué?</li>
+</ol>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

@@ -11,15 +11,22 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/embedder.py · 60 líneas</p>
+<p class="crumb">src/photosearch/embedder.py · 70 líneas</p>
 <h1>Paso 1 · <code>embedder.py</code></h1>
-<p class="lede">El único sitio donde vive la IA. Carga EmbeddingGemma 2 y ofrece dos funciones: convertir imágenes en vectores y convertir una frase de búsqueda en un vector.</p>
-<ul class="tags"><li>sentence-transformers</li><li>PyTorch</li><li>Matryoshka</li><li>normalización</li></ul>
+<p class="lede">El único sitio donde vive la IA. Carga EmbeddingGemma 2 y ofrece dos funciones: convertir imágenes en vectores, con los tokens por imagen que se elijan, y convertir una frase de búsqueda en un vector.</p>
+<ul class="tags"><li>sentence-transformers</li><li>PyTorch</li><li>Matryoshka</li><li>tokens de visión</li><li>lotes</li><li>normalización</li></ul>
 
 <h2>Dónde encaja</h2>
 <ul>
-  <li><strong>Lo usan</strong>: <code>indexer.py</code> (para las fotos), <code>app.py</code> (para las consultas y las imágenes arrastradas) y <code>cli.py</code> (comando <code>try</code>).</li>
-  <li><strong>Exporta</strong>: la clase <code>Embedder</code> y la constante <code>DIMS</code>, que <code>db.py</code> necesita para crear la tabla de vectores con el tamaño correcto.</li>
+  <li><strong>Lo usan</strong>: <code>indexer.py</code> (para las fotos), <code>app.py</code> (para las consultas, las imágenes arrastradas y para decir a la web con qué dispositivo se calcula) y <code>cli.py</code> (comando <code>try</code>).</li>
+  <li><strong>Exporta</strong>:
+    <ul>
+      <li>la clase <code>Embedder</code>;</li>
+      <li><code>DIMS</code>, que <code>db.py</code> necesita para crear las tablas de vectores con el tamaño correcto;</li>
+      <li><code>TOKEN_OPTIONS</code>, la lista de valores que admite el modelo, con la que <code>db.py</code>, <code>app.py</code> y <code>cli.py</code> rechazan cualquier otro número;</li>
+      <li><code>VISION_TOKENS</code>, el índice de partida, que usan todos cuando no se dice otra cosa.</li>
+    </ul>
+  </li>
 </ul>
 <p>Aislar el modelo en un solo fichero es una buena práctica: si mañana cambias a otro modelo, solo tocas aquí (y reindexas).</p>
 
@@ -43,30 +50,37 @@ MODEL_ID = "google/embeddinggemma-2"</code></pre>
 </figure>
 <ul>
   <li><code>numpy</code>: los vectores se devuelven como arrays de numpy, el formato estándar para cálculo numérico en Python.</li>
-  <li><code>torch</code> (PyTorch): el motor que ejecuta la red neuronal. Aquí solo se usa para detectar la GPU y elegir la precisión.</li>
+  <li><code>torch</code> (PyTorch): el motor que ejecuta la red neuronal. Aquí solo se usa para detectar la GPU, saber su nombre y elegir la precisión.</li>
   <li><code>PIL.Image</code> (Pillow): el tipo de imagen que acepta el modelo.</li>
   <li><code>SentenceTransformer</code>: envuelve el modelo de Hugging Face y lo reduce todo a una llamada, <code>encode()</code>.</li>
   <li><code>MODEL_ID</code> es el nombre del modelo en Hugging Face. La primera vez se descarga en <code>~/.cache/huggingface/</code>.</li>
 </ul>
 
-<h3>Los dos ajustes que importan</h3>
+<h3>Los ajustes que importan</h3>
 <figure class="code">
-<figcaption>líneas 14–20</figcaption>
-<pre data-start="14" data-hl="16,20"><code># Matryoshka: el vector se puede recortar a 512, 256 o 128 dimensiones.
+<figcaption>líneas 14–25</figcaption>
+<pre data-start="14" data-hl="16,20-21,25"><code># Matryoshka: el vector se puede recortar a 512, 256 o 128 dimensiones.
 # Ocupa menos, pero texto e imágenes tienen que usar siempre el mismo tamaño.
 DIMS = 768
 
-# Tokens por imagen: 70, 140, 280 (el valor por defecto), 560 o 1120.
-# Con 70 indexa unas 8 veces más rápido y, para fotos, los resultados son casi iguales.
-VISION_TOKENS = 70</code></pre>
+# Tokens por imagen: más tokens, más resolución y más detalle, pero más lento.
+# El modelo solo admite estos cinco; 280 es su valor por defecto. La web deja elegir.
+TOKEN_OPTIONS = (70, 140, 280, 560, 1120)
+VISION_TOKENS = 70  # el de partida: unas 4 veces más rápido que 280 y, para fotos, casi igual
+
+# En la GPU, con muchos tokens, lotes más pequeños: van igual de rápido y gastan mucha menos memoria.
+# En el procesador, de una en una: va igual o algo más rápido (medido), y así se puede parar antes.
+BATCH_SIZES = {70: 16, 140: 16, 280: 8, 560: 4, 1120: 4}</code></pre>
 </figure>
-<p><code>DIMS</code> es el tamaño del vector. 768 es el tamaño completo del modelo; gracias a Matryoshka podrías bajarlo (ver <a href="conceptos.html">Conceptos, §6</a>). Cuidado: <code>db.py</code> crea la tabla con <code>FLOAT[768]</code>, así que si cambias este valor tienes que borrar <code>data/</code> y volver a indexar.</p>
-<p><code>VISION_TOKENS</code> controla cuántos tokens genera cada imagen dentro del modelo. Es el ajuste de rendimiento más importante del proyecto: con el valor por defecto (280) el README mide 3,6 fotos/s; con 70 y bfloat16, unas 26 fotos/s.</p>
+<p><code>DIMS</code> es el tamaño del vector. 768 es el tamaño completo del modelo; gracias a Matryoshka podrías bajarlo (ver <a href="conceptos.html">Conceptos, §6</a>). Cuidado: <code>db.py</code> crea cada tabla de vectores con <code>FLOAT[768]</code>, así que si cambias este valor tienes que borrar <code>data/</code> y volver a indexar.</p>
+<p><code>TOKEN_OPTIONS</code> son los cinco <strong>tokens por imagen</strong> que admite el modelo: cuántos trozos hace de cada foto, y por tanto con cuánta resolución la mira (ver <a href="conceptos.html">Conceptos, §7</a>). Es el ajuste de rendimiento más importante del proyecto: medido con una tarjeta gráfica RTX 5070 Ti, se indexan 97 fotos/s con 70 tokens, 24 con 280 y 3,7 con 1120. Desde la web se puede calcular un índice con cada opción.</p>
+<p><code>VISION_TOKENS</code> es el índice de partida: el que se calcula al indexar por primera vez y el que se usa cuando una función no recibe otro número.</p>
+<p><code>BATCH_SIZES</code> dice cuántas fotos pasan a la vez por la GPU según los tokens. Con muchos tokens cada foto ocupa mucha memoria, y un lote de 4 va igual de rápido que uno de 16 (ver <a href="conceptos.html">Conceptos, §9</a>).</p>
 
 <h3>Elegir dónde ejecutar el modelo</h3>
 <figure class="code">
-<figcaption>líneas 23–29</figcaption>
-<pre data-start="23"><code>def pick_device() -&gt; tuple[str, torch.dtype]:
+<figcaption>líneas 28–34</figcaption>
+<pre data-start="28"><code>def pick_device() -&gt; tuple[str, torch.dtype]:
     """GPU si la hay. bfloat16 donde está soportado; float16 nunca (el modelo no lo tolera)."""
     if torch.cuda.is_available():
         return "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float32
@@ -78,50 +92,67 @@ VISION_TOKENS = 70</code></pre>
 
 <h3>La clase <code>Embedder</code>: cargar el modelo</h3>
 <figure class="code">
-<figcaption>líneas 32–42</figcaption>
-<pre data-start="32" data-hl="39-41"><code>class Embedder:
+<figcaption>líneas 37–48</figcaption>
+<pre data-start="37" data-hl="40-41,46-47"><code>class Embedder:
     def __init__(self) -&gt; None:
         device, dtype = pick_device()
+        self.device = device  # la web lo enseña: sin GPU, calcular un índice va unas 65 veces más lento
+        self.device_name = torch.cuda.get_device_name() if device == "cuda" else None
         self.model = SentenceTransformer(
             MODEL_ID,
             device=device,
             # Solo texto e imagen: sin el encoder de audio son 440M parámetros en vez de 740M
             config_kwargs={"audio_config": None},
             model_kwargs={"dtype": dtype},
-            processor_kwargs={"max_soft_tokens": VISION_TOKENS},
         )</code></pre>
 </figure>
-<p>Cargar el modelo es lento (segundos) y ocupa ~1,6 GB de memoria, así que se hace <strong>una vez</strong> al crear el objeto y después se reutiliza. Por eso <code>app.py</code> crea el <code>Embedder</code> al arrancar el servidor, no en cada petición.</p>
-<p>Los tres diccionarios <code>*_kwargs</code> pasan opciones a distintas capas de Hugging Face:</p>
+<p>Cargar el modelo es lento (segundos) y ocupa de 1 a 3 GB de memoria según la precisión (ver <a href="conceptos.html">Conceptos, §8</a>), así que se hace <strong>una vez</strong> al crear el objeto y después se reutiliza. Por eso <code>app.py</code> crea el <code>Embedder</code> al arrancar el servidor, no en cada petición.</p>
+<p>El objeto recuerda <strong>dónde se ejecuta</strong>:</p>
+<ul>
+  <li><code>self.device</code> (<code>"cuda"</code>, <code>"mps"</code> o <code>"cpu"</code>) lo usa <code>indexer.py</code> para guardar la velocidad medida en ese dispositivo y elegir el tamaño de lote, y <code>app.py</code> para que la web avise antes de calcular un índice sin GPU.</li>
+  <li><code>self.device_name</code> es el nombre de la tarjeta (por ejemplo, «NVIDIA GeForce RTX 5070 Ti»), que la web enseña en el diálogo de calcular un índice. Sin GPU NVIDIA vale <code>None</code>.</li>
+</ul>
+<p>Los dos diccionarios <code>*_kwargs</code> pasan opciones a distintas capas de Hugging Face:</p>
 <ul>
   <li><code>config_kwargs</code> modifica la configuración de la arquitectura. Poner <code>audio_config</code> a <code>None</code> hace que no se cargue la parte de audio: 300 millones de parámetros menos que no se usan.</li>
   <li><code>model_kwargs</code> se pasa al cargar los pesos: aquí, la precisión.</li>
-  <li><code>processor_kwargs</code> configura el preprocesador de imágenes: cuántos tokens de visión generar.</li>
 </ul>
+<p>Antes había un tercero, <code>processor_kwargs</code>, que fijaba los tokens por imagen al cargar el modelo. Ahora los tokens se eligen en cada llamada a <code>embed_images</code>, así que un mismo modelo cargado sirve para todos los índices.</p>
+
+<h3>El tamaño del lote</h3>
+<figure class="code">
+<figcaption>líneas 50–51</figcaption>
+<pre data-start="50"><code>    def batch_size(self, tokens: int) -&gt; int:
+        return 1 if self.device == "cpu" else BATCH_SIZES[tokens]</code></pre>
+</figure>
+<p>En el procesador, de una en una; en la GPU, lo que diga <code>BATCH_SIZES</code>. Es un método, y no una constante, porque depende de los dos datos: los tokens y el dispositivo del objeto. Lo usan <code>embed_images</code>, justo debajo, e <code>indexer.py</code>, que manda al modelo las fotos en trozos de este tamaño para poder parar o atender una búsqueda entre uno y otro.</p>
 
 <h3>Imágenes → vectores</h3>
 <figure class="code">
-<figcaption>líneas 44–51</figcaption>
-<pre data-start="44"><code>    def embed_images(self, images: list[Image.Image]) -&gt; np.ndarray:
+<figcaption>líneas 53–61</figcaption>
+<pre data-start="53" data-hl="53,57,60"><code>    def embed_images(self, images: list[Image.Image], tokens: int = VISION_TOKENS) -&gt; np.ndarray:
         """Una fila de DIMS números por imagen. Las imágenes van sin prefijo."""
         return self.model.encode(
             images,
-            batch_size=16,
+            batch_size=self.batch_size(tokens),
             truncate_dim=DIMS,
             normalize_embeddings=True,  # vuelve a normalizar después de recortar
+            processing_kwargs={"image": {"max_soft_tokens": tokens}},  # se elige en cada llamada, sin recargar el modelo
         )</code></pre>
 </figure>
-<p>Recibe una lista de imágenes y devuelve una matriz de forma <code>(n_imágenes, 768)</code>: una fila por foto.</p>
+<p>Recibe una lista de imágenes y los tokens por imagen, y devuelve una matriz de forma <code>(n_imágenes, 768)</code>: una fila por foto. Con 70 o con 1120 tokens, cada fila tiene 768 números; lo que cambia es el detalle con que el modelo ha mirado la foto.</p>
 <ul>
-  <li><code>batch_size=16</code>: cuántas imágenes pasan a la vez por la GPU.</li>
+  <li><code>tokens</code>: si no se pasa, se usa <code>VISION_TOKENS</code> (70).</li>
+  <li><code>batch_size=self.batch_size(tokens)</code>: cuántas imágenes pasan a la vez por el modelo.</li>
   <li><code>truncate_dim=DIMS</code>: recorta el vector a <code>DIMS</code> (con 768 no recorta nada, pero deja preparado el cambio).</li>
   <li><code>normalize_embeddings=True</code>: deja cada vector con longitud 1, para que el producto escalar sea igual a la similitud coseno.</li>
+  <li><code>processing_kwargs</code> llega al preprocesador del modelo. Va organizado por tipo de entrada (<code>"image"</code>), y <code>max_soft_tokens</code> es el nombre que da el modelo a los tokens por imagen. Con ese número, el preprocesador decide a qué tamaño reduce la foto antes de cortarla en trozos.</li>
 </ul>
 
 <h3>Texto de búsqueda → vector</h3>
 <figure class="code">
-<figcaption>líneas 53–60</figcaption>
-<pre data-start="53" data-hl="57"><code>    def embed_query(self, text: str) -&gt; np.ndarray:
+<figcaption>líneas 63–70</figcaption>
+<pre data-start="63" data-hl="67"><code>    def embed_query(self, text: str) -&gt; np.ndarray:
         """El texto de búsqueda lleva el prefijo 'task: search result | query: '."""
         return self.model.encode(
             text,
@@ -131,29 +162,37 @@ VISION_TOKENS = 70</code></pre>
         )</code></pre>
 </figure>
 <p>Como se le pasa un solo texto (no una lista), devuelve un único vector de 768 números. La línea clave es <code>prompt_name="SearchQuery"</code>: añade al principio el prefijo que el modelo aprendió para las consultas. Es <strong>búsqueda asimétrica</strong>: la consulta y el documento se tratan distinto (ver <a href="conceptos.html">Conceptos, §5</a>).</p>
+<p>Aquí no hay tokens: los tokens por imagen solo afectan a las imágenes. Por eso el vector de una frase sirve para buscar en cualquier índice, sea el de 70 o el de 1120.</p>
 
 <div class="box ai">
   <span class="label">Concepto de IA</span>
-  <p>Fíjate en que las dos funciones usan los mismos <code>truncate_dim</code> y <code>normalize_embeddings</code>. Es obligatorio: para comparar dos vectores tienen que estar en el mismo espacio, con el mismo tamaño y la misma escala. Un fallo aquí no da error, solo resultados malos.</p>
+  <p>Fíjate en que las dos funciones usan los mismos <code>truncate_dim</code> y <code>normalize_embeddings</code>. Es obligatorio: para comparar dos vectores tienen que estar en el mismo espacio, con el mismo tamaño y la misma escala. Un fallo aquí no da error, solo resultados malos. Con los tokens pasa lo mismo: una foto arrastrada se pasa por el modelo con los tokens del índice en el que se va a buscar (ver <a href="conceptos.html">Conceptos, §14</a>).</p>
 </div>
 
 <h2>Pruébalo</h2>
-<pre class="shell">uv run photosearch try "un perro" fotos/unsplash-237.jpg fotos/unsplash-10.jpg</pre>
-<p>Este comando (definido en <a href="cli.html"><code>cli.py</code></a>) usa solo este fichero: carga el modelo, saca el vector de la frase, saca los vectores de las fotos y te muestra la similitud de cada una.</p>
+<pre class="shell">uv run photosearch try "un perro" fotos/unsplash-237.jpg fotos/unsplash-10.jpg
+uv run photosearch try --tokens 1120 "un perro" fotos/unsplash-237.jpg fotos/unsplash-10.jpg</pre>
+<p>Este comando (definido en <a href="cli.html"><code>cli.py</code></a>) usa solo este fichero: carga el modelo, saca el vector de la frase, saca los vectores de las fotos y te muestra la similitud de cada una. Con <code>--tokens</code> eliges cuántos tokens por imagen usar: compara las puntuaciones de las dos líneas.</p>
 <p>También puedes jugar en un intérprete:</p>
 <pre class="shell">uv run python
+&gt;&gt;&gt; from PIL import Image
 &gt;&gt;&gt; from photosearch.embedder import Embedder
 &gt;&gt;&gt; e = Embedder()
+&gt;&gt;&gt; e.device, e.device_name, e.batch_size(1120)
 &gt;&gt;&gt; a = e.embed_query("un perro")
 &gt;&gt;&gt; b = e.embed_query("a dog")
 &gt;&gt;&gt; c = e.embed_query("factura de la luz")
-&gt;&gt;&gt; a @ b, a @ c        # el modelo es multilingüe: perro ≈ dog</pre>
+&gt;&gt;&gt; a @ b, a @ c        # el modelo es multilingüe: perro ≈ dog
+&gt;&gt;&gt; foto = [Image.open("fotos/unsplash-237.jpg").convert("RGB")]
+&gt;&gt;&gt; v70, v1120 = e.embed_images(foto, 70)[0], e.embed_images(foto, 1120)[0]
+&gt;&gt;&gt; v70.shape, v1120.shape, v70 @ v1120   # mismo tamaño; ¿cuánto se parecen?</pre>
 
 <h2>Para pensar</h2>
 <ul>
-  <li>Cambia <code>VISION_TOKENS</code> a 280, reindexa en otra carpeta de datos (<code>--data data-280</code>) y compara velocidad y resultados.</li>
+  <li>Cambia <code>BATCH_SIZES[1120]</code> a 16, calcula el índice de 1120 desde la web y mira la velocidad que guarda. ¿Va más rápido? ¿Cuánta memoria de la GPU usa (<code>nvidia-smi</code>)?</li>
   <li>Prueba <code>DIMS = 256</code>. ¿Cuánto empeoran los resultados? ¿Cuánto ocupa <code>photos.db</code>?</li>
   <li>¿Qué pasa si quitas <code>prompt_name="SearchQuery"</code>? Busca lo mismo con y sin él y fíjate en el orden.</li>
+  <li>¿Por qué <code>embed_query</code> no tiene parámetro <code>tokens</code> y <code>embed_images</code> sí?</li>
 </ul>
 
 </main>

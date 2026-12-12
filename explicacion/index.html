@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Manual · Local Photo Search</title>
+  <title>Manual · Probando EmbeddingGemma 2 · Álbum de fotos</title>
   <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
@@ -12,8 +12,8 @@
 <main class="content">
 
 <p class="crumb">explicacion / index.html</p>
-<h1>Local Photo Search: cómo funciona por dentro</h1>
-<p class="lede">Un buscador de fotos que entiende frases como «un perro en la playa» y funciona entero en tu ordenador. Este manual recorre el proyecto fichero a fichero y explica las ideas de ingeniería de IA que hay detrás.</p>
+<h1>Probando EmbeddingGemma 2 · Álbum de fotos</h1>
+<p class="lede">Cómo funciona por dentro un buscador de fotos que entiende frases como «un perro en la playa» y funciona entero en tu ordenador. Este manual recorre el proyecto fichero a fichero y explica las ideas de ingeniería de IA que hay detrás.</p>
 <ul class="tags">
   <li>embeddings multimodales</li><li>búsqueda vectorial</li><li>SQLite + sqlite-vec</li><li>FastAPI</li><li>HTML/JS sin frameworks</li>
 </ul>
@@ -26,6 +26,7 @@
   <li><strong>Buscar por imagen</strong>: arrastras una foto desde el escritorio y aparecen las de tu colección que se le parecen.</li>
   <li><strong>Navegar por carpetas</strong>: a la izquierda tienes el árbol de <code>fotos/</code>, como en un visor normal. Al pulsar una carpeta ves sus fotos, ordenadas por fecha.</li>
   <li><strong>Ver las fotos a pantalla completa</strong>: al pulsar una miniatura se abre en grande y pasas a la anterior o la siguiente con las flechas, el teclado, la rueda del ratón o deslizando el dedo. Para ampliar: <kbd>Ctrl</kbd> + rueda, pellizcar o doble clic.</li>
+  <li><strong>Elegir cuánto detalle mira el modelo</strong>: arriba a la derecha eliges los tokens por imagen (70, 140, 280, 560 o 1120). Cada número tiene su propio índice; uno sin calcular se calcula al elegirlo, con una estimación de cuánto tardará en tu ordenador y un aviso abajo a la derecha que se puede detener.</li>
 </ul>
 <p>Nada sale de tu máquina: el modelo (EmbeddingGemma 2, de Google) se descarga una vez y se ejecuta en local. Los datos viven en un único fichero SQLite.</p>
 
@@ -105,19 +106,19 @@
 
 <h3>El flujo de indexado, paso a paso</h3>
 <ol class="steps">
-  <li><code>cli.py</code> recibe <code>photosearch index</code> (por defecto, la carpeta <code>fotos/</code>) y llama a <code>index_folder()</code>, que recorre también todas sus subcarpetas. El botón «Actualizar fotos» de la web hace lo mismo con <code>POST /api/refresh</code>: el servidor indexa en un hilo aparte, reutilizando el modelo que ya tiene cargado, y la web consulta <code>GET /api/refresh</code> cada medio segundo para mover una barra de progreso.</li>
-  <li><code>indexer.py</code> quita primero las fotos que ya no están en disco (borradas o movidas), con su miniatura. Después busca todas las imágenes de la carpeta y descarta las que ya están en la base de datos (indexado incremental).</li>
-  <li>Las abre de 16 en 16, las endereza según el EXIF del móvil y lee la fecha en que se tomaron.</li>
-  <li><code>embedder.py</code> pasa el lote por EmbeddingGemma 2 y devuelve 16 vectores de 768 números.</li>
-  <li><code>db.py</code> guarda la ruta (relativa, como <code>fotos/viajes/playa.jpg</code>) y la fecha en la tabla <code>photos</code> y el vector en la tabla vectorial <code>photo_vectors</code>.</li>
+  <li><code>cli.py</code> recibe <code>photosearch index</code> (por defecto, la carpeta <code>fotos/</code>) y llama a <code>index_folder()</code>, que recorre también todas sus subcarpetas. El botón «Actualizar fotos» de la web hace lo mismo con <code>POST /api/refresh</code>: el servidor indexa en un hilo aparte, reutilizando el modelo que ya tiene cargado, y la web consulta <code>GET /api/refresh</code> cada medio segundo para mover una barra de progreso. Con <code>POST /api/refresh?tokens=280</code> calcula además un índice nuevo, y <code>POST /api/refresh/stop</code> lo detiene.</li>
+  <li><code>indexer.py</code> quita primero las fotos que ya no están en disco (borradas o movidas), con su miniatura. Después busca todas las imágenes de la carpeta y descarta las que ya están en la base de datos (indexado incremental). Hace lo mismo con cada índice ya calculado: una foto nueva recibe un vector en cada uno.</li>
+  <li>Las abre por lotes (con tarjeta gráfica, de 16 en 16 con pocos tokens y de 4 en 4 con muchos; en el procesador, de una en una), las endereza según el EXIF del móvil y lee la fecha en que se tomaron.</li>
+  <li><code>embedder.py</code> pasa el lote por EmbeddingGemma 2 con el número de tokens de ese índice y devuelve un vector de 768 números por foto.</li>
+  <li><code>db.py</code> guarda la ruta (relativa, como <code>fotos/viajes/playa.jpg</code>) y la fecha en la tabla <code>photos</code> y el vector en la tabla vectorial de su índice: <code>vectors_70</code>, <code>vectors_280</code>… Al terminar, apunta en <code>index_stats</code> a qué velocidad fue, para estimar la próxima vez.</li>
   <li>Se guarda una miniatura de 512 px para que la web cargue rápido.</li>
 </ol>
 
 <h3>El flujo de búsqueda, paso a paso</h3>
 <ol class="steps">
   <li>Escribes en la caja; <code>app.js</code> espera 200 ms a que dejes de teclear y llama a <code>/api/search?q=…</code>.</li>
-  <li><code>app.py</code> le pide a <code>embedder.py</code> el vector de la frase (con el prefijo de consulta que el modelo espera).</li>
-  <li><code>db.py</code> lanza una consulta SQL con <code>MATCH</code> que devuelve todas las fotos ordenadas por distancia coseno (hasta 4096, el máximo de sqlite-vec). La web las va pintando al bajar, y el deslizador «Parecido mínimo» esconde las que se parecen poco sin volver a buscar.</li>
+  <li><code>app.py</code> le pide a <code>embedder.py</code> el vector de la frase (con el prefijo de consulta que el modelo espera). El vector de un texto vale para cualquier índice: los tokens solo afectan a las imágenes.</li>
+  <li><code>db.py</code> lanza, en la tabla del índice elegido (<code>?tokens=</code>), una consulta SQL con <code>MATCH</code> que devuelve todas las fotos ordenadas por distancia coseno (hasta 4096, el máximo de sqlite-vec). La web las va pintando al bajar, y el deslizador «Parecido mínimo» esconde las que se parecen poco sin volver a buscar.</li>
   <li>La API responde con JSON, y <code>app.js</code> pinta la rejilla con las miniaturas.</li>
 </ol>
 
@@ -134,11 +135,11 @@
 <div class="cards">
   <a href="embedder.html"><strong>embedder.py</strong><span>Carga el modelo y convierte fotos y textos en vectores.</span><em>Paso 1 · IA</em></a>
   <a href="db.html"><strong>db.py</strong><span>SQLite con sqlite-vec: guarda vectores, busca vecinos con SQL y monta el árbol de carpetas.</span><em>Paso 2 · Datos</em></a>
-  <a href="indexer.html"><strong>indexer.py</strong><span>Recorre la carpeta, procesa por lotes y crea miniaturas.</span><em>Paso 3 · Pipeline</em></a>
-  <a href="app.html"><strong>app.py</strong><span>La API HTTP: buscar por texto, por imagen y «más como esta».</span><em>Paso 4 · Servidor</em></a>
+  <a href="indexer.html"><strong>indexer.py</strong><span>Recorre la carpeta, procesa por lotes, pone al día cada índice de tokens y crea miniaturas.</span><em>Paso 3 · Pipeline</em></a>
+  <a href="app.html"><strong>app.py</strong><span>La API HTTP: buscar por texto, por imagen y «más como esta», y calcular o detener un índice en segundo plano.</span><em>Paso 4 · Servidor</em></a>
   <a href="cli.html"><strong>cli.py</strong><span>Los comandos <code>try</code>, <code>index</code> y <code>serve</code>.</span><em>Entrada</em></a>
   <a href="static-index.html"><strong>static/index.html</strong><span>La estructura de la página web, los iconos y el tema sin destello.</span><em>Web</em></a>
-  <a href="static-app.html"><strong>static/app.js</strong><span>La lógica del navegador: búsqueda al teclear, árbol de carpetas, visor a pantalla completa con zoom y gestos, arrastrar.</span><em>Web</em></a>
+  <a href="static-app.html"><strong>static/app.js</strong><span>La lógica del navegador: búsqueda al teclear, árbol de carpetas, visor a pantalla completa con zoom y gestos, arrastrar, selector de tokens y aviso con «Detener».</span><em>Web</em></a>
   <a href="static-style.html"><strong>static/style.css</strong><span>El aspecto visual: tokens de diseño, tema claro y oscuro, rejilla justificada por meses, visor y móvil.</span><em>Web</em></a>
   <a href="download-sample-photos.html"><strong>download_sample_photos.py</strong><span>Descarga 400 fotos de prueba en paralelo.</span><em>Utilidad</em></a>
   <a href="manual-pdf.html"><strong>manual_pdf.py</strong><span>Genera este manual en un PDF con enlaces internos, índice y marcadores.</span><em>Utilidad</em></a>
@@ -150,7 +151,7 @@
 </div>
 
 <h3>Estructura de carpetas</h3>
-<pre class="shell">local-photo-search/
+<pre class="shell">probando-embeddinggemma-2/
 ├── pyproject.toml              ← dependencias y comando «photosearch»
 ├── uv.lock                     ← versiones exactas (lo genera uv)
 ├── .python-version             ← Python 3.13
@@ -183,7 +184,9 @@
   <tr><td>Un único modelo para texto e imagen</td><td>Al compartir espacio vectorial se puede comparar una frase con una foto directamente.</td><td>CLIP o SigLIP, que hacen lo mismo con dos codificadores.</td></tr>
   <tr><td>SQLite + sqlite-vec</td><td>Un fichero, sin servidor, con SQL normal. Sobra para miles o decenas de miles de fotos.</td><td>Bases vectoriales dedicadas: Qdrant, Milvus, pgvector, Chroma…</td></tr>
   <tr><td>Búsqueda exacta (fuerza bruta)</td><td>Con pocas fotos comparar contra todas tarda milisegundos y no pierde resultados.</td><td>Índices aproximados (HNSW, IVF) para millones de vectores.</td></tr>
-  <tr><td>70 tokens por imagen</td><td>Indexa unas 8 veces más rápido que con 280 y, para fotos, la calidad es casi igual.</td><td>Más tokens si importan detalles pequeños (texto en la imagen, documentos).</td></tr>
+  <tr><td>70 tokens por imagen, de partida</td><td>Indexa unas 4 veces más rápido que con 280 y más de 20 veces más que con 1120, y para fotos la calidad es casi igual.</td><td>Más tokens si importan detalles pequeños (texto en la imagen, documentos); en la web se puede calcular un índice con otro número.</td></tr>
+  <tr><td>Un índice (una tabla) por cada número de tokens</td><td>Los vectores de 70 y de 1120 tokens no se pueden mezclar: cada índice tiene su escala de puntuaciones. Con tablas aparte se cambia de uno a otro al momento y se puede borrar uno sin tocar los demás.</td><td>Un único índice, y reindexarlo todo al cambiar de opción.</td></tr>
+  <tr><td>Avisar antes de un cálculo largo</td><td>Sin tarjeta gráfica todo va unas 65 veces más lento: 1.000 fotos con 1120 tokens son más de seis horas. La web estima el tiempo con la velocidad medida en ese ordenador y deja detenerlo.</td><td>Lanzarlo sin más y enseñar solo una barra de progreso.</td></tr>
   <tr><td>El árbol de carpetas sale de la base de datos</td><td>Las rutas guardadas ya dicen dónde está cada foto. Solo aparece lo indexado, y el navegador no puede listar carpetas del disco.</td><td>Recorrer el disco en cada petición, o una tabla de carpetas aparte.</td></tr>
   <tr><td>Solo escucha en <code>127.0.0.1</code> y comprueba <code>Host</code> y <code>Origin</code></td><td>Tus fotos no salen del ordenador: ni otra máquina, ni otra web abierta en tu navegador (DNS rebinding, CSRF) pueden leerlas o usar el servidor. Ver <a href="app.html">app.py</a>.</td><td>Usuario y contraseña, o un token en la URL como Jupyter.</td></tr>
   <tr><td>Web sin frameworks</td><td>Tres ficheros estáticos que sirve el propio FastAPI. Nada que compilar.</td><td>React, Vue, Svelte…</td></tr>
@@ -208,6 +211,7 @@ uv run photosearch serve                    # abre http://127.0.0.1:8000; «Actu
   <li><strong>Siempre devuelve algo</strong>: la búsqueda de vecinos siempre encuentra los k más cercanos, aunque estén lejos. Las puntuaciones se mueven entre 0,50 y 0,75, así que importa más el orden que el valor absoluto.</li>
 </ul>
 <p>Estas tres limitaciones aparecen en casi cualquier sistema de búsqueda por embeddings, también en RAG. Por eso en producción se combinan con filtros, búsqueda por palabras clave o un modelo de <em>reranking</em>.</p>
+<p>Hay una cuarta limitación, esta del propio proyecto: <strong>no tiene pruebas automáticas</strong>. Cada cambio se ha comprobado a mano, con Playwright, <code>TestClient</code>, medidas y revisiones. Cómo se hizo, y por dónde empezar con <code>pytest</code>, está en <a href="comprobaciones.html">Cómo se ha comprobado</a>.</p>
 
 </main>
 </div>

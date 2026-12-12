@@ -60,8 +60,8 @@ from pathlib import Path
 import numpy as np
 from playwright.sync_api import Page, sync_playwright
 
-from photosearch.db import connect
-from photosearch.embedder import Embedder
+from photosearch.db import connect, vectors_table
+from photosearch.embedder import VISION_TOKENS, Embedder
 from photosearch.indexer import index_folder
 
 SAMPLES = Path("fotos").resolve()
@@ -101,7 +101,7 @@ MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "
 
     random.seed(7)  # siempre las mismas fechas, para que las capturas no cambien sin motivo
     db = connect("data/photos.db")
-    rows = db.execute("SELECT id, path, embedding FROM photos JOIN photo_vectors ON photo_id = id").fetchall()
+    rows = db.execute(f"SELECT id, path, embedding FROM photos JOIN {vectors_table(VISION_TOKENS)} ON photo_id = id").fetchall()
     for row in rows:
         vector = np.frombuffer(row["embedding"], dtype=np.float32)
         folder = Path("fotos", list(FOLDERS)[int(np.argmax(topics @ vector))])  # el tema más parecido
@@ -166,7 +166,7 @@ def open_folder(page: Page, name: str) -&gt; None:
 
 
 def search(page: Page, text: str) -&gt; None:
-    for query in (text + " ", text):  # la primera calienta el modelo; la segunda enseña el tiempo real
+    for query in (text + "  ", text + " ", text):  # con una sola de calentamiento, la primera captura salía con 200 ms
         page.fill("#query", query)
         page.wait_for_timeout(1500)
     ready(page)
@@ -176,7 +176,7 @@ def shot(page: Page, name: str) -&gt; None:
     page.screenshot(path=OUT / f"{name}.jpg", type="jpeg", quality=82)
     print(f"  docs/capturas/{name}.jpg")</code></pre>
 </figure>
-<p>Una captura hecha demasiado pronto sale con esqueletos grises en vez de miniaturas. <code>ready()</code> espera a que la red esté quieta y a que se hayan cargado todas las imágenes visibles. El tema se fija escribiendo en <code>localStorage</code> antes de que cargue la página, igual que si alguien lo hubiera elegido antes. Y la búsqueda se lanza dos veces porque la primera calienta el modelo y tarda más: así el tiempo que sale en la captura es el normal.</p>
+<p>Una captura hecha demasiado pronto sale con esqueletos grises en vez de miniaturas. <code>ready()</code> espera a que la red esté quieta y a que se hayan cargado todas las imágenes visibles. El tema se fija escribiendo en <code>localStorage</code> antes de que cargue la página, igual que si alguien lo hubiera elegido antes. Y la búsqueda se lanza tres veces porque las primeras calientan el modelo y tardan más: así el tiempo que sale en la captura es el normal. Al principio se lanzaba dos veces, pero la primera captura seguía saliendo con unos 200 ms en vez de unos 30: la tarjeta gráfica tarda más de una búsqueda en coger ritmo.</p>
 
 <h3>Las siete capturas</h3>
 <figure class="code">

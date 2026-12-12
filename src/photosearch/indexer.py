@@ -1,27 +1,33 @@
-"""Paso 3 · Indexar: recorrer una carpeta, calcular el vector de cada foto y guardarlo."""
+"""Paso 3 · Indexar: recorrer una carpeta, calcular los vectores de cada foto y guardarlos."""
 
+import math
 import os
 import sqlite3
 import threading
 import time
 from collections.abc import Callable
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from pathlib import Path
 from typing import BinaryIO
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageFile, ImageOps
 from pillow_heif import register_heif_opener
 
 from . import db as store
-from .embedder import Embedder
+from .embedder import VISION_TOKENS, Embedder
 
 register_heif_opener()  # para abrir .heic (iPhone y algunas descargas de Google Fotos)
+ImageFile.LOAD_TRUNCATED_IMAGES = True  # fotos cortadas (una copia a medias): mejor con una franja gris que fuera del álbum
 
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
 BATCH_SIZE = 16
 THUMB_SIZE = 512
 EXIF_IFD = 0x8769
 DATE_TAKEN = 36867  # DateTimeOriginal
+
+
+class Stopped(Exception):
+    """Se ha pedido parar: corta los bucles anidados de una vez."""
 
 
 def find_photos(folder: Path) -> list[Path]:
@@ -33,9 +39,10 @@ def relative_path(path: Path) -> str:
     return Path(os.path.relpath(path)).as_posix()  # fotos/viajes/playa.jpg
 
 
-def load_photo(source: Path | BinaryIO) -> tuple[Image.Image, str | None]:
+def load_photo(source: Path | BinaryIO, tokens: int = VISION_TOKENS) -> tuple[Image.Image, str | None]:
     image = Image.open(source)
-    image.draft("RGB", (1024, 1024))  # en JPEG decodifica ya reducida: mucho más rápido
+    side = max(1024, round(16 * math.sqrt(9 * tokens)))  # cada token junta 3×3 parches de 16 px: con 1120, unos 1600 px
+    image.draft("RGB", (side, side))  # en JPEG decodifica ya reducida, pero sin quitarle al modelo la resolución que usa
     taken_at = image.getexif().get_ifd(EXIF_IFD).get(DATE_TAKEN)  # "2026:07:15 18:32:10"
     if taken_at:
         taken_at = taken_at.replace(":", "-", 2).replace(" ", "T")
@@ -77,54 +84,118 @@ def index_folder(
     embedder: Embedder | None = None,
     lock: threading.Lock | None = None,
     progress: Callable[[int, int], None] | None = None,
+    tokens: int | None = None,
+    stop: threading.Event | None = None,
 ) -> dict:
+    """Quita las fotos borradas, da de alta las nuevas y calcula los vectores que falten en cada índice.
+
+    Si `stop` se activa, para tras la foto (o el lote, en la GPU) en curso. Lo del lote a medias no se guarda,
+    y un índice que se estaba calculando por primera vez se borra entero: pararlo es arrepentirse.
+    """
     if not folder.is_dir():
         raise FileNotFoundError(f"No encuentro la carpeta {folder}")
     if not Path(os.path.abspath(folder)).is_relative_to(Path.cwd()):  # si no, la ruta relativa empezaría por ..
         raise ValueError(f"La carpeta {folder} tiene que estar dentro de {Path.cwd()}")
+    if tokens is not None:
+        store.vectors_table(tokens)  # ValueError si el modelo no admite esos tokens, antes de tocar nada
     thumbs = data_dir / "thumbs"
     thumbs.mkdir(parents=True, exist_ok=True)
-    db = store.connect(data_dir / "photos.db")
+    with closing(store.connect(data_dir / "photos.db")) as db:  # la cierra al salir, pase lo que pase: lo no guardado se descarta
+        removed = remove_missing(db, folder, thumbs)
+        fill_ratios(db, thumbs)
+        targets = store.computed_tokens(db) or [VISION_TOKENS]  # los índices que ya existen (o el de partida)
+        first_time = tokens is not None and tokens not in targets
+        if first_time:
+            targets = sorted([*targets, tokens])  # y el que se pide calcular por primera vez
+        for target in targets:
+            store.ensure_vectors(db, target)
 
-    removed = remove_missing(db, folder, thumbs)
-    fill_ratios(db, thumbs)
-    already_indexed = store.indexed_paths(db)
-    pending = [path for path in find_photos(folder) if relative_path(path) not in already_indexed]
-    print(f"{removed} fotos quitadas y {len(pending)} fotos nuevas en {folder}")
-    summary = {"added": 0, "removed": removed, "skipped": 0, "total": len(already_indexed)}
-    if not pending:
-        return summary
-    if progress:
-        progress(0, len(pending))
-
-    embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado
-    start = time.perf_counter()
-    for i in range(0, len(pending), BATCH_SIZE):
-        photos = []
-        for path in pending[i : i + BATCH_SIZE]:
-            try:
-                photos.append((path, *load_photo(path)))
-            except Exception as error:  # archivo dañado o formato que Pillow no entiende
-                print(f"\n  Me salto {relative_path(path)}: {error}")
-                summary["skipped"] += 1
-        if not photos:
-            continue
-
-        with lock or nullcontext():  # sin lock (CLI), un contexto que no hace nada
-            vectors = embedder.embed_images([image for _, image, _ in photos])
-
-        for (path, image, taken_at), vector in zip(photos, vectors):
-            ratio = round(image.width / image.height, 4)  # ancho / alto, ya enderezada: la web monta las filas con esto
-            photo_id = store.add_photo(db, relative_path(path), taken_at, vector, ratio)
-            image.thumbnail((THUMB_SIZE, THUMB_SIZE))
-            image.save(thumbs / f"{photo_id}.jpg", quality=85)
-        db.commit()
-        summary["added"] += len(photos)
-
-        done = min(i + BATCH_SIZE, len(pending))
+        # Qué falta: las fotos nuevas necesitan todos los índices; las ya indexadas, los que no tengan
+        already_indexed = store.indexed_paths(db)
+        work = {
+            relative_path(path): (path, None, list(targets))  # (ruta, id si ya está indexada, índices que le faltan)
+            for path in find_photos(folder)
+            if relative_path(path) not in already_indexed
+        }
+        new = len(work)
+        for target in targets:
+            for row in store.missing_vectors(db, target):
+                work.setdefault(row["path"], (Path(row["path"]), row["id"], []))[2].append(target)
+        pending = list(work.values())
+        total = sum(len(wanted) for _, _, wanted in pending)
+        print(f"{removed} fotos quitadas, {new} nuevas y {total} vectores por calcular ({', '.join(map(str, targets))} tokens)")
+        summary = {"added": 0, "removed": removed, "skipped": 0, "total": len(already_indexed),
+                   "vectors": dict.fromkeys(targets, 0), "stopped": False}
+        if not pending:
+            return summary
         if progress:
-            progress(done, len(pending))  # la web lo enseña como barra de progreso
-        print(f"\r  {done}/{len(pending)} · {done / (time.perf_counter() - start):.1f} fotos/s", end="", flush=True)
-    print()
-    summary["total"] += summary["added"]
-    return summary
+            progress(0, total)
+
+        embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado
+        seconds = dict.fromkeys(targets, 0.0)
+        timed = dict.fromkeys(targets, 0)  # vectores cronometrados: el primer trozo de cada índice no cuenta
+        warm = set()  # índices que ya han pasado su primer trozo
+        done = 0
+        try:
+            for i in range(0, len(pending), BATCH_SIZE):
+                photos, added, vectors_done = [], 0, dict.fromkeys(targets, 0)
+                for path, photo_id, wanted in pending[i : i + BATCH_SIZE]:
+                    try:
+                        image, taken_at = load_photo(path, max(wanted))  # una sola vez, con la resolución del índice mayor
+                    except Exception as error:  # archivo dañado o formato que Pillow no entiende
+                        print(f"\n  Me salto {relative_path(path)}: {error}")
+                        summary["skipped"] += 1
+                        done += len(wanted)
+                        continue
+                    if photo_id is None:  # foto nueva: se da de alta una sola vez, aunque vaya a varios índices
+                        ratio = round(image.width / image.height, 4)  # ancho / alto, ya enderezada: la web monta las filas con esto
+                        photo_id = store.add_photo(db, relative_path(path), taken_at, ratio)
+                        added += 1
+                    photos.append((photo_id, image, wanted))
+
+                for target in targets:
+                    group = [(photo_id, image) for photo_id, image, wanted in photos if target in wanted]
+                    size = embedder.batch_size(target)
+                    for j in range(0, len(group), size):  # a trozos: entre uno y otro se puede parar o buscar
+                        if stop and stop.is_set():
+                            raise Stopped
+                        chunk = group[j : j + size]
+                        start = time.perf_counter()
+                        with lock or nullcontext():  # sin lock (CLI), un contexto que no hace nada
+                            vectors = embedder.embed_images([image for _, image in chunk], target)
+                        if target in warm:  # el primero incluye preparar la GPU para ese tamaño: falsearía la velocidad
+                            seconds[target] += time.perf_counter() - start
+                            timed[target] += len(chunk)
+                        warm.add(target)
+                        for (photo_id, _), vector in zip(chunk, vectors):
+                            store.add_vector(db, target, photo_id, vector)
+                        vectors_done[target] += len(chunk)
+                        done += len(chunk)
+                        if progress:
+                            progress(done, total)  # la web lo enseña como barra de progreso
+                        print(f"\r  {done}/{total} vectores", end="", flush=True)
+
+                for photo_id, image, wanted in photos:
+                    if not (thumbs / f"{photo_id}.jpg").exists():  # las nuevas: su miniatura, al final para no tocar la imagen antes
+                        image.thumbnail((THUMB_SIZE, THUMB_SIZE))
+                        image.save(thumbs / f"{photo_id}.jpg", quality=85)
+                db.commit()  # lote a lote: si se para, lo anterior queda guardado
+                summary["added"] += added  # solo se cuenta lo que ya está guardado
+                for target, count in vectors_done.items():
+                    summary["vectors"][target] += count
+        except Stopped:
+            db.rollback()  # el lote a medias, fuera: ni fotos sin miniatura ni vectores sueltos
+            summary["stopped"] = True
+            if first_time:
+                store.drop_vectors(db, tokens)
+                del summary["vectors"][tokens]
+            print("\n  Detenido", end="")
+        print()
+
+        for target, count in timed.items():
+            if count >= BATCH_SIZE:  # con muy pocas fotos la velocidad no dice nada
+                store.set_speed(db, target, embedder.device, round(count / seconds[target], 1))
+                print(f"  {target} tokens: {count / seconds[target]:.1f} fotos/s")
+        db.commit()
+        summary["total"] = store.count_photos(db)
+        return summary

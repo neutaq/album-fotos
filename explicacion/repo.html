@@ -25,11 +25,11 @@
   <tr><td>Qué puedes hacer</td><td>Lista de lo que hace la web y una tabla HTML con más capturas: carpetas, visor y móvil. Las capturas están en <code>docs/capturas/</code> y solo usan las fotos de ejemplo, nunca fotos personales: las hace <a href="readme-capturas.html"><code>readme_capturas.py</code></a>.</td></tr>
   <tr><td>Tecnologías</td><td>El stack por capas: IA, datos, imágenes, backend (FastAPI + Uvicorn), frontend (JavaScript sin frameworks) y gestión con uv.</td></tr>
   <tr><td>Requisitos</td><td>uv, ~2 GB para el modelo (se descarga sin cuenta) y qué hardware se espera.</td></tr>
-  <tr><td>Empezar</td><td>Cuatro comandos para tenerlo funcionando, dónde poner las fotos (que no se suben a git), cómo actualizarlas y las opciones <code>--port</code> y <code>--data</code>.</td></tr>
+  <tr><td>Empezar</td><td>Cuatro comandos para tenerlo funcionando, dónde poner las fotos (que no se suben a git), cómo actualizarlas y las opciones <code>--port</code>, <code>--data</code> y <code>--tokens</code>.</td></tr>
   <tr><td>El manual del código</td><td>Dónde está este manual y cómo generarlo en PDF con <code>uv run scripts/manual_pdf.py</code>.</td></tr>
   <tr><td>El código, paso a paso</td><td>Tabla que enlaza cada paso con su fichero y un comando para probarlo.</td></tr>
-  <tr><td>Ajustes que importan</td><td><code>VISION_TOKENS</code>, <code>DIMS</code>, precisión, prefijos. Lo que no es obvio leyendo el código.</td></tr>
-  <tr><td>Rendimiento medido</td><td>Números reales: 26 fotos/s indexando, 25 ms buscando, 1 ms en «más como esta», 1,6 GB de GPU.</td></tr>
+  <tr><td>Ajustes que importan</td><td><code>VISION_TOKENS</code>, <code>BATCH_SIZES</code>, <code>DIMS</code>, precisión, prefijos. Lo que no es obvio leyendo el código.</td></tr>
+  <tr><td>Rendimiento medido</td><td>Números reales: 26 fotos/s indexando, 25 ms buscando, 1 ms en «más como esta», 1,6 GB de GPU; y una tabla de velocidades de indexado con cada número de tokens, con tarjeta gráfica y solo con el procesador.</td></tr>
   <tr><td>Limitaciones</td><td>Contar, negaciones, puntuaciones en franja estrecha.</td></tr>
   <tr><td>Créditos y licencia</td><td>El proyecto original, el modelo, sqlite-vec, las fotos de ejemplo, los iconos y la fuente de la web, cada uno con su licencia, y bajo qué condiciones se usa el código.</td></tr>
 </table>

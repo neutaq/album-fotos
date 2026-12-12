@@ -11,24 +11,32 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/db.py · 168 líneas</p>
+<p class="crumb">src/photosearch/db.py · 248 líneas</p>
 <h1>Paso 2 · <code>db.py</code></h1>
-<p class="lede">La base de datos vectorial. Usa SQLite, que viene con Python, y le añade la extensión sqlite-vec para guardar vectores y buscar los más cercanos con SQL.</p>
-<ul class="tags"><li>SQLite</li><li>sqlite-vec</li><li>tabla virtual vec0</li><li>k-NN</li><li>árbol de carpetas</li></ul>
+<p class="lede">La base de datos vectorial. Usa SQLite, que viene con Python, y le añade la extensión sqlite-vec para guardar vectores y buscar los más cercanos con SQL. Guarda una tabla de vectores por cada número de tokens que se haya calculado, y la velocidad a la que se calculó cada una.</p>
+<ul class="tags"><li>SQLite</li><li>sqlite-vec</li><li>tabla virtual vec0</li><li>k-NN</li><li>varios índices</li><li>migraciones</li><li>árbol de carpetas</li></ul>
 
 <h2>Dónde encaja</h2>
 <ul>
-  <li><strong>Lo usan</strong>: <code>indexer.py</code> (escribe fotos) y <code>app.py</code> (lee y busca). Ambos lo importan como <code>from . import db as store</code>.</li>
-  <li><strong>Depende de</strong>: <code>DIMS</code> de <code>embedder.py</code>, para saber de qué tamaño son los vectores.</li>
+  <li><strong>Lo usan</strong>: <code>indexer.py</code> (escribe fotos y vectores) y <code>app.py</code> (lee y busca). Ambos lo importan como <code>from . import db as store</code>.</li>
+  <li><strong>Depende de</strong>: <code>embedder.py</code>, del que toma <code>DIMS</code> (el tamaño de los vectores), <code>TOKEN_OPTIONS</code> (los números de tokens que pueden tener tabla) y <code>VISION_TOKENS</code> (el índice que se usa si no se dice otro).</li>
   <li><strong>Crea</strong>: el fichero <code>data/photos.db</code>.</li>
 </ul>
 
 <h2>Recorrido por el código</h2>
 
-<h3>El esquema: dos tablas</h3>
+<h3>Constantes</h3>
 <figure class="code">
-<figcaption>líneas 17–29</figcaption>
-<pre data-start="17" data-hl="25-28"><code>SCHEMA = f"""
+<figcaption>líneas 15–16</figcaption>
+<pre data-start="15"><code>MAX_K = 4096  # sqlite-vec no devuelve más vecinos en una consulta
+OLD_TOKENS = 70  # la tabla photo_vectors de antes siempre se calculó con 70 tokens</code></pre>
+</figure>
+<p><code>MAX_K</code> es el máximo de vecinos que sqlite-vec devuelve en una consulta (lo usa <code>search</code>). <code>OLD_TOKENS</code> recuerda con cuántos tokens se calcularon los vectores de las bases de datos de antes, que tenían una sola tabla: hace falta para la migración de <code>connect</code>.</p>
+
+<h3>El esquema: fotos y velocidades</h3>
+<figure class="code">
+<figcaption>líneas 18–32</figcaption>
+<pre data-start="18" data-hl="26-31"><code>SCHEMA = """
 CREATE TABLE IF NOT EXISTS photos (
     id        INTEGER PRIMARY KEY,
     path      TEXT NOT NULL UNIQUE,
@@ -36,29 +44,65 @@ CREATE TABLE IF NOT EXISTS photos (
     ratio     REAL
 );
 
-CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
-    photo_id  INTEGER PRIMARY KEY,
-    embedding FLOAT[{DIMS}] distance_metric=cosine
+CREATE TABLE IF NOT EXISTS index_stats (
+    tokens     INTEGER,
+    device     TEXT,     -- "cuda", "mps" o "cpu": la velocidad de la GPU no vale para otro ordenador sin ella
+    per_second REAL,
+    PRIMARY KEY (tokens, device)
 );
 """</code></pre>
 </figure>
 <p><strong><code>photos</code></strong> es una tabla SQL de toda la vida: un identificador, la ruta del fichero, relativa a la carpeta de trabajo y con <code>/</code> (<code>fotos/viajes/playa.jpg</code>; la calcula <code>indexer.py</code>), única para no indexar dos veces la misma foto, la fecha en que se tomó (puede ser <code>NULL</code> si la foto no tiene EXIF) y su <strong>proporción</strong>, <code>ratio</code>: el ancho dividido entre el alto (1,33 en una foto apaisada 4:3 y 0,75 en una vertical). La web la necesita para montar la rejilla justificada antes de que lleguen las miniaturas.</p>
-<p><strong><code>photo_vectors</code></strong> es una <strong>tabla virtual</strong>: parece una tabla, pero por dentro la gestiona sqlite-vec con su módulo <code>vec0</code>, optimizado para vectores. Cada fila tiene el mismo <code>photo_id</code> que en <code>photos</code> y un vector de 768 floats.</p>
+<p><strong><code>index_stats</code></strong> guarda a qué velocidad (fotos por segundo) se calculó cada índice. La web la usa para decir cuánto tardaría calcular uno nuevo o ponerlo al día (ver <a href="conceptos.html">Conceptos, §11</a>).</p>
+<ul>
+  <li>Su clave primaria tiene <strong>dos columnas</strong>, <code>(tokens, device)</code>: hay una fila por cada pareja. La velocidad de la GPU no sirve para el mismo índice en un ordenador sin ella, que va unas 65 veces más lento.</li>
+  <li>El comentario <code>-- …</code> es un comentario de SQL, que va dentro de la cadena y SQLite ignora.</li>
+  <li><code>IF NOT EXISTS</code>: el esquema se ejecuta en cada conexión sin romper nada si las tablas ya existen.</li>
+</ul>
+<p>Aquí no están las tablas de vectores: como hay una por cada número de tokens, se crean aparte, cuando hacen falta.</p>
+
+<h3>Una tabla de vectores por número de tokens</h3>
+<figure class="code">
+<figcaption>líneas 35–50</figcaption>
+<pre data-start="35" data-hl="37-39,45-47"><code>def vectors_table(tokens: int) -&gt; str:
+    """vectors_70, vectors_280…: una tabla de vectores por número de tokens."""
+    if tokens not in TOKEN_OPTIONS:  # el nombre de la tabla nunca sale de fuera del código
+        raise ValueError(f"El modelo no admite {tokens} tokens por imagen")
+    return f"vectors_{tokens}"
+
+
+def ensure_vectors(db: sqlite3.Connection, tokens: int) -&gt; None:
+    db.execute(
+        f"""
+        CREATE VIRTUAL TABLE IF NOT EXISTS {vectors_table(tokens)} USING vec0(
+            photo_id  INTEGER PRIMARY KEY,
+            embedding FLOAT[{DIMS}] distance_metric=cosine
+        )
+        """
+    )</code></pre>
+</figure>
+<p>Cada índice vive en su propia tabla: <code>vectors_70</code>, <code>vectors_280</code>, <code>vectors_1120</code>… <code>vectors_table</code> calcula el nombre y <code>ensure_vectors</code> crea la tabla si todavía no existe.</p>
+<p>Son <strong>tablas virtuales</strong>: parecen tablas, pero por dentro las gestiona sqlite-vec con su módulo <code>vec0</code>, optimizado para vectores. Cada fila tiene el mismo <code>photo_id</code> que en <code>photos</code> y un vector de 768 floats.</p>
 <ul>
   <li><code>FLOAT[{DIMS}]</code>: el f-string mete aquí el 768 de <code>embedder.py</code>. El tamaño queda fijado al crear la tabla.</li>
   <li><code>distance_metric=cosine</code>: le dice a sqlite-vec que mida distancias con coseno (por defecto usaría distancia euclídea).</li>
-  <li><code>IF NOT EXISTS</code>: el esquema se ejecuta en cada conexión sin romper nada si las tablas ya existen.</li>
 </ul>
 
-<div class="box info">
-  <span class="label">¿Por qué dos tablas?</span>
-  <p>Separar los metadatos de los vectores es un patrón habitual: la tabla normal admite cualquier columna, índices y consultas SQL; la tabla vectorial solo hace una cosa, buscar vecinos, pero la hace rápido. Se unen con un <code>JOIN</code> por el id.</p>
+<div class="box warn">
+  <span class="label">Un nombre de tabla no puede ser un parámetro <code>?</code></span>
+  <p>Los parámetros <code>?</code> solo sirven para <em>valores</em> (un número, un texto), no para nombres de tablas o columnas. Así que el nombre tiene que ir en el SQL con una f-string, que es justo lo que abre la puerta a la inyección SQL si el texto viene de fuera. Por eso <code>vectors_table</code> solo acepta los cinco números de <code>TOKEN_OPTIONS</code> y lanza <code>ValueError</code> con cualquier otro: el nombre de la tabla nunca sale de lo que manda el navegador, sino de una lista fija del código. Todas las consultas con una tabla de vectores pasan por esta función.</p>
 </div>
 
-<h3>Conectar y cargar la extensión</h3>
+<div class="box info">
+  <span class="label">¿Por qué una tabla por índice?</span>
+  <p>Separar los metadatos de los vectores es un patrón habitual: la tabla normal admite cualquier columna, índices y consultas SQL; la tabla vectorial solo hace una cosa, buscar vecinos, pero la hace rápido. Se unen con un <code>JOIN</code> por el id.</p>
+  <p>Tener además una tabla por número de tokens hace que nunca se mezclen vectores de dos índices distintos, que no son comparables (ver <a href="conceptos.html">Conceptos, §14</a>), y que borrar un índice entero sea un simple <code>DROP TABLE</code>.</p>
+</div>
+
+<h3>Conectar, cargar la extensión y migrar</h3>
 <figure class="code">
-<figcaption>líneas 32–41</figcaption>
-<pre data-start="32"><code>def connect(path: Path | str) -&gt; sqlite3.Connection:
+<figcaption>líneas 53–68</figcaption>
+<pre data-start="53" data-hl="60-67"><code>def connect(path: Path | str) -&gt; sqlite3.Connection:
     db = sqlite3.connect(path, check_same_thread=False)
     db.row_factory = sqlite3.Row
     db.enable_load_extension(True)
@@ -67,57 +111,140 @@ CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
     db.executescript(SCHEMA)
     if "ratio" not in [column["name"] for column in db.execute("PRAGMA table_info(photos)")]:
         db.execute("ALTER TABLE photos ADD COLUMN ratio REAL")  # las bases de datos de antes no la tienen
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'photo_vectors'").fetchone():
+        ensure_vectors(db, OLD_TOKENS)  # los vectores de antes pasan a su tabla, sin volver a calcularlos
+        db.execute(f"INSERT INTO {vectors_table(OLD_TOKENS)} (photo_id, embedding) SELECT photo_id, embedding FROM photo_vectors")
+        db.execute("DROP TABLE photo_vectors")
+        db.commit()
+        db.execute("VACUUM")  # devuelve al disco el espacio de la tabla borrada
     return db</code></pre>
 </figure>
 <ul>
   <li><code>check_same_thread=False</code>: por defecto Python no deja usar una conexión desde un hilo distinto al que la creó. FastAPI ejecuta las funciones <code>def</code> (no <code>async</code>) en un grupo de hilos, así que hay que permitirlo. Funciona porque aquí casi todo son lecturas.</li>
   <li><code>row_factory = sqlite3.Row</code>: permite leer columnas por nombre (<code>row["path"]</code>) en vez de por posición.</li>
   <li><code>enable_load_extension(True)</code> → <code>sqlite_vec.load(db)</code> → <code>enable_load_extension(False)</code>: se habilita la carga de extensiones solo el instante necesario. Es una medida de seguridad: cargar extensiones es ejecutar código nativo.</li>
-  <li>Líneas 39–40: una <strong>migración</strong> en miniatura. <code>CREATE TABLE IF NOT EXISTS</code> no toca una tabla que ya existe, así que una base de datos creada antes de añadir <code>ratio</code> seguiría sin esa columna. <code>PRAGMA table_info(photos)</code> devuelve una fila por columna; si falta <code>ratio</code>, <code>ALTER TABLE … ADD COLUMN</code> la añade, vacía (<code>NULL</code>) en las filas que ya había. Así no hace falta borrar <code>data/</code> ni volver a indexar.</li>
 </ul>
+<p>Después vienen dos <strong>migraciones</strong>: arreglos que llevan una base de datos antigua al esquema nuevo sin perder nada.</p>
+<ol class="steps">
+  <li><strong>La columna <code>ratio</code></strong> (líneas 60–61). <code>CREATE TABLE IF NOT EXISTS</code> no toca una tabla que ya existe, así que una base de datos creada antes de añadir <code>ratio</code> seguiría sin esa columna. <code>PRAGMA table_info(photos)</code> devuelve una fila por columna; si falta <code>ratio</code>, <code>ALTER TABLE … ADD COLUMN</code> la añade, vacía (<code>NULL</code>) en las filas que ya había.</li>
+  <li><strong>De una tabla de vectores a una por tokens</strong> (líneas 62–67). Antes había una sola tabla, <code>photo_vectors</code>, y siempre se calculaba con 70 tokens. Si todavía existe, sus vectores se copian a <code>vectors_70</code> con un solo <code>INSERT … SELECT</code> (en SQLite, sin pasar por Python), se borra la tabla vieja y se confirma. <code>VACUUM</code> rehace el fichero para devolver al disco el espacio que ocupaba la tabla borrada; tiene que ir después del <code>commit()</code>, porque no se puede ejecutar dentro de una transacción.</li>
+</ol>
+<p>Las dos se ejecutan una sola vez en la vida de cada base de datos: la siguiente conexión ya encuentra la columna y ya no encuentra <code>photo_vectors</code>.</p>
 
 <div class="box ai">
   <span class="label">Migraciones de esquema</span>
-  <p>Cuando una aplicación ya tiene datos y su esquema cambia, hay que llevar los datos viejos al esquema nuevo: es una <strong>migración</strong>. En proyectos grandes se usan herramientas (Alembic, por ejemplo) que numeran cada cambio; aquí basta con comprobar si la columna existe. En sistemas de IA es muy habitual: reindexar miles de fotos con el modelo cuesta minutos u horas, y añadir una columna, milisegundos.</p>
+  <p>Cuando una aplicación ya tiene datos y su esquema cambia, hay que llevar los datos viejos al esquema nuevo: es una <strong>migración</strong>. En proyectos grandes se usan herramientas (Alembic, por ejemplo) que numeran cada cambio; aquí basta con comprobar si la columna o la tabla existen. En sistemas de IA es muy habitual: volver a calcular miles de vectores con el modelo cuesta minutos u horas, y moverlos de una tabla a otra, segundos. Lo importante es saber con qué se calculó cada vector, para ponerlo en su sitio: aquí, con 70 tokens.</p>
 </div>
 
-<h3>Guardar una foto</h3>
+<h3>Borrar un índice y saber cuáles hay</h3>
 <figure class="code">
-<figcaption>líneas 44–50</figcaption>
-<pre data-start="44"><code>def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, vector: np.ndarray, ratio: float | None = None) -&gt; int:
-    cursor = db.execute("INSERT INTO photos (path, taken_at, ratio) VALUES (?, ?, ?)", (path, taken_at, ratio))
-    db.execute(
-        "INSERT INTO photo_vectors (photo_id, embedding) VALUES (?, ?)",
-        (cursor.lastrowid, vector.astype(np.float32)),
-    )
-    return cursor.lastrowid</code></pre>
+<figcaption>líneas 71–80</figcaption>
+<pre data-start="71"><code>def drop_vectors(db: sqlite3.Connection, tokens: int) -&gt; None:
+    """Borra el índice entero de esos tokens. Su velocidad se queda: sirve para calcular cuánto tardaría."""
+    db.execute(f"DROP TABLE IF EXISTS {vectors_table(tokens)}")
+    db.commit()
+
+
+def computed_tokens(db: sqlite3.Connection) -&gt; list[int]:
+    """Los números de tokens que ya tienen su tabla de vectores."""
+    tables = {row["name"] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    return [tokens for tokens in TOKEN_OPTIONS if vectors_table(tokens) in tables]</code></pre>
 </figure>
-<p>Inserta primero en <code>photos</code> para obtener el id nuevo (<code>lastrowid</code>) y lo reutiliza como <code>photo_id</code> del vector. Así ambas tablas quedan enlazadas.</p>
+<ul>
+  <li><strong><code>drop_vectors</code></strong> borra un índice entero. La usa <code>indexer.py</code> cuando se pulsa «Detener» mientras se calcula un índice por primera vez: pararlo es arrepentirse, y un índice a medias no serviría. La fila de <code>index_stats</code> se queda, porque la velocidad medida sigue sirviendo para estimar cuánto tardaría la próxima vez.</li>
+  <li><strong><code>computed_tokens</code></strong> dice qué índices existen, mirando <code>sqlite_master</code>, la tabla interna en la que SQLite apunta todas las tablas de la base de datos. sqlite-vec crea varias tablas auxiliares por cada tabla virtual (<code>vectors_70_chunks</code>, <code>vectors_70_rowids</code>…), así que se compara el nombre exacto y se recorre <code>TOKEN_OPTIONS</code>: el resultado sale siempre ordenado de menor a mayor.</li>
+</ul>
+
+<h3>Guardar una foto y sus vectores</h3>
+<figure class="code">
+<figcaption>líneas 83–92</figcaption>
+<pre data-start="83"><code>def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, ratio: float | None = None) -&gt; int:
+    cursor = db.execute("INSERT INTO photos (path, taken_at, ratio) VALUES (?, ?, ?)", (path, taken_at, ratio))
+    return cursor.lastrowid
+
+
+def add_vector(db: sqlite3.Connection, tokens: int, photo_id: int, vector: np.ndarray) -&gt; None:
+    db.execute(
+        f"INSERT INTO {vectors_table(tokens)} (photo_id, embedding) VALUES (?, ?)",
+        (photo_id, vector.astype(np.float32)),
+    )</code></pre>
+</figure>
+<p>Guardar una foto son dos pasos separados:</p>
+<ol class="steps">
+  <li><strong><code>add_photo</code></strong> la da de alta en <code>photos</code> y devuelve el id nuevo (<code>lastrowid</code>).</li>
+  <li><strong><code>add_vector</code></strong> guarda un vector en la tabla de unos tokens, con ese id como <code>photo_id</code>. Así las tablas quedan enlazadas.</li>
+</ol>
+<p>Van separados porque una foto se da de alta una sola vez, pero puede recibir vectores en momentos distintos: el de 70 al indexarla y el de 1120 semanas después, cuando se calcule ese índice.</p>
 <p><code>vector.astype(np.float32)</code> es importante: el modelo puede devolver otros tipos y sqlite-vec espera floats de 32 bits. sqlite-vec acepta el array de numpy directamente porque lo lee como bytes.</p>
-<p>Los <code>?</code> son <strong>parámetros</strong>: nunca se construye SQL pegando cadenas, lo que evita inyecciones SQL.</p>
-<p>Fíjate en que no hace <code>commit()</code>: lo hace quien llama (<code>indexer.py</code>) una vez por lote, que es mucho más rápido que confirmar foto a foto.</p>
-<p><code>ratio</code> tiene un valor por defecto, <code>None</code>: quien no la pase guarda la foto igual, sin proporción.</p>
+<p>Los <code>?</code> son <strong>parámetros</strong>: los valores nunca se pegan en el SQL, lo que evita inyecciones SQL. El nombre de la tabla sí va en una f-string, pero siempre a través de <code>vectors_table</code>.</p>
+<p>Fíjate en que ninguna de las dos hace <code>commit()</code>: lo hace quien llama (<code>indexer.py</code>) una vez por lote, que es mucho más rápido que confirmar foto a foto, y permite deshacer el lote entero si se pulsa «Detener».</p>
 
 <h3>Borrar una foto</h3>
 <figure class="code">
-<figcaption>líneas 53–55</figcaption>
-<pre data-start="53"><code>def delete_photo(db: sqlite3.Connection, photo_id: int) -&gt; None:
-    db.execute("DELETE FROM photo_vectors WHERE photo_id = ?", (photo_id,))
+<figcaption>líneas 95–98</figcaption>
+<pre data-start="95"><code>def delete_photo(db: sqlite3.Connection, photo_id: int) -&gt; None:
+    for tokens in computed_tokens(db):  # de todos los índices a la vez
+        db.execute(f"DELETE FROM {vectors_table(tokens)} WHERE photo_id = ?", (photo_id,))
     db.execute("DELETE FROM photos WHERE id = ?", (photo_id,))</code></pre>
 </figure>
-<p>Lo contrario de <code>add_photo</code>: borra la foto de las dos tablas. Si solo se borrara de <code>photos</code>, su vector seguiría en <code>photo_vectors</code> y la búsqueda lo encontraría, pero el <code>JOIN</code> con <code>photos</code> ya no daría ninguna fila. Tampoco hace <code>commit()</code>: <code>indexer.py</code> borra todas las fotos que faltan y confirma una sola vez.</p>
+<p>Lo contrario de guardar: borra la foto de todos los índices y de <code>photos</code>. Si solo se borrara de <code>photos</code>, sus vectores seguirían en las tablas de vectores y la búsqueda los encontraría, pero el <code>JOIN</code> con <code>photos</code> ya no daría ninguna fila. Tampoco hace <code>commit()</code>: <code>indexer.py</code> borra todas las fotos que faltan y confirma una sola vez.</p>
 <p>La usa <code>remove_missing()</code> de <code>indexer.py</code> para quitar las fotos borradas o movidas (botón «Actualizar fotos» y <code>photosearch index</code>).</p>
+
+<h3>Qué falta por calcular</h3>
+<figure class="code">
+<figcaption>líneas 101–107</figcaption>
+<pre data-start="101"><code>def missing_vectors(db: sqlite3.Connection, tokens: int) -&gt; list[sqlite3.Row]:
+    """Las fotos que aún no tienen vector con estos tokens (todas, si la tabla no existe)."""
+    if tokens not in computed_tokens(db):
+        return db.execute("SELECT id, path FROM photos ORDER BY id").fetchall()
+    return db.execute(
+        f"SELECT id, path FROM photos WHERE id NOT IN (SELECT photo_id FROM {vectors_table(tokens)}) ORDER BY id"
+    ).fetchall()</code></pre>
+</figure>
+<p>Las fotos que todavía no tienen vector en un índice. <code>WHERE id NOT IN (SELECT photo_id FROM …)</code> es una <strong>subconsulta</strong>: primero se sacan los ids que sí tienen vector y después se piden las fotos que no están entre ellos. Si la tabla aún no existe, faltan todas.</p>
+<p>Con ella, <code>indexer.py</code> pone al día cada índice: si el de 1120 se calculó con 3.000 fotos y luego se añadieron 50, solo calcula esas 50. También sirve después de pulsar «Detener» en un índice que ya existía: lo calculado se queda, y la siguiente actualización sigue por donde iba.</p>
+
+<h3>Las velocidades</h3>
+<figure class="code">
+<figcaption>líneas 110–127</figcaption>
+<pre data-start="110" data-hl="111,123"><code>def set_speed(db: sqlite3.Connection, tokens: int, device: str, per_second: float) -&gt; None:
+    db.execute("INSERT OR REPLACE INTO index_stats (tokens, device, per_second) VALUES (?, ?, ?)", (tokens, device, per_second))
+
+
+def token_stats(db: sqlite3.Connection, device: str) -&gt; list[dict]:
+    """Para cada número de tokens: si está calculado, cuántas fotos tiene y a qué velocidad se calculó en este dispositivo."""
+    computed = computed_tokens(db)
+    rows = db.execute("SELECT tokens, per_second FROM index_stats WHERE device = ?", (device,))
+    speeds = {row["tokens"]: row["per_second"] for row in rows}
+    return [
+        {
+            "tokens": tokens,
+            "computed": tokens in computed,
+            "photos": db.execute(f"SELECT COUNT(*) FROM {vectors_table(tokens)}").fetchone()[0] if tokens in computed else 0,
+            "per_second": speeds.get(tokens),
+        }
+        for tokens in TOKEN_OPTIONS
+    ]</code></pre>
+</figure>
+<ul>
+  <li><strong><code>set_speed</code></strong> guarda una velocidad. <code>INSERT OR REPLACE</code> inserta la fila y, si ya había una con la misma clave primaria (los mismos tokens y el mismo dispositivo), la sustituye: siempre queda la última medida.</li>
+  <li><strong><code>token_stats</code></strong> prepara lo que la web necesita para pintar el selector de tokens: para cada opción, si está calculada, cuántas fotos tiene y a qué velocidad se calculó <em>en este dispositivo</em>. Si nunca se ha medido, <code>per_second</code> es <code>None</code> (en JSON, <code>null</code>) y la web lo estima a partir de otro índice. La devuelve <code>GET /api/tokens</code> de <a href="app.html">app.py</a>.</li>
+</ul>
 
 <h3>Buscar los vecinos más cercanos</h3>
 <figure class="code">
-<figcaption>líneas 58–79</figcaption>
-<pre data-start="58" data-hl="62-66,72"><code>def search(db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None) -&gt; list[dict]:
-    """Las k fotos más cercanas al vector. Distancia coseno: 0 es idéntico."""
+<figcaption>líneas 130–155</figcaption>
+<pre data-start="130" data-hl="134-135,138-142,148"><code>def search(
+    db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None, tokens: int = VISION_TOKENS
+) -&gt; list[dict]:
+    """Las k fotos más cercanas al vector en el índice de esos tokens. Distancia coseno: 0 es idéntico."""
+    if tokens not in computed_tokens(db):
+        return []  # ese índice aún no se ha calculado
     rows = db.execute(
-        """
+        f"""
         WITH nearest AS (
             SELECT photo_id, distance
-            FROM photo_vectors
+            FROM {vectors_table(tokens)}
             WHERE embedding MATCH ? AND k = ?
         )
         SELECT photos.id, photos.path, photos.taken_at, photos.ratio, nearest.distance
@@ -136,6 +263,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
 </figure>
 <p>El corazón de la búsqueda. Léelo por partes:</p>
 <ol class="steps">
+  <li><strong><code>tokens</code></strong>: en qué índice buscar. Si ese índice no se ha calculado todavía, devuelve una lista vacía en vez de un error.</li>
   <li><strong><code>WHERE embedding MATCH ? AND k = ?</code></strong>: esta es la sintaxis de sqlite-vec para «dame los k vectores más cercanos a este». Devuelve <code>photo_id</code> y una columna especial <code>distance</code>.</li>
   <li><strong><code>WITH nearest AS (...)</code></strong>: es una CTE, una subconsulta con nombre. Primero se obtienen los vecinos y después se cruzan con <code>photos</code> para añadir la ruta, la fecha y la proporción.</li>
   <li><strong><code>k + 1</code></strong>: se pide uno de más. En «más como esta» la foto de partida siempre es la más cercana a sí misma (distancia 0), y luego se descarta con <code>exclude</code>. Pidiendo uno extra siguen quedando k resultados.</li>
@@ -146,18 +274,24 @@ CREATE VIRTUAL TABLE IF NOT EXISTS photo_vectors USING vec0(
 
 <div class="box ai">
   <span class="label">Concepto de IA</span>
-  <p>Esta búsqueda es <strong>exacta</strong>: <code>vec0</code> compara la consulta con todos los vectores. Con 400 fotos son 400 productos escalares de 768 números: nada para un ordenador moderno. A partir de cientos de miles de vectores empezaría a interesar un índice aproximado (HNSW, IVF).</p>
+  <p>Esta búsqueda es <strong>exacta</strong>: <code>vec0</code> compara la consulta con todos los vectores del índice. Con unos miles de fotos son unos miles de productos escalares de 768 números: nada para un ordenador moderno (con 20.000 fotos y <code>k = 4096</code>, unos 50 ms). A partir de cientos de miles de vectores empezaría a interesar un índice aproximado (HNSW, IVF).</p>
 </div>
+
+<h3>El vector de una foto</h3>
+<figure class="code">
+<figcaption>líneas 158–162</figcaption>
+<pre data-start="158"><code>def get_vector(db: sqlite3.Connection, photo_id: int, tokens: int = VISION_TOKENS) -&gt; np.ndarray | None:
+    if tokens not in computed_tokens(db):
+        return None
+    row = db.execute(f"SELECT embedding FROM {vectors_table(tokens)} WHERE photo_id = ?", (photo_id,)).fetchone()
+    return np.frombuffer(row["embedding"], dtype=np.float32) if row else None</code></pre>
+</figure>
+<p>Recupera el vector guardado de una foto en un índice. sqlite-vec lo devuelve como bytes y <code>np.frombuffer</code> lo convierte en array sin copiar. Es lo que hace que «más como esta» tarde 1 ms: no hay que pasar la foto por el modelo otra vez. Si el índice no existe o la foto aún no tiene vector en él, devuelve <code>None</code>.</p>
 
 <h3>Funciones de apoyo</h3>
 <figure class="code">
-<figcaption>líneas 82–112</figcaption>
-<pre data-start="82" data-hl="105-106,111-112"><code>def get_vector(db: sqlite3.Connection, photo_id: int) -&gt; np.ndarray | None:
-    row = db.execute("SELECT embedding FROM photo_vectors WHERE photo_id = ?", (photo_id,)).fetchone()
-    return np.frombuffer(row["embedding"], dtype=np.float32) if row else None
-
-
-def get_photo(db: sqlite3.Connection, photo_id: int) -&gt; sqlite3.Row | None:
+<figcaption>líneas 165–190</figcaption>
+<pre data-start="165" data-hl="183-184,189-190"><code>def get_photo(db: sqlite3.Connection, photo_id: int) -&gt; sqlite3.Row | None:
     return db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
 
 
@@ -185,7 +319,6 @@ def count_photos(db: sqlite3.Connection) -&gt; int:
     return db.execute("SELECT COUNT(*) FROM photos").fetchone()[0]</code></pre>
 </figure>
 <ul>
-  <li><strong><code>get_vector</code></strong>: recupera el vector guardado de una foto. sqlite-vec lo devuelve como bytes y <code>np.frombuffer</code> lo convierte en array sin copiar. Es lo que hace que «más como esta» tarde 1 ms: no hay que pasar la foto por el modelo otra vez.</li>
   <li><strong><code>get_photo</code></strong>: los datos de una foto por id (para servir el original).</li>
   <li><strong><code>indexed_paths</code></strong>: un diccionario {ruta: id} con todas las fotos indexadas. Como en un <code>set</code>, comprobar «¿está ya?» es inmediato, y <code>indexer.py</code> lo usa para el indexado incremental. Además da el id de cada ruta, que hace falta para borrar las fotos que ya no están en disco.</li>
   <li><strong><code>missing_ratios</code></strong> y <strong><code>set_ratio</code></strong>: las fotos que aún no tienen proporción (<code>WHERE ratio IS NULL</code>; en SQL, <code>= NULL</code> nunca es cierto) y la orden para guardársela. Las usa <code>fill_ratios()</code> de <code>indexer.py</code> para completar las bases de datos que ya existían.</li>
@@ -195,8 +328,8 @@ def count_photos(db: sqlite3.Connection) -&gt; int:
 
 <h3>Las carpetas, para el árbol de la web</h3>
 <figure class="code">
-<figcaption>líneas 115–146</figcaption>
-<pre data-start="115" data-hl="119-120,136-138"><code>def folder_photos(db: sqlite3.Connection, folder: str) -&gt; list[dict]:
+<figcaption>líneas 193–224</figcaption>
+<pre data-start="193" data-hl="199,202,214-216"><code>def folder_photos(db: sqlite3.Connection, folder: str) -&gt; list[dict]:
     """Las fotos que están justo en la carpeta, sin las de sus subcarpetas."""
     prefix = folder + "/"
     rows = db.execute(
@@ -255,8 +388,8 @@ def sorted_tree(node: dict) -&gt; dict:
 
 <h3>Prueba sin modelo</h3>
 <figure class="code">
-<figcaption>líneas 149–168</figcaption>
-<pre data-start="149"><code>if __name__ == "__main__":
+<figcaption>líneas 227–248</figcaption>
+<pre data-start="227" data-hl="238,240,245"><code>if __name__ == "__main__":
     import json
 
     # Prueba sin modelo: tres vectores al azar en una base de datos en memoria
@@ -267,12 +400,14 @@ def sorted_tree(node: dict) -&gt; dict:
     vectors = rng.normal(size=(3, DIMS))
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
     paths = ["fotos/gato.jpg", "fotos/viajes/playa.jpg", "fotos/viajes/2024/roma.jpg"]
+    ensure_vectors(db, 70)
     for path, vector in zip(paths, vectors):
-        add_photo(db, path, None, vector, ratio=4 / 3)
+        add_vector(db, 70, add_photo(db, path, None, ratio=4 / 3), vector)
 
     query = vectors[1] + 0.01 * rng.normal(size=DIMS)  # casi igual que la foto 1
-    for result in search(db, query / np.linalg.norm(query), k=3):
+    for result in search(db, query / np.linalg.norm(query), k=3, tokens=70):
         print(f"  {result['score']:.3f}  {result['path']}  (proporción {result['ratio']:.2f})")
+    print("sin calcular con 280:", len(missing_vectors(db, 280)), "fotos;", [s["photos"] for s in token_stats(db, "cpu")])
 
     print(json.dumps(folder_tree(db, "fotos"), indent=2, ensure_ascii=False))  # el árbol de carpetas
     print([photo["path"] for photo in folder_photos(db, "fotos/viajes")])  # sin las de viajes/2024</code></pre>
@@ -281,10 +416,17 @@ def sorted_tree(node: dict) -&gt; dict:
 <ul>
   <li><code>":memory:"</code> crea una base de datos que vive solo en RAM.</li>
   <li>Genera 3 vectores aleatorios y los <strong>normaliza</strong> dividiendo por su norma (longitud).</li>
-  <li>Guarda cada vector con una ruta inventada en carpetas (<code>fotos/viajes/playa.jpg</code>…) y la proporción de una foto 4:3 (<code>ratio=4 / 3</code>). <code>zip</code> empareja cada ruta con su vector.</li>
+  <li>Crea el índice de 70 tokens con <code>ensure_vectors</code> y guarda cada vector con una ruta inventada en carpetas (<code>fotos/viajes/playa.jpg</code>…) y la proporción de una foto 4:3 (<code>ratio=4 / 3</code>). <code>add_photo</code> devuelve el id, que se pasa directamente a <code>add_vector</code>. <code>zip</code> empareja cada ruta con su vector.</li>
   <li>Crea una consulta que es «la foto 1 con un poco de ruido» y comprueba que <code>fotos/viajes/playa.jpg</code> sale primera con una puntuación cercana a 1. Cada resultado trae también su proporción.</li>
+  <li>Comprueba los índices: con 280 tokens faltan las 3 fotos, porque ese índice no existe, y <code>token_stats</code> dice que el de 70 tiene 3 fotos y los demás, ninguna.</li>
   <li>Imprime el árbol de carpetas con <code>json.dumps</code> y las fotos que están justo en <code>fotos/viajes</code>: solo <code>playa.jpg</code>, porque <code>roma.jpg</code> está en una subcarpeta. El <code>import json</code> va dentro del bloque porque solo lo usa esta prueba.</li>
 </ul>
+<pre class="shell">sqlite-vec v0.1.9
+  0.965  fotos/viajes/playa.jpg  (proporción 1.33)
+  0.045  fotos/gato.jpg  (proporción 1.33)
+  -0.012  fotos/viajes/2024/roma.jpg  (proporción 1.33)
+sin calcular con 280: 3 fotos; [3, 0, 0, 0, 0]
+…</pre>
 
 <h2>Pruébalo</h2>
 <pre class="shell">uv run python -m photosearch.db</pre>
@@ -292,19 +434,21 @@ def sorted_tree(node: dict) -&gt; dict:
 <pre class="shell">uv run python
 &gt;&gt;&gt; from photosearch import db
 &gt;&gt;&gt; con = db.connect("data/photos.db")
-&gt;&gt;&gt; con.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
-&gt;&gt;&gt; v = db.get_vector(con, 1)
+&gt;&gt;&gt; db.count_photos(con), db.computed_tokens(con)   # cuántas fotos y qué índices hay
+&gt;&gt;&gt; db.token_stats(con, "cuda")                       # o "cpu", o "mps"
+&gt;&gt;&gt; v = db.get_vector(con, 1, 70)
 &gt;&gt;&gt; v.shape, (v @ v)        # (768,) y ~1.0 porque está normalizado
-&gt;&gt;&gt; db.search(con, v, k=5)  # la primera es la propia foto 1
+&gt;&gt;&gt; db.search(con, v, k=5, tokens=70)  # la primera es la propia foto 1
+&gt;&gt;&gt; [r["name"] for r in con.execute("SELECT name FROM sqlite_master WHERE name LIKE 'vectors%'")]  # y las tablas auxiliares
 &gt;&gt;&gt; [c["name"] for c in db.folder_tree(con, "fotos")["children"]]  # las carpetas de primer nivel
-&gt;&gt;&gt; len(db.folder_photos(con, "fotos"))  # las fotos sueltas en fotos/, sin subcarpetas
 &gt;&gt;&gt; con.execute("SELECT COUNT(*) FROM photos WHERE ratio &lt; 1").fetchone()[0]  # las verticales</pre>
 
 <h2>Para pensar</h2>
 <ul>
   <li>Las fotos borradas del disco se limpian con <code>delete_photo()</code> (mira <code>remove_missing()</code> en <a href="indexer.html">indexer.py</a>). Pero un id borrado puede reutilizarse: SQLite da a la fila nueva el id más alto más uno, y si borraste la última, su miniatura <code>/thumbs/&lt;id&gt;.jpg</code> podría verse antigua por la caché del navegador. ¿Qué cambia si declaras la columna como <code>INTEGER PRIMARY KEY AUTOINCREMENT</code>?</li>
+  <li>En vez de una tabla por número de tokens, se podría tener una sola tabla de vectores con una columna <code>tokens</code>. ¿Qué ganarías y qué perderías? Piensa en cómo borrarías un índice y en qué pasaría si una consulta olvidara filtrar por <code>tokens</code>.</li>
+  <li>Hoy solo se borra un índice al detener su primer cálculo. ¿Cómo añadirías a <code>cli.py</code> un comando para borrar un índice que ya no quieres? ¿Qué función de este fichero usarías?</li>
   <li>¿Cómo filtrarías por fecha, por ejemplo «perros en 2024»? Pista: sqlite-vec permite columnas de metadatos en <code>vec0</code>, o puedes pedir más vecinos y filtrar después del <code>JOIN</code>.</li>
-  <li><code>folder_tree</code> lee todas las rutas cada vez que la web pide el árbol. Con unas miles es instantáneo. ¿A partir de cuántas fotos empezaría a notarse? ¿Cómo lo resolverías: guardando la carpeta en una columna con índice, o con una caché que se borre al actualizar las fotos?</li>
 </ul>
 
 </main>

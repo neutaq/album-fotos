@@ -1,6 +1,6 @@
 <div align="center">
 
-# Local Photo Search
+# Probando EmbeddingGemma 2 · Álbum de fotos
 
 **Busca en tus fotos con lenguaje natural, sin subir nada a la nube.**
 
@@ -31,7 +31,7 @@ Buscar:   «un perro»       ─▶ EmbeddingGemma 2 ─▶ vector ─▶ vecino
 
 Texto e imágenes caen en el mismo espacio vectorial, así que una frase y una foto que hablan de lo mismo quedan cerca.
 
-Este repositorio parte del proyecto [local-photo-search](https://github.com/devexpert-io/local-photo-search) de Antonio Leiva / DevExpert, que explica cómo construirlo paso a paso en [este vídeo](https://www.youtube.com/watch?v=ZLP-49T5gW4). Sobre esa base se han añadido subcarpetas, actualización de fotos desde la web, árbol de carpetas, visor a pantalla completa con zoom, búsquedas completas con parecido mínimo, un estilo nuevo con tema claro y oscuro, y un manual del código.
+Este repositorio parte del proyecto [local-photo-search](https://github.com/devexpert-io/local-photo-search) de Antonio Leiva / DevExpert, que explica cómo construirlo paso a paso en [este vídeo](https://www.youtube.com/watch?v=ZLP-49T5gW4). Sobre esa base se han añadido subcarpetas, actualización de fotos desde la web, árbol de carpetas, visor a pantalla completa con zoom, búsquedas completas con parecido mínimo, varios índices según los tokens por imagen, un estilo nuevo con tema claro y oscuro, y un manual del código.
 
 ## Qué puedes hacer
 
@@ -40,7 +40,8 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 - **Navegar por carpetas:** a la izquierda está el árbol de `fotos/` (en el móvil, se abre con ☰). Al pulsar una carpeta ves sus fotos, ordenadas por fecha. «Todas las fotos» vuelve a las recientes, que se cargan de 60 en 60 al bajar.
 - **Ver en grande:** al pulsar una foto se abre a pantalla completa. Pasa de foto con las flechas, las teclas ← →, la rueda del ratón o deslizando el dedo. Amplía con Ctrl + rueda, pellizcando o con doble clic, y arrastra para moverte por la foto ampliada. Esc o «Cerrar» vuelve a las miniaturas.
 - **A tu gusto:** las fotos se colocan en una rejilla justificada, sin recortarlas, agrupadas por meses. Arriba a la derecha eliges el tema: claro, oscuro o automático (como el sistema).
-- **Mantenerlo al día:** el botón «Actualizar fotos» indexa las fotos nuevas y quita las borradas o movidas, con una barra de progreso.
+- **Elegir cuánto detalle mira el modelo:** en «Tokens por imagen» eliges 70, 140, 280, 560 o 1120. Con más tokens el modelo ve detalles más pequeños, como un texto en la foto, pero tarda mucho más. Cada opción tiene su propio índice: uno ya calculado se usa al momento, y uno sin calcular se calcula al elegirlo, después de avisar cuánto tardará en tu ordenador.
+- **Mantenerlo al día:** el botón «Actualizar fotos» indexa las fotos nuevas en todos los índices calculados y quita las borradas o movidas. Mientras trabaja, un aviso abajo a la derecha enseña la barra de progreso, el tiempo restante y un botón «Detener».
 
 <table>
   <tr>
@@ -101,7 +102,11 @@ Opciones útiles:
 ```bash
 uv run photosearch serve --port 8080         # otro puerto
 uv run photosearch --data otra-base index    # índice y miniaturas en otra carpeta (va antes del comando)
+uv run photosearch index --tokens 280        # calcula también el índice de 280 tokens (va después del comando)
+uv run photosearch try "un cartel" foto.jpg --tokens 1120   # prueba el modelo con otros tokens, sin base de datos
 ```
+
+En la terminal, Ctrl+C corta el indexado: lo que ya estaba guardado se queda, y la siguiente vez sigue por donde iba.
 
 El servidor escucha solo en `127.0.0.1`, así que la web solo se abre desde el mismo ordenador. Además rechaza las peticiones que lleguen con otro nombre de servidor o desde otra web, para que una página abierta en tu navegador no pueda leer tus fotos.
 
@@ -122,15 +127,16 @@ La primera vez quizá haga falta descargar el navegador que usa para imprimir: `
 | Paso | Archivo | Qué hace |
 |---|---|---|
 | 1 | [`embedder.py`](src/photosearch/embedder.py) | Carga el modelo y convierte fotos y textos en vectores. Pruébalo con `uv run photosearch try "un perro" fotos/unsplash-237.jpg fotos/unsplash-10.jpg` |
-| 2 | [`db.py`](src/photosearch/db.py) | Tabla `photos`, tabla vectorial `photo_vectors` y la búsqueda de vecinos en SQL. Pruébalo con `uv run python -m photosearch.db` |
-| 3 | [`indexer.py`](src/photosearch/indexer.py) | Recorre `fotos/` y sus subcarpetas, calcula los vectores por lotes y guarda miniaturas |
+| 2 | [`db.py`](src/photosearch/db.py) | Tabla `photos`, una tabla vectorial por cada número de tokens (`vectors_70`, `vectors_280`…) y la búsqueda de vecinos en SQL. Pruébalo con `uv run python -m photosearch.db` |
+| 3 | [`indexer.py`](src/photosearch/indexer.py) | Recorre `fotos/` y sus subcarpetas, calcula los vectores por lotes en cada índice, mide la velocidad y guarda miniaturas |
 | 4 | [`app.py`](src/photosearch/app.py) y [`static/`](src/photosearch/static) | La API con FastAPI y la web |
 
 ## Ajustes que importan
 
 En [`embedder.py`](src/photosearch/embedder.py):
 
-- **`VISION_TOKENS`**: 70 en este proyecto; el modelo usa 280 por defecto. Con menos tokens por imagen indexa más rápido, y para fotos 70 da resultados casi iguales.
+- **`VISION_TOKENS`**: 70, el índice de partida; el modelo usa 280 por defecto. Con menos tokens por imagen indexa más rápido, y para fotos normales 70 da resultados muy parecidos. Las demás opciones (`TOKEN_OPTIONS`) se calculan desde la web o con `--tokens`.
+- **`BATCH_SIZES`**: cuántas fotos van juntas al modelo en la GPU según los tokens (16 con 70 y 140, 8 con 280, 4 con 560 y 1120). En el procesador van de una en una, que allí es igual de rápido.
 - **`DIMS`**: 768. Gracias a Matryoshka puedes recortar a 512, 256 o 128 dimensiones y ocupar menos. Si lo cambias, vuelve a indexar: consultas y fotos deben tener el mismo tamaño.
 - **Precisión:** bfloat16 en GPU y float32 en CPU. Google desaconseja float16 con este modelo.
 
@@ -152,6 +158,18 @@ En un MacBook Pro M5 Pro, con bfloat16 y 70 tokens por imagen:
 | Memoria de GPU | unos 1,6 GB |
 
 Con la configuración por defecto del modelo (float32 y 280 tokens) indexaba a 3,6 fotos/s.
+
+Velocidad de indexado según los tokens por imagen, con las fotos de ejemplo, en un PC con una NVIDIA RTX 5070 Ti y, sin usarla, solo con su procesador (AMD Ryzen 7 5700X):
+
+| Tokens por imagen | Con la tarjeta gráfica | Solo con el procesador | 1.000 fotos, solo con el procesador |
+|---:|---:|---:|---:|
+| 70 | 97 fotos/s | 1,5 fotos/s | unos 11 minutos |
+| 140 | 50 fotos/s | 0,64 fotos/s | unos 26 minutos |
+| 280 | 24 fotos/s | 0,28 fotos/s | 1 hora |
+| 560 | 10 fotos/s | 0,11 fotos/s | 2 horas y media |
+| 1120 | 3,7 fotos/s | 0,04 fotos/s | entre 6 y 7 horas |
+
+Sin tarjeta gráfica todo va unas 65 veces más lento, y cada vez que se dobla el número de tokens, unas 2,4 veces más lento. Por eso la web avisa y estima el tiempo antes de calcular un índice nuevo.
 
 ## Limitaciones
 

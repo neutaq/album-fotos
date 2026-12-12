@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Buscador de fotos en local con lenguaje natural. Convierte fotos y textos en vectores con EmbeddingGemma 2 y busca los más cercanos en SQLite con sqlite-vec. En `explicacion/` hay un manual HTML del código para aprender ingeniería de IA.
+**Probando EmbeddingGemma 2 · Álbum de fotos**: buscador de fotos en local con lenguaje natural. En `pyproject.toml` el proyecto se llama `probando-embeddinggemma-2`, pero el paquete y el comando siguen siendo `photosearch`. Convierte fotos y textos en vectores con EmbeddingGemma 2 y busca los más cercanos en SQLite con sqlite-vec. En `explicacion/` hay un manual HTML del código para aprender ingeniería de IA.
 
 ## Memoria
 
@@ -15,7 +15,7 @@ Buscador de fotos en local con lenguaje natural. Convierte fotos y textos en vec
 **Aplicación** (`src/photosearch/`):
 
 - Python 3.13 (`.python-version`; el mínimo es 3.11) y gestión con [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`, backend `uv_build`).
-- IA: `sentence-transformers` + `transformers` + `torch` + `torchvision`, con el modelo `google/embeddinggemma-2` (768 dimensiones, 70 tokens por imagen, bfloat16 en GPU y float32 en CPU).
+- IA: `sentence-transformers` + `transformers` + `torch` + `torchvision`, con el modelo `google/embeddinggemma-2` (768 dimensiones, bfloat16 en GPU y float32 en CPU). Tokens por imagen: 70 de partida (`VISION_TOKENS`); también 140, 280, 560 y 1120 (`TOKEN_OPTIONS`), cada uno con su propio índice.
 - Datos: SQLite (`sqlite3` de la biblioteca estándar) con la extensión `sqlite-vec` (tabla virtual `vec0`, distancia coseno).
 - Imágenes: Pillow + `pillow-heif`.
 - Servidor: FastAPI + uvicorn + `python-multipart`.
@@ -28,10 +28,10 @@ Buscador de fotos en local con lenguaje natural. Convierte fotos y textos en vec
 ```
 src/photosearch/
   embedder.py   Paso 1: carga el modelo; embed_images() y embed_query()
-  db.py         Paso 2: esquema (photos con path, taken_at y ratio = ancho/alto), add_photo(), search(), lecturas y árbol de carpetas (folder_tree, folder_photos)
-  indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, rellena las proporciones que falten, procesa por lotes de 16 y crea miniaturas
-  app.py        Paso 4: API FastAPI y ficheros estáticos, con defensas de Host, Origin y tamaño de subida; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…
-  cli.py        comandos photosearch try | index | serve
+  db.py         Paso 2: esquema (photos con path, taken_at y ratio = ancho/alto; una tabla vec0 vectors_<tokens> por índice; index_stats con la velocidad por tokens y dispositivo), add_photo() + add_vector(), search(), lecturas y árbol de carpetas (folder_tree, folder_photos)
+  indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, rellena las proporciones que falten, pone al día todos los índices calculados (y uno nuevo con tokens=) por lotes de embedder.batch_size(), mide la velocidad y crea miniaturas; se puede parar con stop
+  app.py        Paso 4: API FastAPI y ficheros estáticos, con defensas de Host, Origin y tamaño de subida; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…; tokens = GET /api/tokens, ?tokens= en las búsquedas, POST /api/refresh?tokens=N (calcula un índice nuevo) y POST /api/refresh/stop
+  cli.py        comandos photosearch try | index | serve (--tokens en try e index)
   static/       index.html, app.js, style.css y fonts/ (Inter, con su licencia OFL)
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
 scripts/manual_pdf.py              genera explicacion/manual.pdf con Chromium (Playwright); el PDF no está en git
@@ -45,6 +45,7 @@ explicacion/
   manual.js     menú lateral, números de línea, enlaces general↔detallada y anterior/siguiente
   index.html    visión general y arquitectura
   conceptos.html                conceptos de IA y glosario
+  comprobaciones.html           cómo se ha comprobado cada cambio (Playwright, TestClient, medidas, manual, seguridad) y lo que falta (pytest)
   <fichero>.html                una página general por fichero (embedder.html, static-app.html…)
   <fichero>_exp_detallada.html  Python línea a línea para nivel intermedio (solo ficheros .py)
 ```
@@ -55,7 +56,8 @@ explicacion/
 uv sync
 uv run scripts/download_sample_photos.py      # fotos de prueba
 uv run photosearch try "un perro" foto1.jpg foto2.jpg
-uv run photosearch index                      # por defecto, fotos/ y sus subcarpetas
+uv run photosearch index                      # por defecto, fotos/ y sus subcarpetas; pone al día todos los índices calculados
+uv run photosearch index --tokens 280         # además, calcula el índice de 280 tokens (--tokens va después del comando)
 uv run photosearch serve                      # http://127.0.0.1:8000
 uv run python -m photosearch.db               # prueba de db.py sin modelo
 uv run scripts/manual_pdf.py                  # explicacion/manual.pdf: el manual entero, con enlaces internos e índice
@@ -79,15 +81,20 @@ uv run --with playwright scripts/readme_capturas.py   # docs/capturas/: las capt
 - Comentarios escasos, al final de la línea y explicando el porqué.
 - Anotaciones de tipo modernas (`Path | str`, `list[dict]`, `X | None`).
 - Las importaciones pesadas (torch, Pillow, uvicorn) van dentro de las funciones de `cli.py`.
-- SQL siempre con parámetros `?`. Las f-strings solo se usan en SQL para constantes del propio código (`DIMS`).
+- SQL siempre con parámetros `?`. Las f-strings solo se usan en SQL para constantes del propio código (`DIMS`) y para nombres de tabla, que no pueden ir como `?`: siempre a través de `vectors_table(tokens)`, que lanza `ValueError` si `tokens` no está en `TOKEN_OPTIONS` (lista blanca). Nunca se mete en SQL un nombre que venga del navegador sin pasar por ahí.
 - Las rutas de `photos.path` son relativas a la carpeta de trabajo y usan `/` (`fotos/viajes/playa.jpg`); las calcula `relative_path()` en `indexer.py`. Nunca se guardan rutas absolutas, para que la base de datos valga en Linux y en Windows y en un futuro ejecutable.
 - `index_folder()` lanza excepciones normales (`FileNotFoundError`, `ValueError`), nunca `SystemExit`: la usan la CLI (que las convierte en `SystemExit`) y el servidor (que las convierte en HTTP 400).
+- `index_folder()` abre la base de datos con `with closing(...)`: si falla a mitad, la conexión se cierra igualmente. En Python 3.13 una conexión de `sqlite3` tiene un ciclo de referencias y, sin cerrarla, la base de datos podía quedarse bloqueada («database is locked») hasta que pasara el recolector de basura.
+- «Detener» (`stop`, un `threading.Event`) deshace el lote a medias y borra el índice nuevo que se estaba calculando; un error o Ctrl+C lo deja a medias y la siguiente actualización lo completa.
+- `ImageFile.LOAD_TRUNCATED_IMAGES = True` en `indexer.py`: una foto cortada (copiada a medias) se indexa con una franja gris en vez de saltarse en cada actualización.
 - El servidor añade `Cache-Control: no-cache` a todas las respuestas (middleware `no_cache`), para que el navegador no use versiones viejas de `static/`.
 - Seguridad del servidor: `TrustedHostMiddleware` solo acepta los `Host` de `LOCAL_HOSTS` (`127.0.0.1` y `localhost`), contra el DNS rebinding, y el middleware `same_origin` rechaza con 403 los `POST` con un `Origin` ajeno (CSRF). Si algún día se escucha en otra dirección (`--host`), hay que añadirla a `LOCAL_HOSTS`.
 - Lo que llega del navegador no es de fiar: las subidas se leen con límite (`MAX_UPLOAD`) y un fichero que Pillow no abre da 400, no 500. La web enseña el `detail` de los errores en la barra de estado.
 - Antes de publicar, revisa las dependencias con `pip-audit` (ver «Comandos»). Al actualizar, mejor la versión más antigua que ya trae el arreglo que una publicada hace pocos días.
 - `DIMS` solo se define en `embedder.py`. Si cambia, hay que borrar `data/` y volver a indexar.
-- Si se añade una columna a `photos`, `connect()` la crea con `ALTER TABLE` cuando falte (como `ratio`), para no obligar a reindexar. `fill_ratios()` rellena `ratio` desde las miniaturas al arrancar el servidor y al indexar.
+- Un índice por número de tokens: los vectores de distintos tokens no se mezclan (cada índice tiene su escala de puntuaciones). El vector de un texto vale para cualquier índice. `index_stats` guarda la velocidad por `(tokens, device)`, porque la de la GPU no sirve para otro ordenador sin ella; la web la usa para estimar cuánto tardará un índice nuevo (exponente 1,25 entre opciones).
+- Lotes: `BATCH_SIZES` en la GPU (16, 16, 8, 4, 4 según los tokens) y de uno en uno en el procesador (`embedder.batch_size()`).
+- Si se añade una columna a `photos`, `connect()` la crea con `ALTER TABLE` cuando falte (como `ratio`), para no obligar a reindexar. La tabla antigua `photo_vectors` se migra a `vectors_70` en `connect()` (con `VACUUM` después del `commit`). `fill_ratios()` rellena `ratio` desde las miniaturas al arrancar el servidor y al indexar.
 - La web usa tokens de diseño en `:root` de `style.css`; el tema se elige con `data-theme` en `<html>` (`light`, `dark` o vacío = como el sistema) y se guarda en `localStorage`.
 
 ### Manual (`explicacion/`)

@@ -81,10 +81,10 @@ def build_html(pages: list[dict], bodies: list[str], numbers: dict[str, int]) ->
         number = numbers.get(p["anchor"], "")
         toc.append(f'<li><a href="#{p["anchor"]}"><span>{p["label"]}</span><span class="dots"></span><span>{number}</span></a></li>')
     sections = "".join(f'<section class="page" id="{p["anchor"]}">{body}</section>' for p, body in zip(pages, bodies))
-    return f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Manual de Local Photo Search</title>
+    return f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Manual · Probando EmbeddingGemma 2 · Álbum de fotos</title>
 <style>{(MANUAL / "estilo.css").read_text()}{PRINT_CSS}</style></head>
 <body><div class="layout"><main class="content">
-<div class="cover"><p class="crumb">Manual del código</p><p class="cover-title">Local Photo Search: cómo funciona por dentro</p>
+<div class="cover"><p class="crumb">Manual del código</p><p class="cover-title">Probando EmbeddingGemma 2 · Álbum de fotos</p>
 <p class="lede">Buscador de fotos en local con lenguaje natural. Todo el manual en un solo documento: los enlaces llevan a su página y el índice de marcadores del lector permite saltar a cualquier apartado.</p></div>
 <nav class="toc"><h2>Índice</h2><ol>{"".join(toc)}</ol></nav>
 {sections}

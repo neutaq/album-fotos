@@ -15,9 +15,14 @@ MODEL_ID = "google/embeddinggemma-2"
 # Ocupa menos, pero texto e imágenes tienen que usar siempre el mismo tamaño.
 DIMS = 768
 
-# Tokens por imagen: 70, 140, 280 (el valor por defecto), 560 o 1120.
-# Con 70 indexa unas 8 veces más rápido y, para fotos, los resultados son casi iguales.
-VISION_TOKENS = 70
+# Tokens por imagen: más tokens, más resolución y más detalle, pero más lento.
+# El modelo solo admite estos cinco; 280 es su valor por defecto. La web deja elegir.
+TOKEN_OPTIONS = (70, 140, 280, 560, 1120)
+VISION_TOKENS = 70  # el de partida: unas 4 veces más rápido que 280 y, para fotos, casi igual
+
+# En la GPU, con muchos tokens, lotes más pequeños: van igual de rápido y gastan mucha menos memoria.
+# En el procesador, de una en una: va igual o algo más rápido (medido), y así se puede parar antes.
+BATCH_SIZES = {70: 16, 140: 16, 280: 8, 560: 4, 1120: 4}
 
 
 def pick_device() -> tuple[str, torch.dtype]:
@@ -32,22 +37,27 @@ def pick_device() -> tuple[str, torch.dtype]:
 class Embedder:
     def __init__(self) -> None:
         device, dtype = pick_device()
+        self.device = device  # la web lo enseña: sin GPU, calcular un índice va unas 65 veces más lento
+        self.device_name = torch.cuda.get_device_name() if device == "cuda" else None
         self.model = SentenceTransformer(
             MODEL_ID,
             device=device,
             # Solo texto e imagen: sin el encoder de audio son 440M parámetros en vez de 740M
             config_kwargs={"audio_config": None},
             model_kwargs={"dtype": dtype},
-            processor_kwargs={"max_soft_tokens": VISION_TOKENS},
         )
 
-    def embed_images(self, images: list[Image.Image]) -> np.ndarray:
+    def batch_size(self, tokens: int) -> int:
+        return 1 if self.device == "cpu" else BATCH_SIZES[tokens]
+
+    def embed_images(self, images: list[Image.Image], tokens: int = VISION_TOKENS) -> np.ndarray:
         """Una fila de DIMS números por imagen. Las imágenes van sin prefijo."""
         return self.model.encode(
             images,
-            batch_size=16,
+            batch_size=self.batch_size(tokens),
             truncate_dim=DIMS,
             normalize_embeddings=True,  # vuelve a normalizar después de recortar
+            processing_kwargs={"image": {"max_soft_tokens": tokens}},  # se elige en cada llamada, sin recargar el modelo
         )
 
     def embed_query(self, text: str) -> np.ndarray:

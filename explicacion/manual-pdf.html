@@ -140,10 +140,10 @@ def internal_links(html: str, anchors: dict[str, str]) -&gt; str:
         number = numbers.get(p["anchor"], "")
         toc.append(f'&lt;li&gt;&lt;a href="#{p["anchor"]}"&gt;&lt;span&gt;{p["label"]}&lt;/span&gt;&lt;span class="dots"&gt;&lt;/span&gt;&lt;span&gt;{number}&lt;/span&gt;&lt;/a&gt;&lt;/li&gt;')
     sections = "".join(f'&lt;section class="page" id="{p["anchor"]}"&gt;{body}&lt;/section&gt;' for p, body in zip(pages, bodies))
-    return f"""&lt;!doctype html&gt;&lt;html lang="es"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;title&gt;Manual de Local Photo Search&lt;/title&gt;
+    return f"""&lt;!doctype html&gt;&lt;html lang="es"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;title&gt;Manual · Probando EmbeddingGemma 2 · Álbum de fotos&lt;/title&gt;
 &lt;style&gt;{(MANUAL / "estilo.css").read_text()}{PRINT_CSS}&lt;/style&gt;&lt;/head&gt;
 &lt;body&gt;&lt;div class="layout"&gt;&lt;main class="content"&gt;
-&lt;div class="cover"&gt;&lt;p class="crumb"&gt;Manual del código&lt;/p&gt;&lt;p class="cover-title"&gt;Local Photo Search: cómo funciona por dentro&lt;/p&gt;
+&lt;div class="cover"&gt;&lt;p class="crumb"&gt;Manual del código&lt;/p&gt;&lt;p class="cover-title"&gt;Probando EmbeddingGemma 2 · Álbum de fotos&lt;/p&gt;
 &lt;p class="lede"&gt;Buscador de fotos en local con lenguaje natural. Todo el manual en un solo documento: los enlaces llevan a su página y el índice de marcadores del lector permite saltar a cualquier apartado.&lt;/p&gt;&lt;/div&gt;
 &lt;nav class="toc"&gt;&lt;h2&gt;Índice&lt;/h2&gt;&lt;ol&gt;{"".join(toc)}&lt;/ol&gt;&lt;/nav&gt;
 {sections}

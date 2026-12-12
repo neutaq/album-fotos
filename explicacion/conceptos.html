@@ -13,9 +13,28 @@
 
 <p class="crumb">explicacion / conceptos.html</p>
 <h1>Conceptos de IA que usa el proyecto</h1>
-<p class="lede">Lo mínimo que necesitas para entender el código: qué es un embedding, cómo se mide la similitud y qué significan los ajustes del modelo.</p>
+<p class="lede">Las ideas de ingeniería de IA que hay detrás del código: qué es un embedding, cómo se mide la similitud, qué significan los ajustes del modelo y cómo se ha decidido, midiendo con fotos de verdad, cuál conviene usar.</p>
+<ul class="tags">
+  <li>embeddings</li><li>similitud coseno</li><li>tokens de visión</li><li>medir velocidad</li><li>evaluar sin etiquetas</li>
+</ul>
 
-<h2>1. Embedding</h2>
+<h2>Mapa: qué concepto se aplica dónde</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Concepto</th><th>Dónde está en el código</th></tr>
+  <tr><td><a href="#embedding">1. Embedding</a> y <a href="#multimodal">2. espacio compartido</a></td><td><code>embed_images()</code> y <code>embed_query()</code> en <a href="embedder.html">embedder.py</a></td></tr>
+  <tr><td><a href="#coseno">3. Similitud coseno</a> y <a href="#knn">4. vecinos más cercanos</a></td><td>Las tablas <code>vec0</code> y <code>search()</code> en <a href="db.html">db.py</a></td></tr>
+  <tr><td><a href="#prefijos">5. Prefijos de tarea</a> y <a href="#matryoshka">6. Matryoshka</a></td><td><code>prompt_name="SearchQuery"</code> y <code>truncate_dim=DIMS</code> en <a href="embedder.html">embedder.py</a></td></tr>
+  <tr><td><a href="#tokens">7. Tokens de visión</a></td><td><code>TOKEN_OPTIONS</code> y <code>max_soft_tokens</code> en <a href="embedder.html">embedder.py</a>; <code>load_photo()</code> en <a href="indexer.html">indexer.py</a>; el selector de la web</td></tr>
+  <tr><td><a href="#precision">8. Precisión</a>, <a href="#lotes">9. lotes</a> y <a href="#dispositivos">10. dispositivos</a></td><td><code>pick_device()</code>, <code>BATCH_SIZES</code> y <code>batch_size()</code> en <a href="embedder.html">embedder.py</a></td></tr>
+  <tr><td><a href="#velocidad">11. Medir la velocidad</a></td><td>El cronómetro de <code>index_folder()</code>, la tabla <code>index_stats</code> y <code>estimate()</code> en <a href="static-app.html">app.js</a></td></tr>
+  <tr><td><a href="#calidad">12. Evaluar sin etiquetas</a></td><td>Las pruebas que decidieron empezar con 70 tokens (no están en la aplicación)</td></tr>
+  <tr><td><a href="#puntuaciones">13. Puntuaciones</a></td><td><code>score = 1 - distance</code> en <a href="db.html">db.py</a> y el deslizador «Parecido mínimo»</td></tr>
+  <tr><td><a href="#indices">14. El índice va atado al modelo</a></td><td>Una tabla <code>vectors_&lt;tokens&gt;</code> por opción y la migración de <code>connect()</code> en <a href="db.html">db.py</a></td></tr>
+</table>
+</div>
+
+<h2 id="embedding">1. Embedding</h2>
 <p>Un <strong>embedding</strong> es una lista de números (un vector) que representa el significado de algo. En este proyecto cada foto y cada frase de búsqueda se convierten en 768 números con decimales, por ejemplo <code>[0.021, -0.113, 0.045, …]</code>.</p>
 <p>Ningún número por separado significa nada que podamos interpretar («el 17 es perro» no existe). Lo que importa es la <strong>posición relativa</strong>: el modelo se ha entrenado con millones de pares imagen-texto para que las cosas parecidas acaben cerca y las distintas, lejos.</p>
 
@@ -24,15 +43,16 @@
   <p>Imagina un mapa en el que cada foto es un punto. Las de playas forman un barrio, las de comida otro y las de perros otro. Una frase como «perro en la playa» cae entre el barrio de los perros y el de las playas. Con 768 dimensiones en lugar de 2 caben muchísimos más «barrios» y matices.</p>
 </div>
 
-<h2>2. Modelo multimodal y espacio compartido</h2>
+<h2 id="multimodal">2. Modelo multimodal y espacio compartido</h2>
 <p>EmbeddingGemma 2 es <strong>multimodal</strong>: acepta texto, imágenes (y audio, que aquí se desactiva). Lo importante es que todos van al <strong>mismo espacio vectorial</strong>. Por eso puedes comparar directamente el vector de «un perro» con el de una foto de un perro: es como si las dos cosas hablaran el mismo idioma.</p>
 <p>Esto permite tres búsquedas con la misma maquinaria:</p>
 <ul>
-  <li>texto → fotos (<code>/api/search</code>)</li>
-  <li>foto → fotos (<code>/api/similar</code> y <code>/api/search-by-image</code>)</li>
+  <li><strong>texto → fotos</strong> (<code>/api/search</code>): la frase pasa por el modelo y se buscan sus vecinas.</li>
+  <li><strong>una foto de la colección → fotos</strong> (<code>/api/similar</code>, «Más como esta»): su vector ya está guardado, así que no hace falta el modelo.</li>
+  <li><strong>una foto cualquiera → fotos</strong> (<code>/api/search-by-image</code>, arrastrándola): pasa por el modelo en ese momento, así que <strong>no necesita estar en la colección</strong>.</li>
 </ul>
 
-<h2>3. Similitud coseno</h2>
+<h2 id="coseno">3. Similitud coseno</h2>
 <p>Para medir lo «cerca» que están dos vectores se usa el <strong>coseno del ángulo</strong> entre ellos:</p>
 <ul>
   <li><strong>1</strong>: apuntan en la misma dirección (significado idéntico).</li>
@@ -53,28 +73,85 @@ similitud = a @ b                 # 0.6*0.8 + 0.8*0.6 = 0.96 → muy parecidos
 distancia = 1 - similitud         # 0.04</code></pre>
 </figure>
 
-<h2>4. Búsqueda de vecinos más cercanos (k-NN)</h2>
+<h2 id="knn">4. Búsqueda de vecinos más cercanos (k-NN)</h2>
 <p>Buscar es: «dame los <em>k</em> vectores más cercanos a este». Hay dos formas de hacerlo:</p>
 <ul>
-  <li><strong>Exacta (fuerza bruta)</strong>: compara la consulta con todos los vectores. Es lo que hace la tabla <code>vec0</code> de sqlite-vec. Con miles de fotos tarda milisegundos.</li>
+  <li><strong>Exacta (fuerza bruta)</strong>: compara la consulta con todos los vectores. Es lo que hace la tabla <code>vec0</code> de sqlite-vec.</li>
   <li><strong>Aproximada (ANN)</strong>: estructuras como HNSW o IVF que miran solo una parte. Hacen falta con millones de vectores, a cambio de perder algún resultado.</li>
 </ul>
+<p>La web pide todas las fotos de una búsqueda, de más a menos parecida, hasta el máximo de sqlite-vec (<code>MAX_K = 4096</code>). Medido con bases de prueba: la búsqueda exacta con <code>k = 4096</code> tarda unos 50 ms con 20.000 fotos y unos 245 ms con 100.000. Con una colección familiar, la fuerza bruta sobra; más allá de unas 100.000 fotos habría que pensar en un índice aproximado.</p>
 
-<h2>5. Búsqueda asimétrica y prefijos de tarea</h2>
+<h2 id="prefijos">5. Búsqueda asimétrica y prefijos de tarea</h2>
 <p>Una consulta («perro») y lo que buscas (una foto de un perro jugando en el césped) no son el mismo tipo de cosa: la consulta es corta y la foto tiene mucha información. Muchos modelos de embeddings se entrenan con <strong>instrucciones</strong> o <strong>prefijos</strong> que les dicen qué papel juega cada texto. EmbeddingGemma espera que la consulta empiece por <code>task: search result | query: </code>; en el código eso lo pone <code>prompt_name="SearchQuery"</code>. Las imágenes van sin prefijo.</p>
 <div class="box warn">
   <span class="label">Error típico</span>
   <p>Olvidar el prefijo no da ningún error: simplemente los resultados son algo peores. Revisa siempre la ficha del modelo (<em>model card</em>) para ver qué prefijos espera.</p>
 </div>
 
-<h2>6. Matryoshka: recortar el vector</h2>
+<h2 id="matryoshka">6. Matryoshka: recortar el vector</h2>
 <p>Algunos modelos se entrenan con <strong>Matryoshka Representation Learning</strong>, como las muñecas rusas: los primeros números del vector contienen la información más importante. Puedes quedarte con los primeros 512, 256 o 128 y sigue funcionando, solo que con algo menos de precisión. Ocupa menos espacio y la búsqueda es más rápida.</p>
 <p>En el código lo controla <code>DIMS</code> en <code>embedder.py</code> y se aplica con <code>truncate_dim=DIMS</code>. Tras recortar hay que volver a normalizar, y <code>normalize_embeddings=True</code> lo hace.</p>
 
-<h2>7. Tokens de visión</h2>
-<p>Un modelo de lenguaje procesa <strong>tokens</strong>. Para «ver» una imagen, la parte de visión del modelo la convierte en un número de tokens (<em>soft tokens</em>). Más tokens = más detalle, pero más cálculo. EmbeddingGemma 2 admite 70, 140, 280 (por defecto), 560 o 1120. Este proyecto usa 70: para fotos cotidianas apenas se nota y el indexado va unas 8 veces más rápido.</p>
+<h2 id="tokens">7. Tokens de visión</h2>
+<p>Un modelo de lenguaje procesa <strong>tokens</strong>. Para «ver» una imagen, la parte de visión del modelo la convierte en un número de tokens (<em>soft tokens</em>). EmbeddingGemma 2 admite cinco valores: 70, 140, 280 (el de por defecto), 560 y 1120. En el código es <code>max_soft_tokens</code>, y se puede cambiar en cada llamada sin volver a cargar el modelo.</p>
+<p>Ojo con una confusión habitual: los tokens <strong>no</strong> cambian el tamaño del vector. Con 70 o con 1120 tokens, el resultado son siempre 768 números. Lo que cambia es con cuánto detalle «mira» el modelo la foto antes de resumirla en esos 768 números.</p>
 
-<h2>8. Precisión numérica: float32, bfloat16, float16</h2>
+<h3>De píxeles a tokens</h3>
+<p>La configuración del procesador de imágenes del modelo (<code>patch_size: 16</code> y <code>pooling_kernel_size: 3</code>) dice cómo se hace:</p>
+<ol>
+  <li>La imagen se corta en <strong>parches</strong> de 16 × 16 píxeles.</li>
+  <li>Los parches se agrupan de 3 × 3 en 3 × 3: cada token resume un cuadrado de 48 × 48 píxeles, así que hay 9 parches por token.</li>
+  <li>Antes, la foto se reduce <strong>sin deformarla</strong> hasta que sus parches quepan en el presupuesto (tokens × 9), con los lados en múltiplos de 48.</li>
+</ol>
+<p>Así queda una foto apaisada de proporción 3:2 (la de casi todas las cámaras) con cada opción:</p>
+<div class="table-wrap">
+<table>
+  <tr><th>Tokens</th><th>Parches como máximo</th><th>La foto 3:2 queda en</th><th>Tokens que usa de verdad</th></tr>
+  <tr><td>70</td><td>630</td><td>480 × 288 px</td><td>60</td></tr>
+  <tr><td>140</td><td>1.260</td><td>672 × 432 px</td><td>126</td></tr>
+  <tr><td>280</td><td>2.520</td><td>960 × 624 px</td><td>260</td></tr>
+  <tr><td>560</td><td>5.040</td><td>1.344 × 912 px</td><td>532</td></tr>
+  <tr><td>1120</td><td>10.080</td><td>1.920 × 1.296 px</td><td>1.080</td></tr>
+</table>
+</div>
+<p>Cada vez que se duplican los tokens, la foto gana un 41 % de lado (√2): el doble de píxeles en total.</p>
+
+<div class="box ai">
+  <span class="label">Intuición</span>
+  <p>Es como enseñarle la foto al modelo en una pantalla de más o menos resolución. Con 70 tokens la ve como una miniatura de 480 × 288: para saber que hay un perro en la playa basta. Para leer un ticket de la compra hace falta acercarse más.</p>
+</div>
+
+<div class="box warn">
+  <span class="label">Más tokens que píxeles no añade nada</span>
+  <p>Si la foto original es más pequeña que lo que pide la opción, el procesador la <strong>amplía</strong>, y ampliar no inventa detalle. Las fotos de ejemplo miden 1200 × 800: con 560 o 1120 tokens el modelo trabaja más, pero no ve nada nuevo. Con fotos de móvil o de cámara (4.000 píxeles de lado o más) sí hay detalle que aprovechar.</p>
+</div>
+
+<h3>El preprocesado no debe quitar la resolución que usa el modelo</h3>
+<p><code>load_photo()</code> pide a Pillow que decodifique los JPEG ya reducidos (<code>image.draft</code>), lo que es mucho más rápido. Pero si los redujera por debajo de lo que pide el modelo, con 1120 tokens se perdería justo el detalle por el que se eligen. Por eso el tamaño se calcula a partir de los tokens: <code>16 × √(9 × tokens)</code>, que con 1120 son unos 1.600 píxeles. Es un error típico en sistemas de IA: el modelo es bueno, pero el paso anterior le quita información sin que nadie se dé cuenta.</p>
+
+<h3>Qué cuesta: más que proporcional</h3>
+<p>Medido indexando las 400 fotos de ejemplo con una tarjeta gráfica NVIDIA RTX 5070 Ti y con solo el procesador (AMD Ryzen 7 5700X):</p>
+<div class="table-wrap">
+<table>
+  <tr><th>Tokens</th><th>GPU (fotos/s)</th><th>Procesador (fotos/s)</th><th>1.000 fotos con GPU</th><th>1.000 fotos con el procesador</th></tr>
+  <tr><td>70</td><td>97</td><td>1,5</td><td>10 s</td><td>11 min</td></tr>
+  <tr><td>140</td><td>50</td><td>0,64</td><td>20 s</td><td>26 min</td></tr>
+  <tr><td>280</td><td>24</td><td>0,28</td><td>42 s</td><td>1 h</td></tr>
+  <tr><td>560</td><td>10</td><td>0,11</td><td>1 min 40 s</td><td>2 h 30 min</td></tr>
+  <tr><td>1120</td><td>3,7</td><td>0,04</td><td>4 min 30 s</td><td>unas 6 h 30 min</td></tr>
+</table>
+</div>
+<p>Con el doble de tokens no va el doble de lento, sino unas <strong>2,4 veces</strong> más lento (de 70 a 1120 hay 16 veces más tokens y va unas 26 veces más lento). Una parte del cálculo, la <strong>atención</strong>, compara cada trozo de la imagen con todos los demás, y eso crece con el cuadrado: el doble de trozos, cuatro veces más comparaciones. El resto del cálculo crece en proporción. Juntas dan algo intermedio, que en las medidas se ajusta a <code>2<sup>1,25</sup> ≈ 2,4</code>.</p>
+
+<div class="box tip">
+  <span class="label">Los tokens solo cuestan al indexar</span>
+  <p>Buscar en el índice de 1120 tarda lo mismo que en el de 70: la frase de búsqueda no pasa por la parte de visión del modelo y todos los vectores tienen 768 números. La única excepción es buscar arrastrando una foto, que pasa por el modelo con los tokens del índice elegido (con 1120, un cuarto de segundo con la GPU).</p>
+</div>
+
+<h3>Qué dice Google y qué no</h3>
+<p>La documentación del modelo dice que más tokens dan más detalle y van más lentos, y que 280 es el valor por defecto. <strong>No dice</strong> qué número conviene para cada tipo de foto. Cuando la documentación no responde, toca medir con tus propios datos (apartados <a href="#velocidad">11</a> y <a href="#calidad">12</a>). Con esas medidas, el proyecto empieza con 70: para fotos cotidianas apenas se nota y el indexado va unas 4 veces más rápido que con 280 y más de 20 veces más que con 1120. Si importan los detalles pequeños, como el texto, desde la web se puede calcular otro índice.</p>
+
+<h2 id="precision">8. Precisión numérica: float32, bfloat16, float16</h2>
 <p>Los pesos del modelo se pueden guardar con distinta precisión:</p>
 <div class="table-wrap">
 <table>
@@ -84,26 +161,118 @@ distancia = 1 - similitud         # 0.04</code></pre>
   <tr><td><code>float16</code></td><td>2</td><td>Rango más pequeño: con este modelo los números se desbordan. Google lo desaconseja.</td></tr>
 </table>
 </div>
+<h3>Cuánta memoria ocupa un modelo</h3>
+<p>La cuenta rápida es <strong>parámetros × bytes por parámetro</strong>. Sin la parte de audio (<code>audio_config: None</code>), EmbeddingGemma 2 tiene unos 440 millones de parámetros en vez de 740: en bfloat16 son unos 0,9 GB, y en float32, unos 1,8 GB. A eso se suma lo que ocupan los cálculos intermedios, así que en un ordenador sin GPU el modelo necesita unos 2–3 GB de memoria RAM. Quitar lo que no usas es la forma más barata de ahorrar memoria.</p>
+<p>¿Y si las fotos se indexaron con GPU (bfloat16) y luego se busca en otro ordenador sin ella (float32)? Se comprobó con 24 fotos de una colección real: el vector de la misma foto calculado de las dos formas tiene un coseno de 0,998 o más, y en 10 búsquedas coincidieron de media 29,9 de las 30 primeras fotos. Los vectores son compatibles: una base de datos hecha en un ordenador con GPU vale en otro sin ella.</p>
 
-<h2>9. Inferencia por lotes (batching)</h2>
-<p>Una GPU es mucho más eficiente procesando varias imágenes a la vez que una detrás de otra. Por eso <code>indexer.py</code> agrupa las fotos de 16 en 16. El tamaño del lote es un equilibrio entre velocidad y memoria.</p>
+<h2 id="lotes">9. Inferencia por lotes (batching)</h2>
+<p>Una GPU es mucho más eficiente procesando varias imágenes a la vez que una detrás de otra, porque hace miles de operaciones en paralelo. Por eso el modelo recibe las fotos en lotes, y el tamaño del lote es un equilibrio entre velocidad y memoria. Medido en este proyecto:</p>
+<ul>
+  <li><strong>En la GPU</strong>, lotes de 16 con 70 y 140 tokens, y más pequeños con muchos tokens (8 con 280, 4 con 560 y 1120). Con imágenes grandes, un lote más pequeño va igual de rápido y gasta mucha menos memoria de la tarjeta (<code>BATCH_SIZES</code>).</li>
+  <li><strong>En el procesador</strong>, de una en una: va igual o algo más rápido que con lotes grandes, porque el procesador no tiene paralelismo de sobra que aprovechar. Además, así se puede parar el cálculo antes, tras cada foto (<code>batch_size()</code>).</li>
+</ul>
+<p>El ajuste bueno depende del hardware: lo que vale para una GPU no vale para un procesador. Por eso se midió en los dos.</p>
 
-<h2>10. Dispositivos: CUDA, MPS y CPU</h2>
-<p>PyTorch puede ejecutar el modelo en una GPU NVIDIA (<code>cuda</code>), en el chip de un Mac con Apple Silicon (<code>mps</code>, <em>Metal Performance Shaders</em>) o en el procesador (<code>cpu</code>, mucho más lento). <code>pick_device()</code> elige automáticamente el mejor disponible.</p>
+<h2 id="dispositivos">10. Dispositivos: CUDA, MPS y CPU</h2>
+<p>PyTorch puede ejecutar el modelo en una GPU NVIDIA (<code>cuda</code>), en el chip de un Mac con Apple Silicon (<code>mps</code>, <em>Metal Performance Shaders</em>) o en el procesador (<code>cpu</code>). <code>pick_device()</code> elige automáticamente el mejor disponible.</p>
+<p>La diferencia es enorme: en las medidas del <a href="#tokens">apartado 7</a>, el procesador va unas <strong>65 veces más lento</strong> que la GPU. Por eso la web enseña con qué dispositivo va a calcular y avisa antes de empezar un índice que, sin GPU, puede tardar horas. Pensar en el hardware de quien va a usar el programa (no solo en el tuyo) es parte del trabajo.</p>
+
+<h2 id="velocidad">11. Medir la velocidad (benchmarking)</h2>
+<p>Para avisar de cuánto va a tardar, la aplicación mide su propia velocidad mientras indexa: fotos por segundo, que es el <strong>rendimiento</strong> o <em>throughput</em>. Medir bien tiene sus trampas:</p>
+<ul>
+  <li><strong>Calentamiento</strong> (<em>warm-up</em>): la primera vez que la GPU recibe imágenes de un tamaño, prepara sus cálculos para él, y ese primer lote va mucho más lento. Si se contara, la velocidad saldría falsamente baja. <code>index_folder()</code> no cronometra el primer trozo de cada índice.</li>
+  <li><strong>Medir solo lo que importa</strong>: el cronómetro rodea solo la llamada al modelo. Leer el disco o hacer miniaturas depende de otras cosas.</li>
+  <li><strong>Con pocas muestras, no hay medida</strong>: con menos de 16 fotos cronometradas no se guarda nada, porque el número no sería fiable.</li>
+  <li><strong>Cada dispositivo, su medida</strong>: la tabla <code>index_stats</code> guarda la velocidad por tokens <em>y</em> por dispositivo. La de una GPU no sirve para el portátil de otra persona.</li>
+</ul>
+<h3>Estimar lo que aún no se ha medido</h3>
+<p>Si nunca se ha calculado el índice de 1120, no hay velocidad guardada para él. La web la estima a partir de otra que sí exista, con la regla del <a href="#tokens">apartado 7</a> (doble de tokens, 2,4 veces más lento):</p>
+<figure class="code">
+<figcaption>La cuenta de estimate() en app.js, con números</figcaption>
+<pre><code>velocidad estimada = velocidad conocida × (tokens conocidos / tokens nuevos) ** 1.25
+
+con 70 medido a 97 fotos/s:
+  280  → 97 × (70 / 280) ** 1.25  = 97 × 0.177 ≈ 17 fotos/s   (medido: 24)
+  1120 → 97 × (70 / 1120) ** 1.25 = 97 × 0.031 ≈ 3 fotos/s    (medido: 3,7)</code></pre>
+</figure>
+<p>La estimación se queda algo corta: dice que tardará un poco más de lo que tarda. Para un aviso es mejor así que al revés. Un modelo sencillo con un solo número ajustado a medidas reales suele bastar para orientar, siempre que se sepa que es una aproximación.</p>
+
+<h2 id="calidad">12. Evaluar la calidad sin etiquetas</h2>
+<p>La forma clásica de evaluar un buscador es tener una lista de consultas con sus respuestas correctas, marcadas a mano. Eso cuesta mucho. Para decidir cuántos tokens usar bastaron tres medidas más baratas:</p>
+<ol>
+  <li><strong>El puesto de un resultado conocido.</strong> Se meten en la colección imágenes de las que sabes la respuesta y se mira en qué puesto salen.</li>
+  <li><strong>Coincidencias entre las primeras.</strong> Para la misma búsqueda, ¿cuántas de las 30 primeras fotos de un índice están también entre las 30 primeras del otro? Si coinciden casi todas, la opción cara no cambia nada.</li>
+  <li><strong>El coseno de la misma foto en dos índices.</strong> Cerca de 1, el modelo «ve» lo mismo con los dos ajustes.</li>
+</ol>
+
+<h3>Experimento con fotos de ejemplo</h3>
+<p>A las 400 fotos de ejemplo se les añadieron 6 imágenes inventadas con texto: el cartel de una estación, un ticket de supermercado, un menú del día, una captura de pantalla con recordatorios, unos apuntes de geometría y una foto con un aviso de obras en letra pequeña. Se calcularon los cinco índices y se buscó cada imagen por su texto (por ejemplo, «menú del día con paella valenciana»):</p>
+<ul>
+  <li>Con 70 tokens, <strong>5 de las 6</strong> salen las primeras de 406.</li>
+  <li>La del aviso en letra pequeña sale en el puesto <strong>143</strong> con 70 tokens, y la primera desde 140.</li>
+  <li>En búsquedas normales («playa al atardecer», «un perro», «montañas con nieve»…), de las 30 primeras coinciden con las de 70 tokens entre 9 y 27, según la búsqueda y la opción.</li>
+</ul>
+
+<h3>Con una colección real</h3>
+<p>Con una colección personal de unas 3.500 fotos, comparando los índices de 70 y de 1120 en 20 búsquedas variadas:</p>
+<ul>
+  <li>De las 30 primeras coinciden de media <strong>16,7</strong>: el orden cambia bastante, pero muchas de las que entran o salen son fotos igual de buenas.</li>
+  <li>El coseno de la misma foto en los dos índices es 0,92 de media (el más bajo, 0,78): casi siempre el modelo ve lo mismo, y en algunas fotos encuentra más cosas.</li>
+</ul>
+
+<div class="box ai">
+  <span class="label">Conclusión</span>
+  <p>Para fotos cotidianas, 70 tokens bastan, y son de 4 a 26 veces más rápidos. Más tokens compensan cuando importa el detalle pequeño: texto, documentos, carteles lejanos. No hay una respuesta universal, y por eso la web deja calcular varios índices y compararlos con tus propias fotos.</p>
+</div>
+
+<h2 id="puntuaciones">13. Las puntuaciones no son probabilidades</h2>
+<p>Una puntuación de 0,70 no quiere decir «70 % de probabilidad de que sea un perro». Es un coseno, y su escala depende del modelo, de la consulta y del índice:</p>
+<ul>
+  <li>Con este modelo, las puntuaciones de las fotos suelen ir de <strong>0,50 a 0,75</strong>. Casi nunca se acercan a 1, ni siquiera cuando la foto es justo lo que buscas.</li>
+  <li>Cada búsqueda tiene su propio rango. Por eso no sirve un umbral fijo: quedarse con las fotos a menos de 0,05 de la primera deja 12 con «un perro» y 110 con «nieve».</li>
+  <li>Cada índice tiene su escala: con 1120 tokens, las puntuaciones salen de 0,01 a 0,06 más bajas que con 70. Un 0,62 en un índice y un 0,62 en otro no son comparables.</li>
+</ul>
+<p>Por eso el deslizador «Parecido mínimo» va de la peor puntuación de esa búsqueda a la mejor, en vez de usar números fijos. En términos técnicos, las puntuaciones <strong>no están calibradas</strong>. Calibrarlas, es decir, convertirlas en probabilidades de verdad, necesitaría datos etiquetados.</p>
+
+<h2 id="indices">14. El índice va atado al modelo</h2>
+<p>Un vector solo tiene sentido comparado con otros vectores hechos <strong>de la misma forma</strong>: mismo modelo, misma versión, mismas dimensiones y mismos tokens. Mezclarlos no da ningún error, pero los resultados no tienen sentido. Por eso:</p>
+<ul>
+  <li>Cada número de tokens tiene su propia tabla (<code>vectors_70</code>, <code>vectors_1120</code>…), y cada búsqueda compara solo con la del índice elegido. «Más como esta» usa el vector de la foto en ese mismo índice.</li>
+  <li>La frase de búsqueda sí vale para cualquier índice, porque el texto no usa tokens de imagen.</li>
+  <li>Si cambia <code>DIMS</code>, hay que borrar <code>data/</code> y volver a indexar.</li>
+  <li>Al pasar de una tabla única a una por tokens, los vectores de antes se movieron a <code>vectors_70</code>, porque se habían calculado con 70. Saber con qué se calculó cada vector evita repetir horas de cálculo.</li>
+  <li>Para llevar la base de datos a otro ordenador, el modelo tiene que ser exactamente el mismo. Si Hugging Face publicara una versión nueva, los vectores nuevos no casarían con los viejos. En un programa para repartir, conviene fijar la revisión del modelo o incluirlo dentro.</li>
+</ul>
+<p>En sistemas grandes esto se llama <strong>versionar los embeddings</strong>: guardar junto a cada vector con qué modelo y ajustes se hizo.</p>
 
 <h2>Glosario rápido</h2>
 <dl class="glossary">
   <dt>Vector / embedding</dt><dd>Lista de números que representa el significado de un texto o una imagen.</dd>
   <dt>Dimensión</dt><dd>Cuántos números tiene el vector (aquí 768).</dd>
   <dt>Indexar</dt><dd>Calcular y guardar los vectores de tu colección para poder buscar después.</dd>
+  <dt>Índice</dt><dd>En este proyecto, la tabla con un vector por foto calculado con un número de tokens. Puede haber varios.</dd>
   <dt>Consulta (query)</dt><dd>Lo que el usuario busca, convertido en vector.</dd>
-  <dt>k</dt><dd>Cuántos resultados se piden (aquí 30).</dd>
+  <dt>k</dt><dd>Cuántos resultados se piden. La API da 30 si no se le dice otra cosa; la web pide hasta 4096 (<code>MAX_K</code>).</dd>
+  <dt>Token de visión</dt><dd>Cada trozo en que el modelo divide una imagen; aquí, un cuadrado de 48 × 48 píxeles hecho de 3 × 3 parches.</dd>
+  <dt>Parche (patch)</dt><dd>Cuadrado de 16 × 16 píxeles, la unidad más pequeña que mira la parte de visión.</dd>
+  <dt>Atención</dt><dd>La parte de un transformer que compara cada trozo de la entrada con todos los demás. Su coste crece con el cuadrado del número de trozos.</dd>
+  <dt>Rendimiento (throughput)</dt><dd>Cuánto trabajo se hace por unidad de tiempo; aquí, fotos por segundo.</dd>
+  <dt>Calentamiento (warm-up)</dt><dd>Las primeras llamadas a un modelo, más lentas porque la GPU se prepara. No se cuentan al medir.</dd>
+  <dt>Calibración</dt><dd>Que una puntuación signifique una probabilidad real. Las de este proyecto no lo están.</dd>
   <dt>Inferencia</dt><dd>Usar un modelo ya entrenado para obtener una salida. Aquí no se entrena nada.</dd>
   <dt>Hugging Face</dt><dd>Repositorio de modelos abiertos. <code>sentence-transformers</code> descarga de ahí el modelo la primera vez.</dd>
   <dt>sentence-transformers</dt><dd>Biblioteca de Python que simplifica sacar embeddings de un modelo con <code>model.encode(...)</code>.</dd>
   <dt>RAG</dt><dd><em>Retrieval-Augmented Generation</em>: buscar documentos relevantes con embeddings y dárselos a un LLM. La parte de «retrieval» es exactamente lo que hace este proyecto, pero con fotos.</dd>
   <dt>Reranking</dt><dd>Segundo paso que reordena los primeros resultados con un modelo más caro y preciso.</dd>
 </dl>
+
+<h2>Para pensar</h2>
+<ol>
+  <li>Tienes 5.000 fotos y un portátil sin GPU. Con la tabla del <a href="#tokens">apartado 7</a>, ¿cuánto tardaría el índice de 70? ¿Y el de 280? ¿Qué le recomendarías a alguien que solo quiere buscar fotos de la familia?</li>
+  <li>Quieres saber si 140 tokens encuentran mejor los tickets de la compra que 70. Diseña un experimento como el del <a href="#calidad">apartado 12</a>: ¿qué imágenes añadirías y qué medirías?</li>
+  <li>¿Por qué no se puede poner el deslizador «Parecido mínimo» fijo en 0,65 para todas las búsquedas? Piensa en «un perro» y en «nieve».</li>
+  <li>Si un día cambias a otro modelo de embeddings, ¿qué tablas de la base de datos sirven todavía y cuáles hay que volver a calcular?</li>
+</ol>
 
 </main>
 </div>

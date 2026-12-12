@@ -4,6 +4,7 @@
 const PAGES = [
   { group: "Empieza aquí", file: "index.html", label: "Visión general" },
   { group: "Empieza aquí", file: "conceptos.html", label: "Conceptos de IA" },
+  { group: "Empieza aquí", file: "comprobaciones.html", label: "Cómo se ha comprobado" },
   { group: "El núcleo (Python)", file: "embedder.html", label: "embedder.py", code: true, detail: "embedder_exp_detallada.html" },
   { group: "El núcleo (Python)", file: "db.html", label: "db.py", code: true, detail: "db_exp_detallada.html" },
   { group: "El núcleo (Python)", file: "indexer.html", label: "indexer.py", code: true, detail: "indexer_exp_detallada.html" },
@@ -35,7 +36,7 @@ const page = PAGES.find((p) => p.file === here);
 // Menú lateral
 const nav = document.querySelector("nav.side");
 if (nav) {
-  let html = `<a class="brand" href="index.html">Local Photo Search<small>Manual del código</small></a><div class="groups">`;
+  let html = `<a class="brand" href="index.html">Álbum de fotos<small>Probando EmbeddingGemma 2</small><small>Manual del código</small></a><div class="groups">`;
   let group = null;
   for (const p of PAGES) {
     if (p.group !== group) {

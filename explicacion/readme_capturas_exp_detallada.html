@@ -43,8 +43,8 @@ from pathlib import Path
 import numpy as np
 from playwright.sync_api import Page, sync_playwright
 
-from photosearch.db import connect
-from photosearch.embedder import Embedder
+from photosearch.db import connect, vectors_table
+from photosearch.embedder import VISION_TOKENS, Embedder
 from photosearch.indexer import index_folder
 
 SAMPLES = Path("fotos").resolve()
@@ -101,7 +101,7 @@ MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "
 
     random.seed(7)  # siempre las mismas fechas, para que las capturas no cambien sin motivo
     db = connect("data/photos.db")
-    rows = db.execute("SELECT id, path, embedding FROM photos JOIN photo_vectors ON photo_id = id").fetchall()
+    rows = db.execute(f"SELECT id, path, embedding FROM photos JOIN {vectors_table(VISION_TOKENS)} ON photo_id = id").fetchall()
     for row in rows:
         vector = np.frombuffer(row["embedding"], dtype=np.float32)
         folder = Path("fotos", list(FOLDERS)[int(np.argmax(topics @ vector))])  # el tema más parecido
@@ -127,7 +127,7 @@ MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "
   <dt>58</dt>
   <dd><p><code>random.seed(7)</code> fija el punto de partida del generador de números aleatorios. Con la misma semilla, <code>random.random()</code> devuelve siempre la misma secuencia, así que las fechas inventadas son las mismas en cada ejecución.</p></dd>
   <dt>59–60</dt>
-  <dd><p>Se usa <code>connect()</code> de <code>db.py</code>, que ya carga sqlite-vec: sin la extensión, SQLite no sabría leer la tabla virtual <code>photo_vectors</code>. El <code>JOIN</code> trae cada foto con su vector en una sola consulta, y <code>fetchall()</code> lo lee todo antes del bucle, porque dentro se modifica la misma tabla.</p></dd>
+  <dd><p>Se usa <code>connect()</code> de <code>db.py</code>, que ya carga sqlite-vec: sin la extensión, SQLite no sabría leer la tabla virtual de vectores. La tabla es la del índice de partida, <code>vectors_70</code>: su nombre lo da <code>vectors_table(VISION_TOKENS)</code> y va en una f-string, porque un nombre de tabla no puede ir como parámetro <code>?</code> (es un valor del propio código, no algo que escribe una persona). El <code>JOIN</code> trae cada foto con su vector en una sola consulta, y <code>fetchall()</code> lo lee todo antes del bucle, porque dentro se modifica la misma tabla.</p></dd>
   <dt>62</dt>
   <dd><p>sqlite-vec guarda el vector como bytes: 768 números <code>float32</code> de 4 bytes cada uno. <code>np.frombuffer</code> los interpreta como un array sin copiarlos.</p></dd>
   <dt>63</dt>
@@ -201,7 +201,7 @@ def open_folder(page: Page, name: str) -&gt; None:
 
 
 def search(page: Page, text: str) -&gt; None:
-    for query in (text + " ", text):  # la primera calienta el modelo; la segunda enseña el tiempo real
+    for query in (text + "  ", text + " ", text):  # con una sola de calentamiento, la primera captura salía con 200 ms
         page.fill("#query", query)
         page.wait_for_timeout(1500)
     ready(page)
@@ -225,7 +225,7 @@ def shot(page: Page, name: str) -&gt; None:
   <dt>108</dt>
   <dd><p><code>locator(…, has_text=…)</code> busca un <code>&lt;summary&gt;</code> del árbol que contenga ese texto, y <code>.first</code> se queda con el primero, por si hubiera varios.</p></dd>
   <dt>113</dt>
-  <dd><p>Se recorre una tupla de dos textos casi iguales. El primero, con un espacio al final, lanza una búsqueda que calienta el modelo; el segundo es distinto, así que la web vuelve a buscar, y esta vez el tiempo que enseña es el de una búsqueda normal.</p></dd>
+  <dd><p>Se recorre una tupla de tres textos casi iguales: con dos espacios al final, con uno y sin ninguno. Como cada uno es distinto del anterior, la web vuelve a buscar cada vez. Las dos primeras búsquedas calientan el modelo y la tarjeta gráfica; la tercera enseña el tiempo de una búsqueda normal. Con una sola de calentamiento, la primera captura salía con unos 200 ms en vez de unos 30.</p></dd>
   <dt>120</dt>
   <dd><p>JPEG con calidad 82 en vez de PNG: las capturas llenas de fotos ocupan unas cinco veces menos y la diferencia no se nota.</p></dd>
 </dl>

@@ -13,3 +13,6 @@ explicacion/manual.pdf
 # Registro de trabajo con Claude: solo local, cuenta detalles de la colección privada
 MEMORY.md
 .claude/settings.local.json
+
+# Notas de estudio, solo locales
+estudio-*.md

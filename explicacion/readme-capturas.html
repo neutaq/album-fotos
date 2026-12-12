@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">scripts/readme_capturas.py · 185 líneas</p>
+<p class="crumb">scripts/readme_capturas.py · 192 líneas</p>
 <h1><code>readme_capturas.py</code></h1>
 <p class="lede">Hace las siete capturas del README con una colección de ejemplo montada en una carpeta temporal, para que en GitHub nunca aparezcan tus fotos.</p>
 <ul class="tags"><li>Playwright</li><li>carpeta temporal</li><li>subprocess</li><li>el modelo como clasificador</li><li>privacidad</li></ul>
@@ -140,8 +140,8 @@ MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "
 
 <h3>Ayudantes para manejar la web</h3>
 <figure class="code">
-<figcaption>líneas 88–121</figcaption>
-<pre data-start="88" data-hl="91-94,100,113"><code>def ready(page: Page) -&gt; None:
+<figcaption>líneas 88–127</figcaption>
+<pre data-start="88" data-hl="91-94,100,112-115,119"><code>def ready(page: Page) -&gt; None:
     """Espera a que se vean las miniaturas de la primera pantalla."""
     page.wait_for_load_state("networkidle")
     page.wait_for_function("""() =&gt; {
@@ -165,6 +165,12 @@ def open_folder(page: Page, name: str) -&gt; None:
     ready(page)
 
 
+def enter_advanced(page: Page) -&gt; None:
+    """Como lo haría una persona: «Avanzado» y «Entrar» en el aviso. La web arranca siempre en el modo normal."""
+    page.click("#advanced")
+    page.click("#advanced-ask button[value=ok]")
+
+
 def search(page: Page, text: str) -&gt; None:
     for query in (text + "  ", text + " ", text):  # con una sola de calentamiento, la primera captura salía con 200 ms
         page.fill("#query", query)
@@ -180,8 +186,8 @@ def shot(page: Page, name: str) -&gt; None:
 
 <h3>Las siete capturas</h3>
 <figure class="code">
-<figcaption>líneas 124–151</figcaption>
-<pre data-start="124" data-hl="127,139-141,146"><code>def take_screenshots() -&gt; None:
+<figcaption>líneas 130–158</figcaption>
+<pre data-start="130" data-hl="133,140,146-148,153"><code>def take_screenshots() -&gt; None:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         for theme, suffix in (("dark", "oscuro"), ("light", "claro")):
@@ -191,6 +197,7 @@ def shot(page: Page, name: str) -&gt; None:
             shot(page, f"carpetas-{suffix}")
             page.click("#all")
             ready(page)
+            enter_advanced(page)  # las búsquedas, con tokens y puntuaciones; las carpetas, en el modo normal
             page.click("#scores")
             search(page, QUERY)
             shot(page, f"busqueda-{suffix}")
@@ -211,11 +218,12 @@ def shot(page: Page, name: str) -&gt; None:
         browser.close()</code></pre>
 </figure>
 <p>Cada captura empieza en un contexto de navegador nuevo, sin nada guardado de la anterior. Las de escritorio se hacen dos veces, en oscuro y en claro, porque el README elige una u otra según el tema de GitHub de quien lo lea (con <code>&lt;picture&gt;</code>). Las del móvil usan un tamaño de iPhone con <code>device_scale_factor=2</code>, como una pantalla retina.</p>
+<p>La web arranca siempre en el <strong>modo normal</strong>, y así salen las capturas de carpetas, el visor y el móvil. Para la de la búsqueda, <code>enter_advanced()</code> (líneas 112–115) pulsa «Avanzado» y «Entrar» en el aviso, como lo haría una persona, y después se activan las puntuaciones (línea 141). El modo avanzado no se puede preparar con <code>localStorage</code>, como el tema, porque la web no lo recuerda a propósito.</p>
 
 <h3>Comprobar el puerto y el programa principal</h3>
 <figure class="code">
-<figcaption>líneas 154–185</figcaption>
-<pre data-start="154" data-hl="156,160-161,164-165,169-173,177-181"><code>def port_is_free() -&gt; bool:
+<figcaption>líneas 161–192</figcaption>
+<pre data-start="161" data-hl="163,167-168,171-172,176-180,184-188"><code>def port_is_free() -&gt; bool:
     with socket.socket() as sock:
         return sock.connect_ex(("127.0.0.1", PORT)) != 0  # 0: alguien ha contestado
 

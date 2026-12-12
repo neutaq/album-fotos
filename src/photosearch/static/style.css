@@ -191,17 +191,17 @@ button { font: inherit; color: inherit; }
 #tokens button:hover { color: var(--ink); }
 #tokens button[aria-checked="true"] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow); }
 
-#compute {
+.ask {
   width: min(420px, calc(100vw - 32px)); padding: 20px 22px 16px; border: 0; border-radius: 16px;
   background: var(--surface); color: var(--ink); box-shadow: var(--shadow);
 }
-#compute::backdrop { background: rgba(0, 0, 0, 0.4); }
-#compute h2 { margin: 0 0 8px; font-size: 17px; }
-#compute p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
-#compute .warn { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); }
-#compute .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-#compute .primary { background: var(--accent); color: var(--surface); }  /* en oscuro, el azul es claro: texto oscuro */
-#compute .primary:hover { background: var(--accent); filter: brightness(1.1); }
+.ask::backdrop { background: rgba(0, 0, 0, 0.4); }
+.ask h2 { margin: 0 0 8px; font-size: 17px; }
+.ask p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.ask .warn { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); }
+.ask .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.ask .primary { background: var(--accent); color: var(--surface); }  /* en oscuro, el azul es claro: texto oscuro */
+.ask .primary:hover { background: var(--accent); filter: brightness(1.1); }
 
 /* Rejilla justificada: cada foto crece en proporción a su ancho, y todas las de una fila quedan igual de altas */
 main { padding: 8px 24px 64px; }
@@ -236,7 +236,8 @@ main { padding: 8px 24px 64px; }
   background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(6px); color: #fff; font-size: 12px; font-weight: 600;
   font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.2s;
 }
-.show-scores .score { opacity: 1; }
+.advanced.show-scores .score { opacity: 1; }  /* solo en el modo avanzado */
+body:not(.advanced) :is(#scores, #filter, .tokens-box) { display: none; }  /* el modo normal: buscar, mirar y actualizar */
 
 /* Visor: siempre oscuro, sea cual sea el tema */
 #viewer {

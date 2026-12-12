@@ -86,11 +86,13 @@ def index_folder(
     progress: Callable[[int, int], None] | None = None,
     tokens: int | None = None,
     stop: threading.Event | None = None,
+    all_indexes: bool = True,
 ) -> dict:
     """Quita las fotos borradas, da de alta las nuevas y calcula los vectores que falten en cada índice.
 
     Si `stop` se activa, para tras la foto (o el lote, en la GPU) en curso. Lo del lote a medias no se guarda,
     y un índice que se estaba calculando por primera vez se borra entero: pararlo es arrepentirse.
+    Con `all_indexes=False` (el modo normal de la web) solo pone al día el de partida; los demás, la próxima vez.
     """
     if not folder.is_dir():
         raise FileNotFoundError(f"No encuentro la carpeta {folder}")
@@ -103,7 +105,7 @@ def index_folder(
     with closing(store.connect(data_dir / "photos.db")) as db:  # la cierra al salir, pase lo que pase: lo no guardado se descarta
         removed = remove_missing(db, folder, thumbs)
         fill_ratios(db, thumbs)
-        targets = store.computed_tokens(db) or [VISION_TOKENS]  # los índices que ya existen (o el de partida)
+        targets = (store.computed_tokens(db) if all_indexes else []) or [VISION_TOKENS]  # los índices que ya existen (o el de partida)
         first_time = tokens is not None and tokens not in targets
         if first_time:
             targets = sorted([*targets, tokens])  # y el que se pide calcular por primera vez

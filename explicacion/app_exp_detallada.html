@@ -443,16 +443,16 @@ def original(photo_id: int) -&gt; Response:
 
 <h2>9. Actualizar fotos: un hilo en segundo plano y un callback</h2>
 <figure class="code">
-<figcaption>líneas 147–175</figcaption>
-<pre data-start="147" data-hl="147,155,169,171,174"><code>def report_progress(done: int, total: int) -&gt; None:
+<figcaption>líneas 147–178</figcaption>
+<pre data-start="147" data-hl="147,155,172,174,174"><code>def report_progress(done: int, total: int) -&gt; None:
     refresh_state.update(done=done, total=total)
 
 
-def run_refresh(tokens: int | None) -&gt; None:
+def run_refresh(tokens: int | None, all_indexes: bool) -&gt; None:
     """Se ejecuta en un hilo aparte: indexa fotos/ y deja el resultado en refresh_state."""
     start = time.perf_counter()
     try:
-        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress, tokens, stop_refresh)
+        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress, tokens, stop_refresh, all_indexes)
         refresh_state["result"] = {**summary, "ms": round((time.perf_counter() - start) * 1000)}
     except Exception as error:  # en un hilo nadie más lo vería: se guarda para la web
         refresh_state["error"] = str(error)
@@ -462,8 +462,11 @@ def run_refresh(tokens: int | None) -&gt; None:
 
 
 @app.post("/api/refresh", status_code=202)
-def refresh(tokens: int | None = None) -&gt; dict:
-    """Pone al día todos los índices calculados (fotos nuevas, borradas o movidas) y, si se pide, calcula uno nuevo."""
+def refresh(tokens: int | None = None, all_indexes: bool = True) -&gt; dict:
+    """Pone al día los índices calculados (fotos nuevas, borradas o movidas) y, si se pide, calcula uno nuevo.
+
+    El modo normal de la web pide `all_indexes=false`: solo el de partida, que es el único en el que busca.
+    """
     if tokens is not None:
         check_tokens(tokens)
     if not index_lock.acquire(blocking=False):  # no espera: si ya hay una en marcha, avisa
@@ -471,7 +474,7 @@ def refresh(tokens: int | None = None) -&gt; dict:
     computing = tokens if tokens not in store.computed_tokens(state["db"]) else None  # un índice nuevo, no solo ponerlo al día
     stop_refresh.clear()
     refresh_state.update(running=True, stopping=False, computing=computing, done=0, total=None, result=None, error=None)
-    threading.Thread(target=run_refresh, args=(tokens,), daemon=True).start()
+    threading.Thread(target=run_refresh, args=(tokens, all_indexes), daemon=True).start()
     return dict(refresh_state)</code></pre>
 </figure>
 <dl class="lines">
@@ -481,9 +484,9 @@ def refresh(tokens: int | None = None) -&gt; dict:
     <p><code>dict.update(done=…, total=…)</code> cambia varias claves de una vez, con argumentos con nombre.</p>
   </dd>
   <dt>151–152</dt>
-  <dd><p><code>run_refresh</code> no es un endpoint: no lleva decorador. Es la función que ejecutará el hilo. Recibe los tokens del índice nuevo (o <code>None</code>) y no devuelve nada; se comunica con el resto del programa a través de <code>refresh_state</code>.</p></dd>
+  <dd><p><code>run_refresh</code> no es un endpoint: no lleva decorador. Es la función que ejecutará el hilo. Recibe los tokens del índice nuevo (o <code>None</code>) y si hay que poner al día todos los índices, y no devuelve nada; se comunica con el resto del programa a través de <code>refresh_state</code>.</p></dd>
   <dt>155</dt>
-  <dd><p>Los siete argumentos van por posición, en el orden de la firma de <code>index_folder()</code>: carpeta, datos, el modelo ya cargado, <code>model_lock</code> para no usar el modelo a la vez que una búsqueda, <code>report_progress</code> como callback, los tokens del índice nuevo y la bandera <code>stop_refresh</code>. Fíjate en que <code>report_progress</code> va <strong>sin paréntesis</strong>: se entrega la función, no se llama. Con tantos argumentos, pasarlos por nombre (<code>stop=stop_refresh</code>) sería más legible; es un buen ejercicio.</p></dd>
+  <dd><p>Los ocho argumentos van por posición, en el orden de la firma de <code>index_folder()</code>: carpeta, datos, el modelo ya cargado, <code>model_lock</code> para no usar el modelo a la vez que una búsqueda, <code>report_progress</code> como callback, los tokens del índice nuevo, la bandera <code>stop_refresh</code> y <code>all_indexes</code>. Fíjate en que <code>report_progress</code> va <strong>sin paréntesis</strong>: se entrega la función, no se llama. Con tantos argumentos, pasarlos por nombre (<code>stop=stop_refresh</code>) sería más legible; es un buen ejercicio.</p></dd>
   <dt>156</dt>
   <dd><p><code>{**summary, "ms": …}</code> copia el resumen y le añade la duración. El resumen trae <code>"vectors": {70: 0, 140: 48}</code>, con claves enteras; al pasar a JSON se convierten en cadenas (<code>{"70": 0, "140": 48}</code>), porque en JSON las claves de un objeto siempre son texto.</p></dd>
   <dt>157–158</dt>
@@ -491,32 +494,35 @@ def refresh(tokens: int | None = None) -&gt; dict:
   <dt>159–161</dt>
   <dd>
     <p><code>finally</code> se ejecuta pase lo que pase: marca que ya no está en marcha y suelta el cerrojo. Sin él, un error dejaría <code>index_lock</code> cogido y el botón respondería 409 hasta reiniciar el servidor.</p>
-    <p>Detalle: el cerrojo se cogió en <strong>otro hilo</strong> (el de la petición, línea 169) y se suelta en este. <code>threading.Lock</code> lo permite: no tiene dueño. Un <code>threading.RLock</code>, en cambio, solo puede soltarlo el hilo que lo cogió.</p>
+    <p>Detalle: el cerrojo se cogió en <strong>otro hilo</strong> (el de la petición, línea 172) y se suelta en este. <code>threading.Lock</code> lo permite: no tiene dueño. Un <code>threading.RLock</code>, en cambio, solo puede soltarlo el hilo que lo cogió.</p>
   </dd>
   <dt>164</dt>
   <dd><p><code>status_code=202</code> cambia el código de éxito por defecto (200). <strong>202 Accepted</strong> significa «he aceptado la petición, pero el trabajo todavía no está hecho».</p></dd>
-  <dt>165</dt>
-  <dd><p><code>tokens: int | None = None</code>: opcional y sin número por defecto. Así se distinguen dos peticiones: <code>POST /api/refresh</code> (solo poner al día lo que hay) y <code>POST /api/refresh?tokens=280</code> (y, además, calcular ese índice).</p></dd>
-  <dt>167–168</dt>
+  <dt>165–169</dt>
+  <dd>
+    <p><code>tokens: int | None = None</code>: opcional y sin número por defecto. Así se distinguen dos peticiones: <code>POST /api/refresh</code> (solo poner al día lo que hay) y <code>POST /api/refresh?tokens=280</code> (y, además, calcular ese índice).</p>
+    <p><code>all_indexes: bool = True</code>: en la URL todo es texto, pero como la anotación dice <code>bool</code>, FastAPI convierte <code>false</code>, <code>0</code>, <code>no</code> u <code>off</code> en <code>False</code> (y <code>true</code>, <code>1</code>, <code>yes</code> u <code>on</code> en <code>True</code>). Cualquier otra cosa, como <code>?all_indexes=quizá</code>, da un 422. Lo pide el modo normal de la web, que solo pone al día el índice de partida.</p>
+  </dd>
+  <dt>170–171</dt>
   <dd><p>Los tokens se comprueban <strong>antes</strong> de coger el cerrojo. Si fuera al revés, el 400 de <code>check_tokens</code> saldría de la función con el cerrojo cogido y nadie lo soltaría: el <code>finally</code> que lo suelta está en el hilo, que no llegaría a arrancar.</p></dd>
-  <dt>169–170</dt>
+  <dt>172–173</dt>
   <dd><p><code>lock.acquire(blocking=False)</code> intenta coger el cerrojo <strong>sin esperar</strong> y devuelve <code>True</code> o <code>False</code>. Si ya hay una actualización en marcha, se responde al momento con <strong>409 Conflict</strong>. Con <code>with index_lock:</code> no serviría: el cerrojo tiene que seguir cogido después de que esta función termine, hasta que acabe el hilo.</p></dd>
-  <dt>171</dt>
+  <dt>174</dt>
   <dd>
     <p>Una <strong>expresión condicional</strong>: <code>A if condición else B</code>. Si los tokens pedidos no tienen todavía su tabla, <code>computing</code> vale esos tokens; si ya la tienen, <code>None</code>, porque no hay nada nuevo que calcular.</p>
     <p>¿Y si no se ha pedido ningún índice? <code>None not in [70, 1120]</code> es <code>True</code>, así que <code>computing</code> vale <code>tokens</code>… que es <code>None</code>. El resultado es el correcto, aunque por un camino poco evidente.</p>
   </dd>
-  <dt>172</dt>
+  <dt>175</dt>
   <dd><p>Baja la bandera de «Detener». Si la última actualización se detuvo, la bandera seguiría levantada, y la nueva se pararía nada más empezar.</p></dd>
-  <dt>173</dt>
+  <dt>176</dt>
   <dd><p>Se pone el estado a cero <em>antes</em> de lanzar el hilo. Así, si la web pregunta justo después, ya ve <code>running: true</code> y no el resultado de la actualización anterior.</p></dd>
-  <dt>174</dt>
+  <dt>177</dt>
   <dd>
     <p><code>threading.Thread(target=función, args=(…,))</code> crea un hilo que ejecutará <code>función(*args)</code>, y <code>.start()</code> lo arranca. La línea siguiente se ejecuta enseguida, sin esperar a que el hilo termine: por eso la petición responde al momento.</p>
-    <p><code>args=(tokens,)</code> es una tupla de un elemento: la coma es lo que la hace tupla. <code>(tokens)</code> sin coma serían solo unos paréntesis alrededor de un número, y <code>Thread</code> intentaría recorrerlo como si fuera una lista de argumentos.</p>
+    <p><code>args=(tokens, all_indexes)</code> es una tupla con los dos argumentos, en orden. Antes de que existiera <code>all_indexes</code> era <code>args=(tokens,)</code>, una tupla de un elemento: ahí la coma es imprescindible, porque es lo que hace la tupla. <code>(tokens)</code> sin coma serían solo unos paréntesis alrededor de un número, y <code>Thread</code> intentaría recorrerlo como si fuera una lista de argumentos.</p>
     <p><code>daemon=True</code> marca el hilo como «de fondo»: si paras el servidor, Python no espera a que termine. Lo ya confirmado con <code>commit()</code> se queda en la base de datos, y la siguiente actualización sigue por donde iba gracias al indexado incremental.</p>
   </dd>
-  <dt>175</dt>
+  <dt>178</dt>
   <dd><p><code>dict(refresh_state)</code> devuelve una <strong>copia</strong>. FastAPI convierte el diccionario a JSON después de que la función termine, y para entonces el hilo podría estar cambiando el original. Con una copia, la respuesta es una foto fija de ese instante.</p></dd>
 </dl>
 <div class="box py">
@@ -526,8 +532,8 @@ def refresh(tokens: int | None = None) -&gt; dict:
 
 <h2>10. Detener: una señal entre hilos</h2>
 <figure class="code">
-<figcaption>líneas 178–190</figcaption>
-<pre data-start="178" data-hl="181,183"><code>@app.post("/api/refresh/stop")
+<figcaption>líneas 181–193</figcaption>
+<pre data-start="181" data-hl="184,186"><code>@app.post("/api/refresh/stop")
 def refresh_stop() -&gt; dict:
     """Pide al hilo que pare. Responde enseguida; el hilo termina la foto (o el lote) en curso y lo deja todo en orden."""
     if not refresh_state["running"]:
@@ -542,21 +548,21 @@ def refresh_status() -&gt; dict:
     return dict(refresh_state)  # una copia: el hilo puede cambiarlo mientras se envía</code></pre>
 </figure>
 <dl class="lines">
-  <dt>180</dt>
-  <dd><p>El docstring lo dice: esta función <strong>no para nada</strong> por sí misma. Un hilo de Python no se puede matar desde fuera (no hay <code>thread.kill()</code>), y aunque se pudiera, lo dejaría a medias: un lote sin <code>rollback</code>, una tabla sin borrar. Lo único que puede hacer es pedírselo.</p></dd>
-  <dt>181–182</dt>
-  <dd><p>Si no hay nada en marcha, <strong>409</strong>: no tiene sentido levantar una bandera que nadie va a mirar.</p></dd>
   <dt>183</dt>
+  <dd><p>El docstring lo dice: esta función <strong>no para nada</strong> por sí misma. Un hilo de Python no se puede matar desde fuera (no hay <code>thread.kill()</code>), y aunque se pudiera, lo dejaría a medias: un lote sin <code>rollback</code>, una tabla sin borrar. Lo único que puede hacer es pedírselo.</p></dd>
+  <dt>184–185</dt>
+  <dd><p>Si no hay nada en marcha, <strong>409</strong>: no tiene sentido levantar una bandera que nadie va a mirar.</p></dd>
+  <dt>186</dt>
   <dd>
     <p><code>stop_refresh.set()</code> levanta la bandera. Dentro de <code>index_folder()</code>, entre trozo y trozo, el hilo pregunta <code>if stop and stop.is_set():</code> y, si está levantada, lanza <code>Stopped</code>, deshace el lote a medias y lo deja todo en orden (<a href="indexer_exp_detallada.html">indexer.py en detalle</a>).</p>
     <p>El tiempo hasta que se para depende del tamaño del trozo: en la GPU, un lote de entre 4 y 16 fotos según los tokens (<code>BATCH_SIZES</code> de <code>embedder.py</code>; con 70, menos de un segundo); en el procesador, una sola foto (con 1120, unos 25 segundos).</p>
   </dd>
-  <dt>184</dt>
-  <dd><p><code>stopping</code> es solo para la web: así puede escribir «Deteniendo…» mientras el hilo termina el trozo en curso. Nadie lo vuelve a poner a <code>False</code> hasta la siguiente actualización (línea 173), así que al acabar la web todavía sabe que se detuvo a propósito.</p></dd>
-  <dt>185</dt>
+  <dt>187</dt>
+  <dd><p><code>stopping</code> es solo para la web: así puede escribir «Deteniendo…» mientras el hilo termina el trozo en curso. Nadie lo vuelve a poner a <code>False</code> hasta la siguiente actualización (línea 176), así que al acabar la web todavía sabe que se detuvo a propósito.</p></dd>
+  <dt>188</dt>
   <dd><p>Responde enseguida, con <code>running</code> todavía en <code>true</code>: el hilo sigue trabajando. La web se entera de que ha terminado por <code>GET /api/refresh</code>, igual que cuando acaba con normalidad.</p></dd>
-  <dt>188–190</dt>
-  <dd><p>El endpoint que pregunta la web cada medio segundo. Devuelve una copia por la misma razón que la línea 175.</p></dd>
+  <dt>191–193</dt>
+  <dd><p>El endpoint que pregunta la web cada medio segundo. Devuelve una copia por la misma razón que la línea 178.</p></dd>
 </dl>
 <div class="box py">
   <span class="label">Python en detalle · ¿por qué un <code>Event</code> y no un <code>bool</code>?</span>
@@ -571,8 +577,8 @@ print(listo.wait(timeout=5))   # se queda quieto hasta que otro hilo llama a set
 
 <h2>11. Montar carpetas estáticas</h2>
 <figure class="code">
-<figcaption>líneas 193–194</figcaption>
-<pre data-start="193"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
+<figcaption>líneas 196–197</figcaption>
+<pre data-start="196"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code></pre>
 </figure>
 <p>Estas dos líneas también se ejecutan al importar el módulo, después de que los decoradores hayan registrado las rutas de la API. FastAPI comprueba las rutas <strong>en el orden en que se registraron</strong>: primero <code>/api/…</code>, luego <code>/thumbs</code> y, por último, <code>/</code>, que acepta cualquier cosa. Si <code>/</code> se montara al principio, se tragaría todas las peticiones.</p>
@@ -584,7 +590,7 @@ app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code><
   <li><strong>…quitas <code>check_tokens</code></strong> de la búsqueda por texto y alguien pide <code>tokens=100</code>: <code>store.search()</code> no encontraría ese índice y devolvería una lista vacía. Sin error, pero sin pistas: la persona pensaría que no hay fotos de perros.</li>
   <li><strong>…mueves <code>check_tokens(tokens)</code> debajo del <code>acquire</code></strong> en <code>refresh</code>: la primera petición con <code>tokens=100</code> daría 400 y dejaría el cerrojo cogido. Desde entonces, «Actualizar fotos» respondería 409 hasta reiniciar el servidor.</li>
   <li><strong>…quitas <code>stop_refresh.clear()</code></strong>: después de pulsar «Detener» una vez, todas las actualizaciones siguientes se pararían en el primer trozo, sin que nadie hubiera pulsado nada.</li>
-  <li><strong>…escribes <code>args=(tokens)</code></strong> sin la coma: con <code>tokens=None</code>, <code>Thread</code> intentaría desempaquetar <code>None</code> y el hilo fallaría con <code>TypeError</code> nada más arrancar. Como el error ocurre antes de entrar en <code>run_refresh</code>, su <code>finally</code> no se ejecuta: el cerrojo se queda cogido y la web, con <code>running: true</code>, esperando para siempre.</li>
+  <li><strong>…le pasas al hilo solo los tokens y escribes <code>args=(tokens)</code></strong> sin la coma: con <code>tokens=None</code>, <code>Thread</code> intentaría desempaquetar <code>None</code> y el hilo fallaría con <code>TypeError</code> nada más arrancar. Como el error ocurre antes de entrar en <code>run_refresh</code>, su <code>finally</code> no se ejecuta: el cerrojo se queda cogido y la web, con <code>running: true</code>, esperando para siempre.</li>
   <li><strong>…quitas el <code>finally</code> de <code>run_refresh</code></strong> y <code>fotos/</code> no existe: la primera actualización termina con error, pero el cerrojo se queda cogido y <code>running</code> sigue en <code>true</code>. La barra de progreso no acabaría nunca y todas las pulsaciones siguientes devolverían 409.</li>
   <li><strong>…llamas a <code>run_refresh(tokens)</code> directamente</strong> en vez de lanzar un hilo: funcionaría, pero la petición no respondería hasta terminar, la web no podría preguntar por el progreso y «Detener» no serviría de nada: no habría ningún trabajo en marcha aparte al que avisar.</li>
   <li><strong>…devuelves <code>refresh_state</code> sin copiar</strong>: casi siempre funcionaría, pero de vez en cuando la respuesta podría mezclar datos de dos momentos distintos, un error de los que no se pueden reproducir.</li>
@@ -601,15 +607,15 @@ app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code><
 <div class="table-wrap">
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
-  <tr><td><code>os.environ.get</code> y código que se ejecuta al importar</td><td>20–31, 193–194</td></tr>
+  <tr><td><code>os.environ.get</code> y código que se ejecuta al importar</td><td>20–31, 196–197</td></tr>
   <tr><td><code>__file__</code> para localizar ficheros del paquete</td><td>22</td></tr>
   <tr><td>Precedencia de <code>.</code> frente a <code>/</code></td><td>25</td></tr>
   <tr><td>Estado global en un diccionario (sin <code>global</code>)</td><td>27, 36–38</td></tr>
   <tr><td><code>threading.Lock</code> con <code>with</code></td><td>28–29, 76, 101</td></tr>
-  <tr><td><code>threading.Event</code>: <code>set</code>, <code>clear</code> e <code>is_set</code></td><td>30, 172, 183</td></tr>
-  <tr><td>Decoradores (con y sin argumentos)</td><td>34, 46, 54, 73, 81, 90, 106, 115, 128, 133, 164, 178, 188</td></tr>
+  <tr><td><code>threading.Event</code>: <code>set</code>, <code>clear</code> e <code>is_set</code></td><td>30, 175, 186</td></tr>
+  <tr><td>Decoradores (con y sin argumentos)</td><td>34, 46, 54, 73, 81, 90, 106, 115, 128, 133, 164, 181, 191</td></tr>
   <tr><td>Generador asíncrono como gestor de contexto</td><td>34–39</td></tr>
-  <tr><td>Funciones como argumentos</td><td>42, 155, 174</td></tr>
+  <tr><td>Funciones como argumentos</td><td>42, 155, 177</td></tr>
   <tr><td>Middleware con <code>async def</code> y <code>await</code></td><td>46–58</td></tr>
   <tr><td>Pasar una clase y sus argumentos para que otro la cree (<code>add_middleware</code>)</td><td>43</td></tr>
   <tr><td>Cortocircuito de <code>and</code></td><td>49</td></tr>
@@ -619,20 +625,21 @@ app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code><
   <tr><td>Una función que valida y devuelve el mismo valor</td><td>61–64, 78, 84</td></tr>
   <tr><td>Argumentos mutables modificados por la función</td><td>68–69</td></tr>
   <tr><td>Anotaciones que el framework usa en ejecución</td><td>74, 82, 91, 107, 134, 165</td></tr>
-  <tr><td><code>is None</code> frente a <code>== None</code> (y frente a <code>if x:</code>)</td><td>85, 108, 136, 167</td></tr>
-  <tr><td><code>raise</code> de excepciones</td><td>63, 86, 96, 100, 137, 170, 182</td></tr>
+  <tr><td><code>is None</code> frente a <code>== None</code> (y frente a <code>if x:</code>)</td><td>85, 108, 136, 170</td></tr>
+  <tr><td><code>raise</code> de excepciones</td><td>63, 86, 96, 100, 137, 173, 185</td></tr>
   <tr><td><code>io.BytesIO</code> para leer y escribir en memoria</td><td>98, 142–144</td></tr>
   <tr><td><code>read(n)</code>: leer con un límite</td><td>94–96</td></tr>
   <tr><td><code>try</code>/<code>except</code> para traducir un error en otro</td><td>97–100</td></tr>
-  <tr><td>Docstrings que aparecen en <code>/docs</code></td><td>117, 166, 180</td></tr>
+  <tr><td>Docstrings que aparecen en <code>/docs</code></td><td>117, 166, 183</td></tr>
   <tr><td>Diccionario literal en varias líneas, con coma final</td><td>119–125</td></tr>
   <tr><td>Callbacks: pasar una función para que otra la llame</td><td>147–148, 155</td></tr>
   <tr><td>Desempaquetado de diccionarios con <code>**</code></td><td>156</td></tr>
   <tr><td>Claves enteras que en JSON pasan a ser texto</td><td>156</td></tr>
-  <tr><td><code>Lock.acquire(blocking=False)</code> y soltarlo desde otro hilo en un <code>finally</code></td><td>159–161, 169</td></tr>
-  <tr><td>Expresión condicional <code>A if condición else B</code></td><td>171</td></tr>
-  <tr><td><code>threading.Thread(target=…, args=(x,), daemon=True).start()</code> y la tupla de un elemento</td><td>174</td></tr>
-  <tr><td>Copiar un diccionario compartido con <code>dict(d)</code></td><td>175, 185, 190</td></tr>
+  <tr><td><code>Lock.acquire(blocking=False)</code> y soltarlo desde otro hilo en un <code>finally</code></td><td>159–161, 172</td></tr>
+  <tr><td>Expresión condicional <code>A if condición else B</code></td><td>174</td></tr>
+  <tr><td><code>threading.Thread(target=…, args=(…), daemon=True).start()</code> y la tupla de un elemento</td><td>177</td></tr>
+  <tr><td>Un <code>bool</code> en la URL: qué textos acepta FastAPI</td><td>165</td></tr>
+  <tr><td>Copiar un diccionario compartido con <code>dict(d)</code></td><td>178, 188, 193</td></tr>
 </table>
 </div>
 

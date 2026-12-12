@@ -11,13 +11,13 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/style.css · 334 líneas</p>
+<p class="crumb">src/photosearch/static/style.css · 335 líneas</p>
 <h1><code>static/style.css</code></h1>
 <p class="lede">El aspecto visual: una galería sobria con tema claro y oscuro, tipografía Inter, una barra superior fija con el selector de tokens, la columna de carpetas, la rejilla justificada agrupada por meses, el visor a pantalla completa, el diálogo y el aviso para calcular un índice, y la adaptación al móvil. Sin frameworks ni compilación: CSS puro.</p>
 <ul class="tags"><li>tokens de diseño</li><li>tema claro y oscuro</li><li>@font-face</li><li>rejilla justificada con flexbox</li><li>position: sticky</li><li>position: fixed</li><li>display: contents</li><li>animaciones</li><li>responsive</li></ul>
 
 <h2>Dónde encaja</h2>
-<p>Lo carga <a href="static-index.html"><code>index.html</code></a>. Da estilo a los elementos por su <code>id</code> y a las clases y atributos que cambia <a href="static-app.html"><code>app.js</code></a>: <code>.card</code>, <code>.loaded</code>, <code>.group</code>, <code>.month</code>, <code>.show-scores</code>, <code>.drawer</code>, <code>.hide-side</code>, <code>.zoomed</code>, <code>.off</code>, <code>aria-pressed</code>, <code>aria-checked</code>, <code>data-theme</code> y las variables <code>--r</code> y <code>--top</code>. No tiene nada de IA, pero conviene entenderlo para tocar la interfaz.</p>
+<p>Lo carga <a href="static-index.html"><code>index.html</code></a>. Da estilo a los elementos por su <code>id</code> y a las clases y atributos que cambia <a href="static-app.html"><code>app.js</code></a>: <code>.card</code>, <code>.loaded</code>, <code>.group</code>, <code>.month</code>, <code>.show-scores</code>, <code>.advanced</code>, <code>.drawer</code>, <code>.hide-side</code>, <code>.zoomed</code>, <code>.off</code>, <code>aria-pressed</code>, <code>aria-checked</code>, <code>data-theme</code> y las variables <code>--r</code> y <code>--top</code>. No tiene nada de IA, pero conviene entenderlo para tocar la interfaz.</p>
 <p>Usa la fuente <strong>Inter</strong> (licencia SIL Open Font License), guardada en <code>static/fonts/inter.woff2</code> junto a su licencia, <code>OFL.txt</code>. Al estar en el proyecto, la web se ve igual sin conexión.</p>
 
 <h2>Recorrido por el código</h2>
@@ -303,32 +303,32 @@ button { font: inherit; color: inherit; }
 #tokens button:hover { color: var(--ink); }
 #tokens button[aria-checked="true"] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow); }
 
-#compute {
+.ask {
   width: min(420px, calc(100vw - 32px)); padding: 20px 22px 16px; border: 0; border-radius: 16px;
   background: var(--surface); color: var(--ink); box-shadow: var(--shadow);
 }
-#compute::backdrop { background: rgba(0, 0, 0, 0.4); }
-#compute h2 { margin: 0 0 8px; font-size: 17px; }
-#compute p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
-#compute .warn { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); }
-#compute .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-#compute .primary { background: var(--accent); color: var(--surface); }  /* en oscuro, el azul es claro: texto oscuro */
-#compute .primary:hover { background: var(--accent); filter: brightness(1.1); }</code></pre>
+.ask::backdrop { background: rgba(0, 0, 0, 0.4); }
+.ask h2 { margin: 0 0 8px; font-size: 17px; }
+.ask p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.ask .warn { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); }
+.ask .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.ask .primary { background: var(--accent); color: var(--surface); }  /* en oscuro, el azul es claro: texto oscuro */
+.ask .primary:hover { background: var(--accent); filter: brightness(1.1); }</code></pre>
 </figure>
 <ul>
   <li>Línea 178: <code>.tokens-box</code> lleva <code>margin-left: auto</code>. En un <code>flex</code>, un margen automático se queda todo el espacio libre: es lo que la pega al borde derecho.</li>
   <li>Líneas 179–192: <code>#tokens</code> es otro control segmentado, como el del tema, pero con dos grupos. La línea 184 usa el <strong>combinador de hermano adyacente</strong> (<code>+</code>): <code>button + .caption</code> es «un título que va justo después de un botón», es decir, el segundo («Más detalle»), porque el primero va al principio. Solo ese lleva margen y una raya a la izquierda que separa los grupos.</li>
   <li>Líneas 185–188: cada botón es una rejilla de una columna, como el nombre de la marca: el número (<code>&lt;b&gt;</code>) arriba y, debajo, lo que tiene su índice en letra de 10,5 px. <code>tabular-nums</code> hace que todas las cifras midan lo mismo, para que «89,6 fotos/s» no baile al cambiar.</li>
   <li>Línea 192: el elegido, con fondo, sombra y el número en azul.</li>
-  <li>Líneas 194–204: el diálogo <code>#compute</code>. <code>::backdrop</code> (línea 198) es el pseudoelemento que pinta el navegador detrás de un <code>&lt;dialog&gt;</code> modal: aquí, un negro al 40 % que oscurece la página.</li>
+  <li>Líneas 194–204: los diálogos de calcular un índice y de entrar en el modo avanzado. Los dos llevan <code>class="ask"</code> en el HTML, así que estas reglas usan la clase, no el <code>id</code>: un solo estilo para los dos, y cualquier pregunta nueva que se añada lo tendrá también. <code>::backdrop</code> (línea 198) es el pseudoelemento que pinta el navegador detrás de un <code>&lt;dialog&gt;</code> modal: aquí, un negro al 40 % que oscurece la página.</li>
   <li>Línea 201: el aviso usa los tokens <code>--warn</code> y <code>--warn-soft</code>, ámbar, definidos al principio del fichero en los dos temas. En oscuro, el ámbar es más claro para que se lea sobre fondo negro.</li>
   <li>Línea 203: el botón «Calcular» lleva el texto en <code>var(--surface)</code>, no en blanco. En claro sale blanco sobre azul; en oscuro, el azul de acento es claro (<code>#7aa2ff</code>), y un texto blanco no se leería: <code>--surface</code> pasa a ser casi negro. Usar un token en vez de un color fijo resuelve los dos temas a la vez.</li>
 </ul>
 
 <h3>La rejilla justificada</h3>
 <figure class="code">
-<figcaption>líneas 206–239</figcaption>
-<pre data-start="206" data-hl="209-210,213-215,217,220-222,225-226,228-229"><code>/* Rejilla justificada: cada foto crece en proporción a su ancho, y todas las de una fila quedan igual de altas */
+<figcaption>líneas 206–240</figcaption>
+<pre data-start="206" data-hl="209-210,213-215,217,220-222,225-226,228-229,239-240"><code>/* Rejilla justificada: cada foto crece en proporción a su ancho, y todas las de una fila quedan igual de altas */
 main { padding: 8px 24px 64px; }
 .group { margin-bottom: 20px; }
 .month {
@@ -361,7 +361,8 @@ main { padding: 8px 24px 64px; }
   background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(6px); color: #fff; font-size: 12px; font-weight: 600;
   font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.2s;
 }
-.show-scores .score { opacity: 1; }</code></pre>
+.advanced.show-scores .score { opacity: 1; }  /* solo en el modo avanzado */
+body:not(.advanced) :is(#scores, #filter, .tokens-box) { display: none; }  /* el modo normal: buscar, mirar y actualizar */</code></pre>
 </figure>
 <p>Una <strong>rejilla justificada</strong> es la de Google Fotos o Flickr: cada fila tiene la misma altura, cada foto conserva su forma (no se recorta a un cuadrado) y las filas llenan el ancho de borde a borde, como un texto justificado. Suele hacerse con JavaScript que mide y reparte; aquí se hace solo con CSS y la proporción de cada foto.</p>
 <ol class="steps">
@@ -383,7 +384,8 @@ main { padding: 8px 24px 64px; }
   <li>Líneas 225–226: la imagen empieza transparente y, con <code>.loaded</code>, aparece con una transición de 0,3 s, en vez de dibujarse a trozos.</li>
   <li>Al pasar el ratón, la foto se amplía un 3 % (<code>scale</code>; <code>overflow: hidden</code> en la tarjeta recorta lo que sobresale) y aparece la fecha abajo, sobre un degradado oscuro para que se lea en cualquier foto.</li>
   <li>Línea 229: la fecha no está en el HTML de la tarjeta, sino en su atributo <code>data-date</code>. <code>content: attr(data-date)</code> lo enseña en el pseudoelemento <code>::after</code>. <code>.card[data-date]</code> hace que las fotos sin fecha no tengan capa.</li>
-  <li>La puntuación (<code>.score</code>) está siempre en la tarjeta, invisible. Cuando <code>&lt;body&gt;</code> tiene la clase <code>show-scores</code>, aparece.</li>
+  <li>La puntuación (<code>.score</code>) está siempre en la tarjeta, invisible. Aparece cuando <code>&lt;body&gt;</code> tiene a la vez las clases <code>advanced</code> y <code>show-scores</code> (línea 239): en el modo normal no se ven nunca, aunque la última vez dejaras «Puntuaciones» activado.</li>
+  <li><strong>El modo normal en una regla</strong> (línea 240): <code>body:not(.advanced)</code> se cumple cuando <code>&lt;body&gt;</code> <em>no</em> tiene la clase <code>advanced</code>, y <code>:is(#scores, #filter, .tokens-box)</code> es una forma corta de escribir tres selectores a la vez. Así se esconden «Puntuaciones», el deslizador y el selector de tokens. La lista de qué es avanzado vive aquí, en un solo sitio: el HTML no lleva ninguna marca y <code>app.js</code> solo pone o quita la clase. En el móvil, sus filas de la rejilla se quedan vacías y miden cero, así que la cabecera encoge sola.</li>
 </ul>
 <div class="box tip">
   <span class="label">Por qué no CSS Grid</span>
@@ -392,8 +394,8 @@ main { padding: 8px 24px 64px; }
 
 <h3>El visor a pantalla completa</h3>
 <figure class="code">
-<figcaption>líneas 241–274</figcaption>
-<pre data-start="241" data-hl="242-243,246-248,260-262,265-266,270,272"><code>/* Visor: siempre oscuro, sea cual sea el tema */
+<figcaption>líneas 242–275</figcaption>
+<pre data-start="242" data-hl="243-244,247-249,261-263,266-267,271,273"><code>/* Visor: siempre oscuro, sea cual sea el tema */
 #viewer {
   width: 100%; height: 100%; max-width: none; max-height: none;  /* toda la ventana, no el tamaño por defecto del navegador */
   margin: 0; padding: 0; border: 0; background: transparent; color: #e8e8ea;
@@ -430,21 +432,21 @@ main { padding: 8px 24px 64px; }
 </figure>
 <ul>
   <li>El visor es siempre oscuro, sea cual sea el tema: las fotos se ven mejor sobre negro. Por eso usa colores fijos (<code>#e8e8ea</code>, <code>rgba(255, 255, 255, 0.12)</code>) y no los tokens.</li>
-  <li>Líneas 242–245: un <code>&lt;dialog&gt;</code> modal trae del navegador un tamaño máximo y un margen. Se quitan (<code>max-width: none</code>, <code>margin: 0</code>…) para que ocupe toda la ventana.</li>
-  <li>Línea 246: el visor abierto es una rejilla de dos filas: la barra de arriba, con su alto natural (<code>auto</code>), y el escenario, con lo que sobre (<code>minmax(0, 1fr)</code>). Va con <code>[open]</code> porque un <code>&lt;dialog&gt;</code> cerrado se oculta con <code>display: none</code>, y un <code>display: grid</code> sin condición lo dejaría siempre visible.</li>
-  <li>Línea 247: al abrirse, la animación <code>open</code> va de transparente y un 2 % más pequeño a su estado normal. Solo se escribe el principio (<code>from</code>): el final es como esté el elemento.</li>
+  <li>Líneas 243–246: un <code>&lt;dialog&gt;</code> modal trae del navegador un tamaño máximo y un margen. Se quitan (<code>max-width: none</code>, <code>margin: 0</code>…) para que ocupe toda la ventana.</li>
+  <li>Línea 247: el visor abierto es una rejilla de dos filas: la barra de arriba, con su alto natural (<code>auto</code>), y el escenario, con lo que sobre (<code>minmax(0, 1fr)</code>). Va con <code>[open]</code> porque un <code>&lt;dialog&gt;</code> cerrado se oculta con <code>display: none</code>, y un <code>display: grid</code> sin condición lo dejaría siempre visible.</li>
+  <li>Línea 248: al abrirse, la animación <code>open</code> va de transparente y un 2 % más pequeño a su estado normal. Solo se escribe el principio (<code>from</code>): el final es como esté el elemento.</li>
   <li><code>::backdrop</code> da estilo al fondo que el navegador pone detrás de un <code>&lt;dialog&gt;</code> modal: negro, para que solo se vea la foto.</li>
   <li><code>margin-right: auto</code> en el contador lo deja a la izquierda, con la fecha, y empuja «Más como esta» al otro extremo.</li>
-  <li>Líneas 260–263: <code>#stage</code>, el escenario, centra la foto y con <code>overflow: hidden</code> recorta lo que sobresale al ampliarla. <code>touch-action: none</code> le quita al navegador los gestos táctiles de esa zona (ampliar la página al pellizcar, desplazarla al deslizar), porque los gestiona <code>app.js</code>. <code>user-select: none</code> evita que al arrastrar se seleccione nada.</li>
-  <li>Líneas 264–267: la foto nunca supera la ventana. Al ancho se le quitan 160 px para que no quede debajo de las flechas, y al alto, lo que mide la barra. <code>dvh</code> es el alto <em>real</em> de la ventana: en el móvil, <code>vh</code> no descuenta la barra de direcciones del navegador. <code>transform-origin: 0 0</code> hace que la escala parta de la esquina de arriba a la izquierda, que es desde donde <code>app.js</code> hace las cuentas del zoom.</li>
-  <li>Líneas 268–269: con zoom, el visor lleva la clase <code>zoomed</code> y el cursor pasa de la lupa (<code>zoom-in</code>) a la mano (<code>grab</code>, y <code>grabbing</code> mientras arrastras).</li>
-  <li>Líneas 270–274: las flechas. <code>position: fixed</code> con <code>top: 50%</code> y <code>translate: 0 -50%</code> las centra en vertical, pegadas a los lados. <code>.nav:disabled</code> usa <code>visibility: hidden</code> y no <code>display: none</code>: el botón deja de verse, pero no cambia nada más de sitio.</li>
+  <li>Líneas 261–264: <code>#stage</code>, el escenario, centra la foto y con <code>overflow: hidden</code> recorta lo que sobresale al ampliarla. <code>touch-action: none</code> le quita al navegador los gestos táctiles de esa zona (ampliar la página al pellizcar, desplazarla al deslizar), porque los gestiona <code>app.js</code>. <code>user-select: none</code> evita que al arrastrar se seleccione nada.</li>
+  <li>Líneas 265–268: la foto nunca supera la ventana. Al ancho se le quitan 160 px para que no quede debajo de las flechas, y al alto, lo que mide la barra. <code>dvh</code> es el alto <em>real</em> de la ventana: en el móvil, <code>vh</code> no descuenta la barra de direcciones del navegador. <code>transform-origin: 0 0</code> hace que la escala parta de la esquina de arriba a la izquierda, que es desde donde <code>app.js</code> hace las cuentas del zoom.</li>
+  <li>Líneas 269–270: con zoom, el visor lleva la clase <code>zoomed</code> y el cursor pasa de la lupa (<code>zoom-in</code>) a la mano (<code>grab</code>, y <code>grabbing</code> mientras arrastras).</li>
+  <li>Líneas 271–275: las flechas. <code>position: fixed</code> con <code>top: 50%</code> y <code>translate: 0 -50%</code> las centra en vertical, pegadas a los lados. <code>.nav:disabled</code> usa <code>visibility: hidden</code> y no <code>display: none</code>: el botón deja de verse, pero no cambia nada más de sitio.</li>
 </ul>
 
 <h3>La zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 276–281</figcaption>
-<pre data-start="276" data-hl="277,279"><code>#drop {
+<figcaption>líneas 277–282</figcaption>
+<pre data-start="277" data-hl="278,280"><code>#drop {
   position: fixed; inset: 16px; z-index: 40; display: grid; place-items: center;
   border: 3px dashed var(--accent); border-radius: 24px; background: var(--bar); backdrop-filter: blur(8px);
   color: var(--accent); font-size: 24px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.15s;
@@ -455,8 +457,8 @@ main { padding: 8px 24px 64px; }
 
 <h3>Pantallas medianas y móvil</h3>
 <figure class="code">
-<figcaption>líneas 283–330</figcaption>
-<pre data-start="283" data-hl="286-287,291,295,297-300,303,307-310,312-318,322,330"><code>/* Pantallas medianas: los botones se quedan solo con el icono */
+<figcaption>líneas 284–331</figcaption>
+<pre data-start="284" data-hl="287-288,292,296,298-301,304,308-311,313-319,323,331"><code>/* Pantallas medianas: los botones se quedan solo con el icono */
 @media (max-width: 1180px) {
   :root { --row: 150px; }
   .tool span, #theme span, #tokens small, .tokens-box .long { display: none; }
@@ -507,27 +509,27 @@ main { padding: 8px 24px 64px; }
 </figure>
 <p>Las <strong>media queries</strong> (<code>@media (max-width: …)</code>) aplican reglas solo cuando la ventana es más estrecha que una medida. Las de aquí cambian sobre todo tokens y la disposición; el resto del fichero sigue valiendo.</p>
 <ul>
-  <li><strong>Hasta 1.180 px</strong>: las filas bajan a 150 px de alto, para que quepan más fotos por fila, y los botones de la barra se quedan solo con el icono. Su <code>title</code> sigue diciendo qué hacen al dejar el ratón encima. En el selector de tokens se ocultan « por imagen» y la línea pequeña de cada botón: quedan «Tokens» y los cinco números (el <code>title</code> de cada botón sigue diciendo cuántas fotos tiene su índice). La línea 287 es la excepción: «Detener», dentro de <code>#job</code>, conserva su texto, porque un cuadrado solo no se entiende y en el aviso sí hay sitio.</li>
-  <li><strong>Hasta 900 px</strong> (línea 291): la franja de abajo deja de empezar alineada con el buscador y pasa a ocupar todo el ancho (<code>"bar bar bar"</code>, también bajo la marca). Entre 761 y unos 790 px, el selector de tokens no cabía en las dos columnas de la derecha y la página se salía por el lado; se encontró al cambiar los títulos de los grupos, porque «Más detalle» es más largo que el anterior, «Con texto».</li>
+  <li><strong>Hasta 1.180 px</strong>: las filas bajan a 150 px de alto, para que quepan más fotos por fila, y los botones de la barra se quedan solo con el icono. Su <code>title</code> sigue diciendo qué hacen al dejar el ratón encima. En el selector de tokens se ocultan « por imagen» y la línea pequeña de cada botón: quedan «Tokens» y los cinco números (el <code>title</code> de cada botón sigue diciendo cuántas fotos tiene su índice). La línea 288 es la excepción: «Detener», dentro de <code>#job</code>, conserva su texto, porque un cuadrado solo no se entiende y en el aviso sí hay sitio.</li>
+  <li><strong>Hasta 900 px</strong> (línea 292): la franja de abajo deja de empezar alineada con el buscador y pasa a ocupar todo el ancho (<code>"bar bar bar"</code>, también bajo la marca). Entre 761 y unos 790 px, el selector de tokens no cabía en las dos columnas de la derecha y la página se salía por el lado; se encontró al cambiar los títulos de los grupos, porque «Más detalle» es más largo que el anterior, «Con texto».</li>
   <li><strong>Hasta 760 px (móvil)</strong>:
     <ul>
-      <li>Línea 295: filas de 80 px, huecos de 3 px y esquinas menos redondeadas. En un móvil de 390 px caben así 3 o 4 fotos por fila.</li>
-      <li>Líneas 296–300: la barra pasa a cuatro filas. Arriba, ☰ y el buscador, que se queda todo el ancho que sobra; después, el estado y los botones; luego, el deslizador, y abajo, los tokens. El logo y el nombre se ocultan: no hay sitio.</li>
-      <li>Línea 303: <code>display: contents</code> hace que <code>.bar</code> e <code>.info</code> «desaparezcan» como cajas: sus hijos pasan a ser, a efectos de la rejilla, hijos directos de <code>#top</code>. Gracias a eso, <code>#status</code>, <code>#filter</code> y <code>.tokens-box</code> pueden ir cada uno a su área (líneas 304–307) sin cambiar el HTML.</li>
-      <li>Líneas 307–310: los cinco botones de tokens se reparten todo el ancho (<code>flex: 1</code>), pero ninguno se hace más estrecho que su número (<code>min-width: min-content</code>): si no, a 320 px quedaban pegados y se leía «70140280». Lo que cede son los títulos: <code>width: min-content</code> los hace tan estrechos como su palabra más larga, así que «Más detalle» se parte en dos líneas. <code>min-width: 0</code> en <code>#tokens</code> deja que la barra entera encoja dentro de su fila.</li>
-      <li>Líneas 311–315: la columna de carpetas se convierte en un <strong>panel lateral</strong>: <code>position: fixed</code> sobre todo lo demás, del alto de la pantalla, y desplazado fuera por la izquierda (<code>translate: -100% 0</code>, su propio ancho). Se repite el selector con <code>.hide-side</code> para que el estado del PC no lo esconda en el móvil.</li>
-      <li>Línea 317: el aviso <code>#job</code> se acerca a las esquinas (8 px), para tapar menos fotos.</li>
-      <li>Líneas 316–318: con la clase <code>drawer</code> en <code>&lt;body&gt;</code>, el panel vuelve a su sitio (<code>translate: 0 0</code>) y la transición lo hace deslizarse. A la vez aparece <code>#scrim</code>, un fondo oscuro detrás del panel; tocarlo lo cierra.</li>
+      <li>Línea 296: filas de 80 px, huecos de 3 px y esquinas menos redondeadas. En un móvil de 390 px caben así 3 o 4 fotos por fila.</li>
+      <li>Líneas 297–301: la barra pasa a cuatro filas. Arriba, ☰ y el buscador, que se queda todo el ancho que sobra; después, el estado y los botones; luego, el deslizador, y abajo, los tokens. El logo y el nombre se ocultan: no hay sitio.</li>
+      <li>Línea 304: <code>display: contents</code> hace que <code>.bar</code> e <code>.info</code> «desaparezcan» como cajas: sus hijos pasan a ser, a efectos de la rejilla, hijos directos de <code>#top</code>. Gracias a eso, <code>#status</code>, <code>#filter</code> y <code>.tokens-box</code> pueden ir cada uno a su área (líneas 305–308) sin cambiar el HTML.</li>
+      <li>Líneas 308–311: los cinco botones de tokens se reparten todo el ancho (<code>flex: 1</code>), pero ninguno se hace más estrecho que su número (<code>min-width: min-content</code>): si no, a 320 px quedaban pegados y se leía «70140280». Lo que cede son los títulos: <code>width: min-content</code> los hace tan estrechos como su palabra más larga, así que «Más detalle» se parte en dos líneas. <code>min-width: 0</code> en <code>#tokens</code> deja que la barra entera encoja dentro de su fila.</li>
+      <li>Líneas 312–316: la columna de carpetas se convierte en un <strong>panel lateral</strong>: <code>position: fixed</code> sobre todo lo demás, del alto de la pantalla, y desplazado fuera por la izquierda (<code>translate: -100% 0</code>, su propio ancho). Se repite el selector con <code>.hide-side</code> para que el estado del PC no lo esconda en el móvil.</li>
+      <li>Línea 318: el aviso <code>#job</code> se acerca a las esquinas (8 px), para tapar menos fotos.</li>
+      <li>Líneas 317–319: con la clase <code>drawer</code> en <code>&lt;body&gt;</code>, el panel vuelve a su sitio (<code>translate: 0 0</code>) y la transición lo hace deslizarse. A la vez aparece <code>#scrim</code>, un fondo oscuro detrás del panel; tocarlo lo cierra.</li>
       <li>En el visor, la foto va de borde a borde, las flechas son más pequeñas y se oscurecen para que se vean sobre cualquier foto, y «Más como esta» se queda solo con su icono.</li>
     </ul>
   </li>
-  <li><strong>Por debajo de 360 px</strong> (línea 330): en los móviles más estrechos se oculta la palabra «Tokens» para dejar sitio a los números. El grupo sigue teniendo nombre para los lectores de pantalla: <code>aria-labelledby</code> funciona aunque la etiqueta esté oculta.</li>
+  <li><strong>Por debajo de 360 px</strong> (línea 331): en los móviles más estrechos se oculta la palabra «Tokens» para dejar sitio a los números. El grupo sigue teniendo nombre para los lectores de pantalla: <code>aria-labelledby</code> funciona aunque la etiqueta esté oculta.</li>
 </ul>
 
 <h3>Menos movimiento</h3>
 <figure class="code">
-<figcaption>líneas 332–334</figcaption>
-<pre data-start="332"><code>@media (prefers-reduced-motion: reduce) {
+<figcaption>líneas 333–335</figcaption>
+<pre data-start="333"><code>@media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }</code></pre>
 </figure>

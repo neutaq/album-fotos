@@ -109,6 +109,12 @@ def open_folder(page: Page, name: str) -> None:
     ready(page)
 
 
+def enter_advanced(page: Page) -> None:
+    """Como lo haría una persona: «Avanzado» y «Entrar» en el aviso. La web arranca siempre en el modo normal."""
+    page.click("#advanced")
+    page.click("#advanced-ask button[value=ok]")
+
+
 def search(page: Page, text: str) -> None:
     for query in (text + "  ", text + " ", text):  # con una sola de calentamiento, la primera captura salía con 200 ms
         page.fill("#query", query)
@@ -131,6 +137,7 @@ def take_screenshots() -> None:
             shot(page, f"carpetas-{suffix}")
             page.click("#all")
             ready(page)
+            enter_advanced(page)  # las búsquedas, con tokens y puntuaciones; las carpetas, en el modo normal
             page.click("#scores")
             search(page, QUERY)
             shot(page, f"busqueda-{suffix}")

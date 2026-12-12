@@ -16,7 +16,9 @@ let currentFolder = null; // <summary> de la carpeta elegida en el árbol
 let lastRequest = 0; // para descartar respuestas de búsquedas que ya no importan
 let painted = 0; // fotos ya pintadas en la rejilla (con los títulos de mes, grid.children no las cuenta)
 let byDate = false; // las recientes y las carpetas van por fecha: se agrupan por meses
-let tokens = 70; // tokens por imagen del índice en el que se busca; lo corrige loadTokens()
+let tokens = 70; // tokens por imagen del índice en el que se busca: en el modo normal, siempre el de partida
+let chosenTokens = 70; // la opción elegida en el modo avanzado (se recuerda aunque estés en el normal)
+let advanced = false; // modo avanzado: tokens, puntuaciones y parecido mínimo. La web arranca siempre en el normal
 let again = null; // repite la búsqueda en curso: al cambiar de tokens, los resultados cambian
 
 const PAGE = 60; // recientes que se piden al servidor cada vez
@@ -525,7 +527,7 @@ async function followRefresh() {
     const changes = `${plural(added, "nueva")} · ${plural(removed, "quitada")} · ${plural(total, "foto")}`;
     if (computing && !stopped) {
       setTokens(computing); // el índice recién calculado pasa a ser el elegido
-      if (again) return again(); // con la búsqueda que había
+      if (advanced && again) return again(); // con la búsqueda que había (en el normal se sigue buscando en el de partida)
       status.textContent = `Índice de ${computing} tokens calculado · ${plural(total, "foto")}`;
     } else if (computing) {
       status.textContent = `Cálculo del índice de ${computing} tokens detenido: no se ha guardado`;
@@ -543,9 +545,9 @@ async function followRefresh() {
   }
 }
 
-// Sin tokens, pone al día todos los índices ya calculados; con tokens, además calcula ese
+// Sin tokens, pone al día los índices ya calculados (en el modo normal, solo el de partida); con tokens, además calcula ese
 async function startRefresh(computing = null) {
-  const url = computing ? `/api/refresh?tokens=${computing}` : "/api/refresh";
+  const url = computing ? `/api/refresh?tokens=${computing}` : `/api/refresh${advanced ? "" : "?all_indexes=false"}`;
   const response = await fetch(url, { method: "POST" }).catch(() => null);
   if (response?.ok || response?.status === 409) return followRefresh(); // 409: ya había una en marcha y se sigue esa
   status.textContent = "No se ha podido actualizar";
@@ -624,7 +626,8 @@ function indexNote() {
 }
 
 function setTokens(value) {
-  tokens = value;
+  chosenTokens = value;
+  tokens = advanced ? value : tokenInfo.default;
   for (const button of tokenButtons) button.setAttribute("aria-checked", Number(button.dataset.value) === value);
   remember("tokens", value === tokenInfo.default ? null : String(value));
 }
@@ -674,6 +677,28 @@ loadTokens().then(() => {
   const saved = Number(recall("tokens"));
   setTokens(option(saved)?.computed ? saved : tokenInfo.default);
 });
+
+// Modo avanzado: siempre se pregunta antes de entrar; para salir basta con volver a pulsar
+const advancedButton = $("#advanced");
+const advancedAsk = $("#advanced-ask");
+function setAdvanced(on) {
+  advanced = on;
+  advancedButton.setAttribute("aria-pressed", on);
+  document.body.classList.toggle("advanced", on); // style.css enseña o esconde tokens, puntuaciones y deslizador
+  const before = tokens;
+  tokens = on ? chosenTokens : tokenInfo.default;
+  if (tokens !== before) return again?.(); // la búsqueda en curso, en el otro índice (y con el deslizador a cero)
+  if (!on && again) {
+    threshold.value = threshold.min; // en el modo normal no hay filtro: todas, de más a menos parecida
+    applyThreshold();
+  }
+}
+advancedButton.onclick = () => {
+  if (advanced) return setAdvanced(false);
+  advancedAsk.returnValue = ""; // Escape lo deja vacío: cuenta como «Cancelar»
+  advancedAsk.showModal();
+  advancedAsk.addEventListener("close", () => advancedAsk.returnValue === "ok" && setAdvanced(true), { once: true });
+};
 
 // La cabecera cambia de alto (el deslizador, el móvil): los títulos de mes y el árbol se pegan justo debajo
 new ResizeObserver(() => document.documentElement.style.setProperty("--top", `${$("#top").offsetHeight}px`)).observe($("#top"));

@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/app.py · 194 líneas</p>
+<p class="crumb">src/photosearch/app.py · 197 líneas</p>
 <h1>Paso 4 · <code>app.py</code></h1>
 <p class="lede">El servidor web. Con FastAPI expone una pequeña API JSON para buscar, ver las fotos por carpetas, elegir los tokens por imagen y actualizar los índices, y sirve la web estática y las miniaturas. Es donde el modelo y la base de datos se encuentran con el usuario.</p>
 <ul class="tags"><li>FastAPI</li><li>lifespan</li><li>hilos y locks</li><li>servir modelos</li><li>tokens por imagen</li><li>tareas en segundo plano</li><li>detener un trabajo</li><li>middleware</li><li>seguridad en local</li><li>árbol de carpetas</li></ul>
@@ -292,16 +292,16 @@ def original(photo_id: int) -&gt; Response:
 
 <h3>Actualizar fotos, en segundo plano</h3>
 <figure class="code">
-<figcaption>líneas 147–175</figcaption>
-<pre data-start="147" data-hl="155,169,171-174"><code>def report_progress(done: int, total: int) -&gt; None:
+<figcaption>líneas 147–178</figcaption>
+<pre data-start="147" data-hl="155,172,174-174"><code>def report_progress(done: int, total: int) -&gt; None:
     refresh_state.update(done=done, total=total)
 
 
-def run_refresh(tokens: int | None) -&gt; None:
+def run_refresh(tokens: int | None, all_indexes: bool) -&gt; None:
     """Se ejecuta en un hilo aparte: indexa fotos/ y deja el resultado en refresh_state."""
     start = time.perf_counter()
     try:
-        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress, tokens, stop_refresh)
+        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress, tokens, stop_refresh, all_indexes)
         refresh_state["result"] = {**summary, "ms": round((time.perf_counter() - start) * 1000)}
     except Exception as error:  # en un hilo nadie más lo vería: se guarda para la web
         refresh_state["error"] = str(error)
@@ -311,8 +311,11 @@ def run_refresh(tokens: int | None) -&gt; None:
 
 
 @app.post("/api/refresh", status_code=202)
-def refresh(tokens: int | None = None) -&gt; dict:
-    """Pone al día todos los índices calculados (fotos nuevas, borradas o movidas) y, si se pide, calcula uno nuevo."""
+def refresh(tokens: int | None = None, all_indexes: bool = True) -&gt; dict:
+    """Pone al día los índices calculados (fotos nuevas, borradas o movidas) y, si se pide, calcula uno nuevo.
+
+    El modo normal de la web pide `all_indexes=false`: solo el de partida, que es el único en el que busca.
+    """
     if tokens is not None:
         check_tokens(tokens)
     if not index_lock.acquire(blocking=False):  # no espera: si ya hay una en marcha, avisa
@@ -320,21 +323,21 @@ def refresh(tokens: int | None = None) -&gt; dict:
     computing = tokens if tokens not in store.computed_tokens(state["db"]) else None  # un índice nuevo, no solo ponerlo al día
     stop_refresh.clear()
     refresh_state.update(running=True, stopping=False, computing=computing, done=0, total=None, result=None, error=None)
-    threading.Thread(target=run_refresh, args=(tokens,), daemon=True).start()
+    threading.Thread(target=run_refresh, args=(tokens, all_indexes), daemon=True).start()
     return dict(refresh_state)</code></pre>
 </figure>
 <p>Es lo que hacen el botón «Actualizar fotos» y el de calcular un índice nuevo. Toda la lógica de indexar está en <code>index_folder()</code>, la misma función que usa <code>photosearch index</code>: quita del índice las fotos de <code>fotos/</code> que ya no están en disco, da de alta las nuevas y calcula los vectores que falten en <strong>cada índice calculado</strong> (si tienes el de 70 y el de 1120, una foto nueva necesita los dos). Lo que añade este código es <strong>ejecutarla en segundo plano y contar cómo va</strong>, para que la web pueda enseñar un aviso con la barra de progreso.</p>
 <ol class="steps">
-  <li><strong><code>POST /api/refresh</code> responde al momento</strong> (líneas 164–175). Si llega <code>tokens</code>, primero lo comprueba. Después coge el cerrojo <code>index_lock</code> sin esperar: si otra actualización ya lo tiene, responde <strong>409 Conflict</strong>. Si no, apunta en <code>computing</code> si se va a calcular un índice <em>nuevo</em> (línea 171: pedir <code>tokens=70</code> cuando el de 70 ya existe es solo ponerlo al día), baja la bandera de «Detener», deja <code>refresh_state</code> a cero, lanza <code>run_refresh</code> en un <strong>hilo aparte</strong> y devuelve <strong>202 Accepted</strong>, el código HTTP para «recibido, lo hago ahora».</li>
-  <li><strong>El hilo hace el trabajo</strong> (líneas 151–161). Llama a <code>index_folder()</code> con el modelo que el servidor ya tiene cargado, su cerrojo <code>model_lock</code> (para no chocar con las búsquedas), la función <code>report_progress</code>, los tokens del índice nuevo (o <code>None</code>) y la bandera <code>stop_refresh</code>. Al terminar guarda el resumen en <code>refresh_state["result"]</code>; si algo falla, el mensaje en <code>refresh_state["error"]</code>.</li>
+  <li><strong><code>POST /api/refresh</code> responde al momento</strong> (líneas 164–178). Acepta dos parámetros opcionales: <code>tokens</code>, un índice nuevo que calcular, y <code>all_indexes</code>, que vale <code>true</code> si no se dice nada. El <strong>modo normal</strong> de la web pide <code>?all_indexes=false</code>, porque solo busca en el índice de partida y no tiene sentido que una actualización tarde más por poner al día índices que no usa. Si llega <code>tokens</code>, primero lo comprueba. Después coge el cerrojo <code>index_lock</code> sin esperar: si otra actualización ya lo tiene, responde <strong>409 Conflict</strong>. Si no, apunta en <code>computing</code> si se va a calcular un índice <em>nuevo</em> (línea 174: pedir <code>tokens=70</code> cuando el de 70 ya existe es solo ponerlo al día), baja la bandera de «Detener», deja <code>refresh_state</code> a cero, lanza <code>run_refresh</code> en un <strong>hilo aparte</strong> y devuelve <strong>202 Accepted</strong>, el código HTTP para «recibido, lo hago ahora».</li>
+  <li><strong>El hilo hace el trabajo</strong> (líneas 151–161). Llama a <code>index_folder()</code> con el modelo que el servidor ya tiene cargado, su cerrojo <code>model_lock</code> (para no chocar con las búsquedas), la función <code>report_progress</code>, los tokens del índice nuevo (o <code>None</code>), la bandera <code>stop_refresh</code> y <code>all_indexes</code>. Al terminar guarda el resumen en <code>refresh_state["result"]</code>; si algo falla, el mensaje en <code>refresh_state["error"]</code>.</li>
   <li><strong><code>report_progress</code></strong> (líneas 147–148) es un <em>callback</em>: <code>index_folder()</code> la llama después de cada trozo con «llevo 16 de 48 vectores», y ella lo apunta en <code>refresh_state</code>. Cuenta vectores, no fotos: una foto nueva con dos índices calculados son dos vectores.</li>
   <li><strong>El cerrojo se suelta siempre</strong> en el <code>finally</code> del hilo (líneas 159–161), también si hay un error. Si no, el botón respondería 409 para siempre.</li>
 </ol>
 
 <h3>Detener y preguntar cómo va</h3>
 <figure class="code">
-<figcaption>líneas 178–190</figcaption>
-<pre data-start="178" data-hl="183-184"><code>@app.post("/api/refresh/stop")
+<figcaption>líneas 181–193</figcaption>
+<pre data-start="181" data-hl="186-187"><code>@app.post("/api/refresh/stop")
 def refresh_stop() -&gt; dict:
     """Pide al hilo que pare. Responde enseguida; el hilo termina la foto (o el lote) en curso y lo deja todo en orden."""
     if not refresh_state["running"]:
@@ -350,11 +353,11 @@ def refresh_status() -&gt; dict:
 </figure>
 <p>Calcular el índice de 1120 puede llevar un cuarto de hora con tarjeta gráfica y horas sin ella. Si te has equivocado de botón, tiene que poder pararse. Pero un hilo de Python no se puede matar desde fuera: hay que <strong>pedirle</strong> que pare y que él lo haga cuando sea seguro.</p>
 <ol class="steps">
-  <li><strong><code>POST /api/refresh/stop</code></strong> levanta la bandera <code>stop_refresh</code> (línea 183), apunta <code>stopping</code> para que la web enseñe «Deteniendo…» y responde enseguida. Si no hay nada en marcha, <strong>409</strong>.</li>
+  <li><strong><code>POST /api/refresh/stop</code></strong> levanta la bandera <code>stop_refresh</code> (línea 186), apunta <code>stopping</code> para que la web enseñe «Deteniendo…» y responde enseguida. Si no hay nada en marcha, <strong>409</strong>.</li>
   <li><strong><code>index_folder()</code> mira la bandera entre trozo y trozo</strong> (en la GPU, un lote de 4 a 16 fotos según los tokens; en el procesador, una sola foto). Al verla levantada, deshace el lote a medias y, si estaba calculando un índice por primera vez, lo borra entero: pararlo es arrepentirse. Lo ya guardado de los índices que existían se queda. Lo cuenta <a href="indexer.html">indexer.py</a>.</li>
   <li><strong>El hilo termina con normalidad</strong>: <code>index_folder()</code> devuelve el resumen con <code>"stopped": true</code>, <code>run_refresh</code> lo guarda y el <code>finally</code> suelta el cerrojo.</li>
 </ol>
-<p><strong><code>GET /api/refresh</code></strong> (líneas 188–190) devuelve <code>refresh_state</code>. La web lo pregunta cada medio segundo y mueve la barra. Mientras se calcula el índice de 280 devuelve algo como <code>{"running": true, "stopping": false, "computing": 280, "done": 16, "total": 48, …}</code>; si se detiene, al acabar, <code>{"running": false, "stopping": true, "computing": 280, …, "result": {…, "stopped": true}}</code>, y la web dice «Cálculo del índice de 280 tokens detenido: no se ha guardado».</p>
+<p><strong><code>GET /api/refresh</code></strong> (líneas 191–193) devuelve <code>refresh_state</code>. La web lo pregunta cada medio segundo y mueve la barra. Mientras se calcula el índice de 280 devuelve algo como <code>{"running": true, "stopping": false, "computing": 280, "done": 16, "total": 48, …}</code>; si se detiene, al acabar, <code>{"running": false, "stopping": true, "computing": 280, …, "result": {…, "stopped": true}}</code>, y la web dice «Cálculo del índice de 280 tokens detenido: no se ha guardado».</p>
 <div class="box ai">
   <span class="label">Concepto de IA · trabajos largos detrás de una API</span>
   <p>Indexar con un modelo puede tardar minutos u horas, y una petición HTTP no debería quedarse esperando tanto. El patrón «empieza el trabajo y devuelve 202, consulta el estado y, si hace falta, cancélalo» es el habitual para tareas largas de IA: entrenamientos, transcripciones o procesar lotes de documentos. La cancelación siempre es <em>cooperativa</em>: el trabajo comprueba de vez en cuando si debe parar, en puntos donde puede dejarlo todo en orden. Aquí el estado vive en un diccionario en memoria; en un sistema grande estaría en una base de datos o en una cola de tareas.</p>
@@ -362,8 +365,8 @@ def refresh_status() -&gt; dict:
 
 <h3>Ficheros estáticos</h3>
 <figure class="code">
-<figcaption>líneas 193–194</figcaption>
-<pre data-start="193"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
+<figcaption>líneas 196–197</figcaption>
+<pre data-start="196"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code></pre>
 </figure>
 <p><code>mount</code> conecta una carpeta a una URL. El orden importa: <code>/</code> captura todo lo que no haya capturado una ruta anterior, por eso va al final. <code>html=True</code> hace que <code>/</code> sirva <code>index.html</code>.</p>

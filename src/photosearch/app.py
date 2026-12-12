@@ -148,11 +148,11 @@ def report_progress(done: int, total: int) -> None:
     refresh_state.update(done=done, total=total)
 
 
-def run_refresh(tokens: int | None) -> None:
+def run_refresh(tokens: int | None, all_indexes: bool) -> None:
     """Se ejecuta en un hilo aparte: indexa fotos/ y deja el resultado en refresh_state."""
     start = time.perf_counter()
     try:
-        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress, tokens, stop_refresh)
+        summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress, tokens, stop_refresh, all_indexes)
         refresh_state["result"] = {**summary, "ms": round((time.perf_counter() - start) * 1000)}
     except Exception as error:  # en un hilo nadie más lo vería: se guarda para la web
         refresh_state["error"] = str(error)
@@ -162,8 +162,11 @@ def run_refresh(tokens: int | None) -> None:
 
 
 @app.post("/api/refresh", status_code=202)
-def refresh(tokens: int | None = None) -> dict:
-    """Pone al día todos los índices calculados (fotos nuevas, borradas o movidas) y, si se pide, calcula uno nuevo."""
+def refresh(tokens: int | None = None, all_indexes: bool = True) -> dict:
+    """Pone al día los índices calculados (fotos nuevas, borradas o movidas) y, si se pide, calcula uno nuevo.
+
+    El modo normal de la web pide `all_indexes=false`: solo el de partida, que es el único en el que busca.
+    """
     if tokens is not None:
         check_tokens(tokens)
     if not index_lock.acquire(blocking=False):  # no espera: si ya hay una en marcha, avisa
@@ -171,7 +174,7 @@ def refresh(tokens: int | None = None) -> dict:
     computing = tokens if tokens not in store.computed_tokens(state["db"]) else None  # un índice nuevo, no solo ponerlo al día
     stop_refresh.clear()
     refresh_state.update(running=True, stopping=False, computing=computing, done=0, total=None, result=None, error=None)
-    threading.Thread(target=run_refresh, args=(tokens,), daemon=True).start()
+    threading.Thread(target=run_refresh, args=(tokens, all_indexes), daemon=True).start()
     return dict(refresh_state)
 
 

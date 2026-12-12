@@ -76,7 +76,7 @@ MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "
   <dt>27–28</dt>
   <dd><p><code>resolve()</code> convierte la ruta relativa en absoluta <strong>en ese momento</strong>, cuando la carpeta de trabajo todavía es la raíz del proyecto. Más tarde el script hace <code>os.chdir</code> a la carpeta temporal y <code>Path("fotos")</code> ya señalaría otra cosa.</p></dd>
   <dt>29–30</dt>
-  <dd><p>El puerto va en su propia constante para usarlo en la URL y al lanzar el servidor (línea 170) sin repetir el número.</p></dd>
+  <dd><p>El puerto va en su propia constante para usarlo en la URL y al lanzar el servidor (línea 177) sin repetir el número.</p></dd>
   <dt>32–40</dt>
   <dd><p>Un diccionario carpeta → frase. Desde Python 3.7, los diccionarios conservan el orden de inserción, y el script cuenta con ello: la posición de cada frase en <code>FOLDERS.values()</code> coincide con la de su carpeta en <code>list(FOLDERS)</code>. Las barras de <code>"Naturaleza/Bosque"</code> crean subcarpetas.</p></dd>
   <dt>41–42</dt>
@@ -175,8 +175,8 @@ MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "
 
 <h2>4. Ayudantes de Playwright</h2>
 <figure class="code">
-<figcaption>líneas 88–121</figcaption>
-<pre data-start="88" data-hl="91-94,99-100,113,120"><code>def ready(page: Page) -&gt; None:
+<figcaption>líneas 88–127</figcaption>
+<pre data-start="88" data-hl="91-94,99-100,119,126"><code>def ready(page: Page) -&gt; None:
     """Espera a que se vean las miniaturas de la primera pantalla."""
     page.wait_for_load_state("networkidle")
     page.wait_for_function("""() =&gt; {
@@ -198,6 +198,12 @@ def open_page(browser, theme: str, options: dict) -&gt; Page:
 def open_folder(page: Page, name: str) -&gt; None:
     page.locator("#tree summary", has_text=name).first.click()
     ready(page)
+
+
+def enter_advanced(page: Page) -&gt; None:
+    """Como lo haría una persona: «Avanzado» y «Entrar» en el aviso. La web arranca siempre en el modo normal."""
+    page.click("#advanced")
+    page.click("#advanced-ask button[value=ok]")
 
 
 def search(page: Page, text: str) -&gt; None:
@@ -224,16 +230,18 @@ def shot(page: Page, name: str) -&gt; None:
   <dd><p>Un <strong>contexto</strong> es como una ventana de incógnito: sus cookies y su <code>localStorage</code> no se mezclan con los de otros contextos. <code>add_init_script</code> ejecuta un trozo de JavaScript al empezar cada página, antes que los scripts de la web, así que cuando <code>index.html</code> lee el tema guardado, ya está ahí. Las llaves de la f-string meten el tema dentro de las comillas simples de JavaScript.</p></dd>
   <dt>108</dt>
   <dd><p><code>locator(…, has_text=…)</code> busca un <code>&lt;summary&gt;</code> del árbol que contenga ese texto, y <code>.first</code> se queda con el primero, por si hubiera varios.</p></dd>
-  <dt>113</dt>
+  <dt>112–115</dt>
+  <dd><p>La web arranca siempre en el modo normal, sin tokens ni puntuaciones, y no recuerda el avanzado (a propósito). Por eso no basta con escribir algo en <code>localStorage</code>, como con el tema: hay que pulsar «Avanzado» y, en el aviso que sale, «Entrar», igual que haría una persona. Así la prueba recorre también el camino real, aviso incluido.</p></dd>
+  <dt>119</dt>
   <dd><p>Se recorre una tupla de tres textos casi iguales: con dos espacios al final, con uno y sin ninguno. Como cada uno es distinto del anterior, la web vuelve a buscar cada vez. Las dos primeras búsquedas calientan el modelo y la tarjeta gráfica; la tercera enseña el tiempo de una búsqueda normal. Con una sola de calentamiento, la primera captura salía con unos 200 ms en vez de unos 30.</p></dd>
-  <dt>120</dt>
+  <dt>126</dt>
   <dd><p>JPEG con calidad 82 en vez de PNG: las capturas llenas de fotos ocupan unas cinco veces menos y la diferencia no se nota.</p></dd>
 </dl>
 
 <h2>5. <code>take_screenshots()</code>: el guion</h2>
 <figure class="code">
-<figcaption>líneas 124–151</figcaption>
-<pre data-start="124" data-hl="125,127,137,146"><code>def take_screenshots() -&gt; None:
+<figcaption>líneas 130–158</figcaption>
+<pre data-start="130" data-hl="131,133,144,153"><code>def take_screenshots() -&gt; None:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         for theme, suffix in (("dark", "oscuro"), ("light", "claro")):
@@ -243,6 +251,7 @@ def shot(page: Page, name: str) -&gt; None:
             shot(page, f"carpetas-{suffix}")
             page.click("#all")
             ready(page)
+            enter_advanced(page)  # las búsquedas, con tokens y puntuaciones; las carpetas, en el modo normal
             page.click("#scores")
             search(page, QUERY)
             shot(page, f"busqueda-{suffix}")
@@ -263,24 +272,24 @@ def shot(page: Page, name: str) -&gt; None:
         browser.close()</code></pre>
 </figure>
 <dl class="lines">
-  <dt>125–126</dt>
+  <dt>131–132</dt>
   <dd><p><code>sync_playwright()</code> se usa como gestor de contexto: al salir del <code>with</code> se cierra Playwright y el proceso del navegador, aunque haya un error.</p></dd>
-  <dt>127</dt>
+  <dt>133</dt>
   <dd><p>Bucle sobre una tupla de tuplas que se desempaqueta en dos variables: el valor que entiende la web (<code>"dark"</code>) y el sufijo en español para el nombre del fichero (<code>"oscuro"</code>).</p></dd>
-  <dt>132–134</dt>
-  <dd><p>Primero se vuelve a «Todas las fotos» para que no quede ninguna carpeta marcada en el árbol, y luego se activan las puntuaciones para que la captura de la búsqueda las enseñe.</p></dd>
-  <dt>137</dt>
+  <dt>138–141</dt>
+  <dd><p>Primero se vuelve a «Todas las fotos» para que no quede ninguna carpeta marcada en el árbol. La captura de carpetas ya está hecha en el modo normal; para la de la búsqueda se entra en el avanzado y se activan las puntuaciones, así el README enseña los dos modos. «Puntuaciones» tiene que ir después: en el modo normal ese botón no se ve, y Playwright esperaría a poder pulsarlo hasta agotar el tiempo.</p></dd>
+  <dt>144</dt>
   <dd><p><code>page.context</code> es el contexto en el que vive la página. Cerrarlo cierra también la página y borra su <code>localStorage</code>, así que la siguiente captura empieza limpia.</p></dd>
-  <dt>141</dt>
+  <dt>148</dt>
   <dd><p>Abre en el visor la primera foto de la búsqueda, la que más se parece a «atardecer en la playa».</p></dd>
-  <dt>146</dt>
+  <dt>153</dt>
   <dd><p>El mismo <code>open_page</code> con otras opciones: <code>MOBILE</code> pone una pantalla de 390 × 844, <code>is_mobile</code> y pantalla táctil, así que se aplican los estilos del móvil.</p></dd>
 </dl>
 
 <h2>6. <code>port_is_free()</code> y <code>main()</code>: preparar y recoger</h2>
 <figure class="code">
-<figcaption>líneas 154–185</figcaption>
-<pre data-start="154" data-hl="155-156,160-161,164-167,177-181,184"><code>def port_is_free() -&gt; bool:
+<figcaption>líneas 161–192</figcaption>
+<pre data-start="161" data-hl="162-163,167-168,171-174,184-188,191"><code>def port_is_free() -&gt; bool:
     with socket.socket() as sock:
         return sock.connect_ex(("127.0.0.1", PORT)) != 0  # 0: alguien ha contestado
 
@@ -314,30 +323,30 @@ if __name__ == "__main__":
     main()</code></pre>
 </figure>
 <dl class="lines">
-  <dt>155–156</dt>
+  <dt>162–163</dt>
   <dd><p>Un <code>socket</code> es el extremo de una conexión de red. <code>connect_ex</code> intenta conectar con el puerto y, en vez de lanzar una excepción como <code>connect</code>, devuelve un número: <code>0</code> si alguien ha contestado y un código de error si no. El <code>with</code> cierra el socket al terminar.</p></dd>
-  <dt>160–161</dt>
+  <dt>167–168</dt>
   <dd><p>Si el puerto está ocupado, el script para antes de crear nada. Sin esta comprobación, <code>wait_for_server()</code> podría recibir la respuesta de esa otra web (que quizá enseña tus fotos) antes de que arranque el servidor de ejemplo, y las capturas saldrían de ella.</p></dd>
-  <dt>163</dt>
+  <dt>170</dt>
   <dd><p>Se guarda la carpeta del proyecto para volver a ella al final.</p></dd>
-  <dt>164</dt>
+  <dt>171</dt>
   <dd><p><code>TemporaryDirectory()</code> crea una carpeta con un nombre único en la carpeta temporal del sistema (<code>/tmp</code> en Linux) y, como gestor de contexto, da su ruta como texto en <code>demo</code> y la borra entera al salir del <code>with</code>.</p></dd>
-  <dt>165</dt>
+  <dt>172</dt>
   <dd><p><code>os.chdir</code> cambia la carpeta de trabajo de todo el proceso. Hace falta porque <code>index_folder()</code> guarda las rutas relativas a ella y exige que la carpeta de fotos esté dentro.</p></dd>
-  <dt>166</dt>
+  <dt>173</dt>
   <dd><p><code>server</code> empieza en <code>None</code> para que el <code>finally</code> sepa si llegó a arrancar: si <code>build_demo()</code> falla, no hay servidor que parar.</p></dd>
-  <dt>169–173</dt>
+  <dt>176–180</dt>
   <dd><p><code>Popen</code> lanza un proceso y <strong>no espera</strong> a que termine, a diferencia de <code>subprocess.run</code>. El nuevo proceso hereda la carpeta de trabajo (la temporal), así que el servidor usa <code>fotos/</code> y <code>data/</code> de la colección de ejemplo. <code>shutil.which</code> busca el ejecutable <code>photosearch</code> en el <code>PATH</code>, donde <code>uv run</code> ha puesto el del entorno. Su salida se tira a <code>DEVNULL</code> para que el registro de peticiones no llene la terminal.</p></dd>
-  <dt>177–181</dt>
+  <dt>184–188</dt>
   <dd><p><code>finally</code> se ejecuta siempre: si todo va bien, si hay una excepción o si alguien pulsa Ctrl + C. <code>terminate()</code> pide al servidor que se cierre y <code>wait()</code> espera a que lo haga. Después se vuelve a la carpeta del proyecto, porque Windows no deja borrar una carpeta que es la de trabajo de un proceso.</p></dd>
-  <dt>184–185</dt>
+  <dt>191–192</dt>
   <dd><p>El cuerpo solo se ejecuta al lanzar el fichero, no si otro código lo importa.</p></dd>
 </dl>
 
 <h2>Qué pasaría si…</h2>
 <ul>
   <li><strong>…no has descargado las fotos de ejemplo</strong>: la línea 49 para el programa con «No hay fotos de ejemplo: lanza antes uv run scripts/download_sample_photos.py». La carpeta temporal se borra igual.</li>
-  <li><strong>…tienes <code>photosearch serve --port 8765</code> abierto</strong>: la línea 160 lo detecta y el script para con «Ya hay algo escuchando en el puerto 8765: ciérralo antes», sin hacer ninguna captura de esa web.</li>
+  <li><strong>…tienes <code>photosearch serve --port 8765</code> abierto</strong>: la línea 167 lo detecta y el script para con «Ya hay algo escuchando en el puerto 8765: ciérralo antes», sin hacer ninguna captura de esa web.</li>
   <li><strong>…el servidor de ejemplo se cierra al arrancar</strong>: la línea 78 lo detecta con <code>poll()</code> y el script para con «El servidor se ha cerrado al arrancar», sin esperar los dos minutos.</li>
   <li><strong>…lo lanzas con <code>uv run scripts/readme_capturas.py</code></strong>, sin <code>--with playwright</code>: falla en la línea 21 con <code>ModuleNotFoundError: No module named 'playwright'</code>.</li>
   <li><strong>…quitas el <code>resolve()</code> de la línea 27</strong>: tras el <code>os.chdir</code>, <code>SAMPLES</code> apuntaría a la carpeta <code>fotos/</code> que acabas de crear (vacía) y no encontraría ninguna foto.</li>
@@ -361,13 +370,13 @@ if __name__ == "__main__":
   <tr><td><code>time.monotonic()</code> para plazos</td><td>76–77</td></tr>
   <tr><td><code>return</code> dentro de <code>try</code> y jerarquía de excepciones</td><td>80–84</td></tr>
   <tr><td>Desempaquetar un diccionario con <code>**</code></td><td>99</td></tr>
-  <tr><td>Desempaquetado en el <code>for</code></td><td>127</td></tr>
-  <tr><td>Gestores de contexto (<code>with</code>)</td><td>125, 164</td></tr>
-  <tr><td><code>os.chdir</code> y carpeta temporal</td><td>164–165</td></tr>
-  <tr><td><code>subprocess.Popen</code>, <code>poll</code>, <code>terminate</code> y <code>wait</code></td><td>78, 169–173, 179–180</td></tr>
-  <tr><td><code>try</code>/<code>finally</code></td><td>167–181</td></tr>
-  <tr><td><code>socket</code> y <code>connect_ex</code></td><td>155–156</td></tr>
-  <tr><td><code>if __name__ == "__main__"</code></td><td>184–185</td></tr>
+  <tr><td>Desempaquetado en el <code>for</code></td><td>133</td></tr>
+  <tr><td>Gestores de contexto (<code>with</code>)</td><td>131, 171</td></tr>
+  <tr><td><code>os.chdir</code> y carpeta temporal</td><td>171–172</td></tr>
+  <tr><td><code>subprocess.Popen</code>, <code>poll</code>, <code>terminate</code> y <code>wait</code></td><td>78, 176–180, 186–187</td></tr>
+  <tr><td><code>try</code>/<code>finally</code></td><td>174–188</td></tr>
+  <tr><td><code>socket</code> y <code>connect_ex</code></td><td>162–163</td></tr>
+  <tr><td><code>if __name__ == "__main__"</code></td><td>191–192</td></tr>
 </table>
 </div>
 

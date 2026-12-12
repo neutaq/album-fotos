@@ -11,16 +11,16 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/index.html · 132 líneas</p>
+<p class="crumb">src/photosearch/static/index.html · 147 líneas</p>
 <h1><code>static/index.html</code></h1>
 <p class="lede">El esqueleto de la web. Define la estructura: una barra superior con el buscador, los botones y el selector de tokens; la columna de carpetas, la rejilla de fotos, el visor, el diálogo para calcular un índice, el aviso del trabajo en marcha y la zona para soltar imágenes. Todo el comportamiento lo pone <code>app.js</code> y todo el aspecto, <code>style.css</code>.</p>
 <ul class="tags"><li>HTML semántico</li><li>iconos SVG con &lt;symbol&gt;</li><li>&lt;dialog&gt;</li><li>&lt;form method="dialog"&gt;</li><li>atributo hidden</li><li>ARIA</li><li>role="status"</li></ul>
 
 <h2>Dónde encaja</h2>
 <p>Lo sirve <a href="app.html"><code>app.py</code></a> en <code>http://127.0.0.1:8000/</code> gracias a <code>StaticFiles(..., html=True)</code>. Carga <a href="static-style.html"><code>style.css</code></a> y <a href="static-app.html"><code>app.js</code></a>, que buscan los elementos por su <code>id</code>.</p>
-<p>Así se reparte la pantalla en el PC (en el móvil, la columna de carpetas se convierte en un panel que se abre con el botón ☰, aquí <code>=</code>, y la franja de abajo de la cabecera se parte en tres filas):</p>
+<p>Así se reparte la pantalla en el PC, en el <strong>modo avanzado</strong>. En el modo normal, con el que arranca la web, no están «Puntuaciones», el deslizador ni los tokens. En el móvil, la columna de carpetas se convierte en un panel que se abre con el botón ☰ (aquí <code>=</code>) y la franja de abajo de la cabecera se parte en tres filas.</p>
 <pre class="shell">┌──────────────────────────────── #top: barra superior, fija ────────────────────────────────┐
-│ = Álbum de fotos  [ Busca: «un perro»…        ]      Actualizar  Puntuaciones  Claro…      │
+│ = Álbum de fotos  [ Busca: «un perro»…   ]  Actualizar  Puntuaciones  Avanzado  Claro…     │
 │   Probando Emb…   2096 fotos recientes  Parecido mínimo -o--  Tokens por imagen [70|140…]  │
 ├──── #side ─────┬────────────────────────────────── #grid ──────────────────────────────────┤
 │ Todas las fotos│ marzo de 2024                                                             │
@@ -57,13 +57,14 @@
 
 <h3>Los iconos: dibujados una vez, usados muchas</h3>
 <figure class="code">
-<figcaption>líneas 14–30</figcaption>
-<pre data-start="14" data-hl="15-16,28"><code>  &lt;!-- Iconos de Lucide (lucide.dev, licencia ISC): se definen una vez y se usan con &lt;use href="#i-…"&gt; --&gt;
+<figcaption>líneas 14–31</figcaption>
+<pre data-start="14" data-hl="15-16,29"><code>  &lt;!-- Iconos de Lucide (lucide.dev, licencia ISC): se definen una vez y se usan con &lt;use href="#i-…"&gt; --&gt;
   &lt;svg hidden&gt;
     &lt;symbol id="i-menu" viewBox="0 0 24 24"&gt;&lt;path d="M4 6h16M4 12h16M4 18h16"/&gt;&lt;/symbol&gt;
     &lt;symbol id="i-images" viewBox="0 0 24 24"&gt;&lt;rect width="16" height="16" x="6" y="2" rx="2"/&gt;&lt;circle cx="12" cy="8" r="2"/&gt;&lt;path d="m22 13-1.3-1.3a2.4 2.4 0 0 0-3.4 0L11 18"/&gt;&lt;path d="M18 22H4a2 2 0 0 1-2-2V6"/&gt;&lt;/symbol&gt;
     &lt;symbol id="i-search" viewBox="0 0 24 24"&gt;&lt;circle cx="11" cy="11" r="7"/&gt;&lt;path d="m20 20-3.5-3.5"/&gt;&lt;/symbol&gt;
     &lt;symbol id="i-refresh" viewBox="0 0 24 24"&gt;&lt;path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/&gt;&lt;path d="M21 3v5h-5"/&gt;&lt;path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/&gt;&lt;path d="M8 16H3v5"/&gt;&lt;/symbol&gt;
+    &lt;symbol id="i-sliders" viewBox="0 0 24 24"&gt;&lt;path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/&gt;&lt;/symbol&gt;
     &lt;symbol id="i-gauge" viewBox="0 0 24 24"&gt;&lt;path d="m12 14 4-4"/&gt;&lt;path d="M3.3 19a10 10 0 1 1 17.4 0"/&gt;&lt;/symbol&gt;
     &lt;symbol id="i-sun" viewBox="0 0 24 24"&gt;&lt;circle cx="12" cy="12" r="4"/&gt;&lt;path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/&gt;&lt;/symbol&gt;
     &lt;symbol id="i-moon" viewBox="0 0 24 24"&gt;&lt;path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/&gt;&lt;/symbol&gt;
@@ -81,13 +82,13 @@
   <li>Cada icono se define una sola vez como <code>&lt;symbol id="i-…"&gt;</code> dentro de un <code>&lt;svg hidden&gt;</code> que no se ve. Después, en cualquier sitio, <code>&lt;svg&gt;&lt;use href="#i-search"/&gt;&lt;/svg&gt;</code> lo pinta. Es como una función: se define una vez y se llama muchas.</li>
   <li><code>viewBox="0 0 24 24"</code> dice que el dibujo está pensado en una cuadrícula de 24×24; el CSS decide el tamaño real.</li>
   <li>Los trazos (<code>path</code>, <code>circle</code>, <code>rect</code>) no llevan color: el CSS les da <code>stroke: currentColor</code>, el color del texto que los rodea. Así, un icono dentro de un botón azul sale azul, y en el tema oscuro cambia solo.</li>
-  <li><code>i-stop</code> (línea 28), un cuadrado con las esquinas redondeadas, es el icono del botón «Detener». Es el símbolo de «parar» que se ve en cualquier reproductor.</li>
+  <li><code>i-stop</code> (línea 29), un cuadrado con las esquinas redondeadas, es el icono del botón «Detener». Es el símbolo de «parar» que se ve en cualquier reproductor.</li>
 </ul>
 
 <h3>La barra superior: marca, buscador y botones</h3>
 <figure class="code">
-<figcaption>líneas 32–56</figcaption>
-<pre data-start="32" data-hl="33-37,38-47,48-56"><code>  &lt;header id="top"&gt;
+<figcaption>líneas 33–58</figcaption>
+<pre data-start="33" data-hl="34-38,39-48,49-58,52"><code>  &lt;header id="top"&gt;
     &lt;div class="brand"&gt;
       &lt;button id="menu" class="icon" type="button" aria-label="Carpetas" title="Carpetas"&gt;&lt;svg&gt;&lt;use href="#i-menu"/&gt;&lt;/svg&gt;&lt;/button&gt;
       &lt;span class="logo"&gt;&lt;svg&gt;&lt;use href="#i-images"/&gt;&lt;/svg&gt;&lt;/span&gt;
@@ -106,6 +107,7 @@
     &lt;div class="actions"&gt;
       &lt;button id="refresh" class="tool" type="button" title="Actualizar fotos"&gt;&lt;svg&gt;&lt;use href="#i-refresh"/&gt;&lt;/svg&gt;&lt;span&gt;Actualizar fotos&lt;/span&gt;&lt;/button&gt;
       &lt;button id="scores" class="tool" type="button" aria-pressed="false" title="Puntuaciones"&gt;&lt;svg&gt;&lt;use href="#i-gauge"/&gt;&lt;/svg&gt;&lt;span&gt;Puntuaciones&lt;/span&gt;&lt;/button&gt;
+      &lt;button id="advanced" class="tool" type="button" aria-pressed="false" title="Modo avanzado: tokens, puntuaciones y parecido mínimo"&gt;&lt;svg&gt;&lt;use href="#i-sliders"/&gt;&lt;/svg&gt;&lt;span&gt;Avanzado&lt;/span&gt;&lt;/button&gt;
       &lt;div id="theme" role="radiogroup" aria-label="Tema"&gt;
         &lt;button type="button" role="radio" data-value="light" title="Claro"&gt;&lt;svg&gt;&lt;use href="#i-sun"/&gt;&lt;/svg&gt;&lt;span&gt;Claro&lt;/span&gt;&lt;/button&gt;
         &lt;button type="button" role="radio" data-value="dark" title="Oscuro"&gt;&lt;svg&gt;&lt;use href="#i-moon"/&gt;&lt;/svg&gt;&lt;span&gt;Oscuro&lt;/span&gt;&lt;/button&gt;
@@ -119,10 +121,11 @@
   <li><strong><code>&lt;form id="search"&gt;</code></strong>: usar un formulario hace que <kbd>Enter</kbd> lance la búsqueda sin código extra (<code>app.js</code> intercepta el evento <code>submit</code>). <code>autocomplete="off"</code> evita que el navegador sugiera búsquedas anteriores. Dentro van la lupa, la pastilla y el campo de texto.</li>
   <li><strong><code>#chip</code></strong>: la «pastilla» que aparece cuando buscas por imagen («Parecidas a esta» con una miniatura y una ×). Empieza con el atributo <code>hidden</code>; <code>app.js</code> lo quita cuando hace falta. La × lleva <code>type="button"</code>: dentro de un <code>&lt;form&gt;</code>, un botón sin tipo es <code>submit</code> y enviaría el formulario.</li>
   <li><strong><code>type="search"</code> y <code>autofocus</code></strong>: el campo de búsqueda recibe el foco al cargar, así puedes escribir directamente.</li>
-  <li><strong><code>.actions</code></strong> (líneas 48–56): los botones de la derecha. Cada uno lleva un icono y un <code>&lt;span&gt;</code> con el texto; en pantallas estrechas el CSS oculta el texto y deja solo el icono, y <code>title</code> sigue diciendo qué hace.
+  <li><strong><code>.actions</code></strong> (líneas 49–58): los botones de la derecha. Cada uno lleva un icono y un <code>&lt;span&gt;</code> con el texto; en pantallas estrechas el CSS oculta el texto y deja solo el icono, y <code>title</code> sigue diciendo qué hace.
     <ul>
       <li><code>#refresh</code>, «Actualizar fotos».</li>
-      <li><code>#scores</code>, «Puntuaciones»: un botón que se queda pulsado. <code>aria-pressed="false"</code> dice a los lectores de pantalla que es un interruptor y si está activo; <code>app.js</code> lo cambia a <code>"true"</code>.</li>
+      <li><code>#scores</code>, «Puntuaciones»: un botón que se queda pulsado. <code>aria-pressed="false"</code> dice a los lectores de pantalla que es un interruptor y si está activo; <code>app.js</code> lo cambia a <code>"true"</code>. Solo se ve en el modo avanzado.</li>
+      <li><code>#advanced</code>, «Avanzado» (línea 52): otro interruptor con <code>aria-pressed</code>, con el icono de unos deslizadores (<code>i-sliders</code>, línea 20). Enseña u oculta lo que es para hacer pruebas: «Puntuaciones», el deslizador y los tokens. Su <code>title</code> lo resume al pasar el ratón. No hace falta marcar en el HTML qué es avanzado y qué no: lo decide <a href="static-style.html"><code>style.css</code></a> con una sola regla.</li>
       <li><code>#theme</code>: los tres botones del tema. <code>role="radiogroup"</code> y <code>role="radio"</code> dicen que son opciones excluyentes, como los botones de radio de un formulario: solo uno puede estar elegido, el que tenga <code>aria-checked="true"</code>. <code>data-value</code> guarda el valor que va a <code>data-theme</code>: <code>"light"</code>, <code>"dark"</code> o <code>""</code> (Auto).</li>
     </ul>
   </li>
@@ -130,8 +133,8 @@
 
 <h3>La franja de abajo: estado, parecido mínimo y tokens</h3>
 <figure class="code">
-<figcaption>líneas 57–79</figcaption>
-<pre data-start="57" data-hl="60,66-76"><code>    &lt;div class="bar"&gt;
+<figcaption>líneas 59–81</figcaption>
+<pre data-start="59" data-hl="62,68-78"><code>    &lt;div class="bar"&gt;
       &lt;div class="info"&gt;
         &lt;span id="status"&gt;&lt;/span&gt;
         &lt;label id="filter" class="off"&gt;
@@ -158,8 +161,8 @@
 <ul>
   <li><strong><code>.bar</code></strong> agrupa la franja; dentro, <code>.info</code> junta a la izquierda el estado y el deslizador, y <code>.tokens-box</code> va a la derecha. Son <code>&lt;div&gt;</code> sin significado propio, solo para que el CSS los coloque. En el móvil, el CSS los «disuelve» (<code>display: contents</code>) y cada pieza pasa a su propia fila.</li>
   <li><strong><code>#status</code></strong>: aquí aparece «112 fotos de 2096 · 40 ms», y también los avisos («Eso no es una foto») y los errores del servidor.</li>
-  <li><strong><code>#filter</code></strong> (líneas 60–64): el deslizador «Parecido mínimo». Está siempre a la vista, pero empieza con <code>class="off"</code>: en gris y desactivado, porque sin una búsqueda no hay puntuaciones que filtrar. <code>app.js</code> le quita la clase al buscar. Que no aparezca y desaparezca evita que la franja «salte» al buscar. <code>&lt;input type="range"&gt;</code> es un deslizador nativo: <code>app.js</code> le pone el mínimo y el máximo según las puntuaciones de cada búsqueda, y <code>step="0.005"</code> fija cuánto cambia en cada paso. <code>&lt;output&gt;</code> es el elemento de HTML pensado para mostrar el resultado de un control, aquí el valor elegido («0,69»). Que todo vaya dentro de un <code>&lt;label&gt;</code> hace que el texto quede asociado al deslizador, también para los lectores de pantalla.</li>
-  <li><strong><code>.tokens-box</code></strong> (líneas 66–77): el selector de tokens por imagen, en qué índice se busca (<a href="conceptos.html#tokens">Conceptos, §7</a>).
+  <li><strong><code>#filter</code></strong> (líneas 62–66): el deslizador «Parecido mínimo». Está siempre a la vista, pero empieza con <code>class="off"</code>: en gris y desactivado, porque sin una búsqueda no hay puntuaciones que filtrar. <code>app.js</code> le quita la clase al buscar. Que no aparezca y desaparezca evita que la franja «salte» al buscar. <code>&lt;input type="range"&gt;</code> es un deslizador nativo: <code>app.js</code> le pone el mínimo y el máximo según las puntuaciones de cada búsqueda, y <code>step="0.005"</code> fija cuánto cambia en cada paso. <code>&lt;output&gt;</code> es el elemento de HTML pensado para mostrar el resultado de un control, aquí el valor elegido («0,69»). Que todo vaya dentro de un <code>&lt;label&gt;</code> hace que el texto quede asociado al deslizador, también para los lectores de pantalla.</li>
+  <li><strong><code>.tokens-box</code></strong> (líneas 68–79): el selector de tokens por imagen, en qué índice se busca (<a href="conceptos.html#tokens">Conceptos, §7</a>).
     <ul>
       <li>El <code>title</code> de la caja resume la idea al pasar el ratón: «Más tokens, más detalle (letras, cosas pequeñas), pero más lento».</li>
       <li><code>#tokens-label</code> es la etiqueta. « por imagen» va en un <code>&lt;span class="long"&gt;</code> aparte para que el CSS pueda ocultarlo en pantallas medianas y dejar solo «Tokens».</li>
@@ -172,8 +175,8 @@
 
 <h3>Carpetas y rejilla</h3>
 <figure class="code">
-<figcaption>líneas 81–90</figcaption>
-<pre data-start="81" data-hl="82-86,87,88,90"><code>  &lt;div class="layout"&gt;
+<figcaption>líneas 83–92</figcaption>
+<pre data-start="83" data-hl="84-88,89,90,92"><code>  &lt;div class="layout"&gt;
     &lt;aside id="side"&gt;
       &lt;button id="all" class="current" type="button"&gt;&lt;svg&gt;&lt;use href="#i-images"/&gt;&lt;/svg&gt;Todas las fotos&lt;/button&gt;
       &lt;h2&gt;Carpetas&lt;/h2&gt;
@@ -194,8 +197,8 @@
 
 <h3>El visor</h3>
 <figure class="code">
-<figcaption>líneas 92–104</figcaption>
-<pre data-start="92" data-hl="93-98,99-101,102-103"><code>  &lt;dialog id="viewer"&gt;
+<figcaption>líneas 94–106</figcaption>
+<pre data-start="94" data-hl="95-100,101-103,104-105"><code>  &lt;dialog id="viewer"&gt;
     &lt;div class="viewer-bar"&gt;
       &lt;button id="close" class="icon" type="button" aria-label="Cerrar" title="Cerrar"&gt;&lt;svg&gt;&lt;use href="#i-x"/&gt;&lt;/svg&gt;&lt;/button&gt;
       &lt;span id="viewer-date"&gt;&lt;/span&gt;
@@ -218,8 +221,8 @@
 
 <h3>El diálogo «Calcular el índice»</h3>
 <figure class="code">
-<figcaption>líneas 106–117</figcaption>
-<pre data-start="106" data-hl="107,110,113-114"><code>  &lt;dialog id="compute"&gt;
+<figcaption>líneas 108–119</figcaption>
+<pre data-start="108" data-hl="108-109,112,115-116"><code>  &lt;dialog id="compute" class="ask"&gt;
     &lt;form method="dialog"&gt;
       &lt;h2&gt;&lt;/h2&gt;
       &lt;p id="compute-text"&gt;&lt;/p&gt;
@@ -234,17 +237,40 @@
 </figure>
 <p>Aparece al elegir unos tokens cuyo índice aún no está calculado. Calcularlo puede llevar de un minuto a varias horas, así que antes de empezar la web cuenta cuánto tardará y pide confirmación.</p>
 <ul>
-  <li>Es otro <code>&lt;dialog&gt;</code>, como el visor. El título (<code>&lt;h2&gt;</code>) y los dos primeros párrafos están vacíos: <code>app.js</code> los rellena con los tokens, el número de fotos, con qué se calcula (la tarjeta gráfica o el procesador) y el tiempo estimado.</li>
+  <li>Es otro <code>&lt;dialog&gt;</code>, como el visor. Lleva <code>class="ask"</code>, igual que el aviso del modo avanzado (abajo): los dos comparten los estilos de <code>style.css</code>. El título (<code>&lt;h2&gt;</code>) y los dos primeros párrafos están vacíos: <code>app.js</code> los rellena con los tokens, el número de fotos, con qué se calcula (la tarjeta gráfica o el procesador) y el tiempo estimado.</li>
   <li><code>#compute-warn</code> lleva la clase <code>warn</code> (fondo ámbar) y empieza oculto. Solo se ve cuando hay algo que advertir: que no hay tarjeta gráfica (todo va unas 65 veces más lento) o que va a tardar más de media hora.</li>
   <li>El tercer párrafo es fijo: mientras se calcula se puede seguir usando la web, y si se detiene, el índice no se guarda.</li>
   <li><strong><code>&lt;form method="dialog"&gt;</code></strong> es el truco que hace que los botones funcionen sin código. Un formulario con <code>method="dialog"</code> no se envía a ningún sitio: al pulsar uno de sus botones, el navegador cierra el <code>&lt;dialog&gt;</code> que lo contiene y guarda el <code>value</code> del botón en <code>dialog.returnValue</code>. <code>app.js</code> solo tiene que esperar al evento <code>close</code> y mirar si vale <code>"ok"</code> («Calcular») o <code>"cancel"</code> («Cancelar»). Si se cierra con <kbd>Esc</kbd>, <code>returnValue</code> se queda vacío, que también cuenta como cancelar.</li>
   <li>Aquí los botones no llevan <code>type="button"</code>, al contrario que la × de la pastilla: precisamente <em>tienen</em> que ser de envío para que el formulario cierre el diálogo.</li>
 </ul>
 
+<h3>El aviso del modo avanzado</h3>
+<figure class="code">
+<figcaption>líneas 121–132</figcaption>
+<pre data-start="121" data-hl="122,124-126,128-129"><code>  &lt;!-- Al entrar en el modo avanzado: siempre se pregunta, y la web arranca siempre en el normal --&gt;
+  &lt;dialog id="advanced-ask" class="ask"&gt;
+    &lt;form method="dialog"&gt;
+      &lt;h2&gt;Modo avanzado&lt;/h2&gt;
+      &lt;p&gt;Es para hacer pruebas: elegir cuántos tokens por imagen usa el modelo, ver las puntuaciones y filtrar por parecido mínimo.&lt;/p&gt;
+      &lt;p class="warn"&gt;Algunos ajustes pueden hacer el programa mucho más lento: calcular un índice con más tokens puede tardar horas, y mientras tanto «Actualizar fotos» también tarda más. Si no sabes qué hace algo, mejor no lo toques.&lt;/p&gt;
+      &lt;div class="buttons"&gt;
+        &lt;button class="tool" value="cancel"&gt;Cancelar&lt;/button&gt;
+        &lt;button class="tool primary" value="ok"&gt;Entrar&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/form&gt;
+  &lt;/dialog&gt;</code></pre>
+</figure>
+<p>La web tiene dos modos. El <strong>normal</strong>, con el que arranca siempre, es para quien solo quiere buscar y mirar sus fotos: «Actualizar fotos», el tema y nada más. El <strong>avanzado</strong> añade lo que sirve para hacer pruebas con el modelo. Como ahí se puede pedir un cálculo de horas, antes de entrar se avisa, <strong>cada vez</strong>.</p>
+<ul>
+  <li>Es el mismo patrón que el diálogo de calcular: un <code>&lt;dialog&gt;</code> con <code>class="ask"</code> y un <code>&lt;form method="dialog"&gt;</code>, así que «Cancelar» y «Entrar» lo cierran sin código y dejan su <code>value</code> en <code>returnValue</code>. <code>app.js</code> solo entra si es <code>"ok"</code>.</li>
+  <li>Aquí el texto es fijo, no hace falta que lo rellene <code>app.js</code>. El primer párrafo dice para qué es el modo; el segundo, en ámbar (<code>class="warn"</code>), el riesgo.</li>
+  <li>Salir del modo avanzado no pregunta: volver a lo sencillo no tiene peligro.</li>
+</ul>
+
 <h3>El aviso del trabajo en marcha, la zona de soltar y el script</h3>
 <figure class="code">
-<figcaption>líneas 119–132</figcaption>
-<pre data-start="119" data-hl="120,123,125,128,130"><code>  &lt;!-- Aviso mientras se actualizan las fotos o se calcula un índice: puede durar horas, así que se ve y se puede parar --&gt;
+<figcaption>líneas 134–147</figcaption>
+<pre data-start="134" data-hl="135,138,140,143,145"><code>  &lt;!-- Aviso mientras se actualizan las fotos o se calcula un índice: puede durar horas, así que se ve y se puede parar --&gt;
   &lt;section id="job" role="status" hidden&gt;
     &lt;strong id="job-title"&gt;&lt;/strong&gt;
     &lt;span id="job-device"&gt;&lt;/span&gt;
@@ -290,6 +316,7 @@
 <ul>
   <li>Prueba a mover el <code>&lt;script&gt;</code> del tema de <code>&lt;head&gt;</code> al final de <code>&lt;body&gt;</code>, elige «Oscuro» y recarga varias veces. ¿Ves el destello?</li>
   <li>Busca en <a href="https://lucide.dev">lucide.dev</a> un icono de estrella y añádelo como <code>&lt;symbol id="i-star"&gt;</code>. ¿Dónde lo usarías?</li>
+  <li>El aviso del modo avanzado sale cada vez que se entra. ¿Qué ganarías y qué perderías si solo saliera la primera vez y luego se recordara con <code>localStorage</code>?</li>
   <li>¿Por qué crees que «Puntuaciones» usa <code>aria-pressed</code> y el tema y los tokens usan <code>role="radio"</code>? ¿Qué diferencia hay entre un interruptor y una elección entre varias opciones?</li>
   <li>El aviso <code>#job</code> usa <code>role="status"</code>. Existe también <code>role="alert"</code>, que interrumpe al lector de pantalla. ¿Cuál usarías para «Cálculo detenido» y cuál para un error que impide seguir?</li>
   <li>Si añadieras un botón «Más información» dentro del diálogo <code>#compute</code>, ¿qué tipo tendría que llevar para no cerrar el diálogo al pulsarlo?</li>

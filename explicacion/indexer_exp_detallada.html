@@ -60,7 +60,7 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True  # fotos cortadas (una copia a medias): m
   <dt>13</dt>
   <dd><p>Se importan tres módulos de Pillow a la vez: <code>Image</code> (abrir y manipular), <code>ImageFile</code> (la configuración de cómo se leen los ficheros) e <code>ImageOps</code> (operaciones de alto nivel, como girar según EXIF).</p></dd>
   <dt>16</dt>
-  <dd><p><code>from . import db as store</code> importa el <em>módulo</em> <code>db</code> del paquete actual y lo llama <code>store</code>. Así luego se escribe <code>store.connect(...)</code>, y el nombre <code>db</code> queda libre para la variable con la conexión (línea 103). Importar el módulo, en vez de cada función, deja claro de dónde viene cada llamada.</p></dd>
+  <dd><p><code>from . import db as store</code> importa el <em>módulo</em> <code>db</code> del paquete actual y lo llama <code>store</code>. Así luego se escribe <code>store.connect(...)</code>, y el nombre <code>db</code> queda libre para la variable con la conexión (línea 105). Importar el módulo, en vez de cada función, deja claro de dónde viene cada llamada.</p></dd>
   <dt>17</dt>
   <dd><p>De <code>embedder</code> se importan una constante y una clase. <code>VISION_TOKENS</code> (70) sirve de valor por defecto y de índice de partida.</p></dd>
   <dt>19</dt>
@@ -86,7 +86,7 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 </figure>
 <dl class="lines">
   <dt>22</dt>
-  <dd><p>Un <strong>set literal</strong> (llaves con elementos sueltos, no parejas clave: valor). Sirve para preguntar <code>sufijo in EXTENSIONS</code> rápido. Cuidado: <code>{}</code> vacío es un <em>diccionario</em>; un set vacío se escribe <code>set()</code>, como en la línea 137.</p></dd>
+  <dd><p>Un <strong>set literal</strong> (llaves con elementos sueltos, no parejas clave: valor). Sirve para preguntar <code>sufijo in EXTENSIONS</code> rápido. Cuidado: <code>{}</code> vacío es un <em>diccionario</em>; un set vacío se escribe <code>set()</code>, como en la línea 139.</p></dd>
   <dt>23</dt>
   <dd><p>Cuántas fotos se abren y se guardan juntas. No es lo mismo que el tamaño de los trozos que van al modelo, que da <code>embedder.batch_size()</code> (apartado 13).</p></dd>
   <dt>25</dt>
@@ -137,7 +137,7 @@ except Stopped:
   <figure class="code"><pre><code>[x * 2 for x in range(5)]    # lista: [0, 2, 4, 6, 8], existe entera en memoria
 (x * 2 for x in range(5))    # generador: no calcula nada hasta que lo recorres
 sum(x * 2 for x in range(5)) # 20, sin crear la lista intermedia</code></pre></figure>
-  <p>Un generador solo se puede recorrer <strong>una vez</strong>. Aquí da igual porque <code>sorted</code> lo convierte en lista. En la línea 125 verás otro, dentro de <code>sum</code>.</p>
+  <p>Un generador solo se puede recorrer <strong>una vez</strong>. Aquí da igual porque <code>sorted</code> lo convierte en lista. En la línea 127 verás otro, dentro de <code>sum</code>.</p>
 </div>
 
 <h2>5. <code>relative_path()</code>: <code>os.path.relpath</code> y <code>as_posix</code></h2>
@@ -311,8 +311,8 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
 
 <h2>9. <code>index_folder()</code>: firma, comprobaciones y la conexión</h2>
 <figure class="code">
-<figcaption>líneas 81–103</figcaption>
-<pre data-start="81" data-hl="87-88,95-100,103"><code>def index_folder(
+<figcaption>líneas 81–105</figcaption>
+<pre data-start="81" data-hl="87-88,97-102,105"><code>def index_folder(
     folder: Path,
     data_dir: Path,
     embedder: Embedder | None = None,
@@ -320,11 +320,13 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
     progress: Callable[[int, int], None] | None = None,
     tokens: int | None = None,
     stop: threading.Event | None = None,
+    all_indexes: bool = True,
 ) -&gt; dict:
     """Quita las fotos borradas, da de alta las nuevas y calcula los vectores que falten en cada índice.
 
     Si `stop` se activa, para tras la foto (o el lote, en la GPU) en curso. Lo del lote a medias no se guarda,
     y un índice que se estaba calculando por primera vez se borra entero: pararlo es arrepentirse.
+    Con `all_indexes=False` (el modo normal de la web) solo pone al día el de partida; los demás, la próxima vez.
     """
     if not folder.is_dir():
         raise FileNotFoundError(f"No encuentro la carpeta {folder}")
@@ -337,19 +339,19 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
     with closing(store.connect(data_dir / "photos.db")) as db:  # la cierra al salir, pase lo que pase: lo no guardado se descarta</code></pre>
 </figure>
 <dl class="lines">
-  <dt>81–89</dt>
+  <dt>81–90</dt>
   <dd>
-    <p>La firma no cabe en una línea, así que va un parámetro por línea, con una coma también tras el último (así añadir otro solo cambia una línea). Los cinco últimos tienen <strong>valor por defecto</strong> <code>None</code>: la CLI llama a <code>index_folder(carpeta, datos, tokens=args.tokens)</code>, pasando solo uno <strong>por nombre</strong>, y el servidor los pasa todos en orden.</p>
+    <p>La firma no cabe en una línea, así que va un parámetro por línea, con una coma también tras el último (así añadir otro solo cambia una línea). Los seis últimos tienen <strong>valor por defecto</strong>: <code>None</code> los cinco primeros y <code>True</code> el último, <code>all_indexes</code> (por defecto, todos los índices; el modo normal de la web pasa <code>False</code>). La CLI llama a <code>index_folder(carpeta, datos, tokens=args.tokens)</code>, pasando solo uno <strong>por nombre</strong>, y el servidor los pasa todos en orden.</p>
     <p><code>threading.Event</code> es una bandera que se puede levantar desde otro hilo: el servidor llama a <code>stop.set()</code> cuando se pulsa «Detener», y aquí se pregunta con <code>stop.is_set()</code>. Es la forma segura de avisar a un hilo de que pare: Python no permite matar un hilo desde fuera.</p>
   </dd>
-  <dt>90–94</dt>
+  <dt>91–96</dt>
   <dd><p>Un docstring de varias líneas (PEP 257): una línea de resumen, una en blanco y la explicación. Las comillas invertidas de <code>`stop`</code> no significan nada para Python; es la costumbre de marcar así los nombres del código, como en Markdown.</p></dd>
-  <dt>95–96</dt>
+  <dt>97–98</dt>
   <dd>
     <p><code>folder.is_dir()</code> mira en el disco si la ruta existe <strong>y</strong> es una carpeta. Si no lo es, <code>rglob</code> no daría ningún error: devolvería cero fotos, y verías «0 nuevas» sin saber por qué. Y, peor, <code>remove_missing()</code> creería que todas las fotos se han borrado.</p>
     <p><code>FileNotFoundError</code> es la excepción estándar de Python para «no existe». Se lanza con un mensaje propio, en español. La función no decide qué hacer con el error: la CLI lo convierte en un mensaje y la salida del programa, y el servidor, en una respuesta 400.</p>
   </dd>
-  <dt>97–98</dt>
+  <dt>99–100</dt>
   <dd>
     <p>Se comprueba que la carpeta esté dentro de la carpeta de trabajo, para que todas las rutas guardadas empiecen por algo como <code>fotos/</code> y nunca por <code>../</code>.</p>
     <ul>
@@ -358,13 +360,13 @@ os.path.relpath("/tmp/x.jpg")                # "../../../tmp/x.jpg"  ← por eso
     </ul>
     <p><code>ValueError</code> es la excepción estándar para «el valor que me has dado no es válido».</p>
   </dd>
-  <dt>99–100</dt>
-  <dd><p>Se llama a <code>store.vectors_table(tokens)</code> <strong>solo por su efecto</strong>: si los tokens no son válidos lanza <code>ValueError</code>, y lo que devuelve (el nombre de la tabla) se descarta. Así la comprobación de qué tokens existen está en un único sitio, <code>db.py</code>, y el error llega antes de abrir la base de datos.</p></dd>
   <dt>101–102</dt>
+  <dd><p>Se llama a <code>store.vectors_table(tokens)</code> <strong>solo por su efecto</strong>: si los tokens no son válidos lanza <code>ValueError</code>, y lo que devuelve (el nombre de la tabla) se descarta. Así la comprobación de qué tokens existen está en un único sitio, <code>db.py</code>, y el error llega antes de abrir la base de datos.</p></dd>
+  <dt>103–104</dt>
   <dd><p>El operador <code>/</code> une rutas con <code>pathlib</code>: <code>Path("data") / "thumbs"</code> → <code>Path("data/thumbs")</code>, porque <code>Path</code> implementa el método especial <code>__truediv__</code>. <code>mkdir(parents=True, exist_ok=True)</code> crea también las carpetas intermedias (como <code>mkdir -p</code>) y no se queja si ya existe.</p></dd>
-  <dt>103</dt>
+  <dt>105</dt>
   <dd>
-    <p><code>with closing(objeto) as db:</code> entra en el bloque con <code>db</code> igual a la conexión y, al salir, llama a <code>db.close()</code>. Sale de todas las formas posibles: al llegar al final, con un <code>return</code> (como el de la línea 130) o con una excepción que nadie captura dentro. Todo el resto de la función está sangrado dentro de este <code>with</code>.</p>
+    <p><code>with closing(objeto) as db:</code> entra en el bloque con <code>db</code> igual a la conexión y, al salir, llama a <code>db.close()</code>. Sale de todas las formas posibles: al llegar al final, con un <code>return</code> (como el de la línea 132) o con una excepción que nadie captura dentro. Todo el resto de la función está sangrado dentro de este <code>with</code>.</p>
     <p><code>close()</code> sin <code>commit()</code> <strong>descarta</strong> lo pendiente, como un <code>rollback()</code>. Por eso, si algo falla a mitad de un lote, ese lote se pierde, pero la base de datos queda libre para la siguiente actualización.</p>
   </dd>
 </dl>
@@ -388,10 +390,10 @@ finally:
 
 <h2>10. Qué índices poner al día</h2>
 <figure class="code">
-<figcaption>líneas 104–111</figcaption>
-<pre data-start="104" data-hl="106-109"><code>        removed = remove_missing(db, folder, thumbs)
+<figcaption>líneas 106–113</figcaption>
+<pre data-start="106" data-hl="106-111"><code>        removed = remove_missing(db, folder, thumbs)
         fill_ratios(db, thumbs)
-        targets = store.computed_tokens(db) or [VISION_TOKENS]  # los índices que ya existen (o el de partida)
+        targets = (store.computed_tokens(db) if all_indexes else []) or [VISION_TOKENS]  # los índices que ya existen (o el de partida)
         first_time = tokens is not None and tokens not in targets
         if first_time:
             targets = sorted([*targets, tokens])  # y el que se pide calcular por primera vez
@@ -399,22 +401,22 @@ finally:
             store.ensure_vectors(db, target)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>104–105</dt>
+  <dt>106–107</dt>
   <dd><p>La limpieza va <strong>antes</strong> de calcular lo pendiente. Así, si moviste una foto, su ruta vieja ya no está en <code>already_indexed</code> y la nueva se indexa en esta misma ejecución. <code>fill_ratios</code> devuelve un número que aquí se descarta: solo interesa su efecto.</p></dd>
-  <dt>106</dt>
-  <dd><p><code>a or b</code> con listas: una lista vacía es «falsa», así que si todavía no hay ningún índice, <code>computed_tokens(db)</code> da <code>[]</code> y se usa <code>[VISION_TOKENS]</code>, es decir, <code>[70]</code>.</p></dd>
-  <dt>107</dt>
-  <dd><p>Un booleano con dos condiciones. <code>tokens is not None</code> es la forma correcta de preguntar «¿me lo han pasado?»: con <code>if tokens</code> también funcionaría aquí, pero <code>is not None</code> dice exactamente lo que se quiere y no depende de que el valor no pueda ser 0. Por el cortocircuito de <code>and</code>, si <code>tokens</code> es <code>None</code> no se llega a evaluar <code>tokens not in targets</code>.</p></dd>
+  <dt>108</dt>
+  <dd><p>Primero, una expresión condicional: si <code>all_indexes</code> es verdadero, se piden los índices que existen (<code>computed_tokens(db)</code>); si no, una lista vacía. Después, <code>a or b</code> con listas: una lista vacía es «falsa», así que si no hay ningún índice, o si no se quieren todos, se usa <code>[VISION_TOKENS]</code>, es decir, <code>[70]</code>. Los paréntesis hacen falta: sin ellos, Python leería <code>computed_tokens(db) if all_indexes else ([] or [VISION_TOKENS])</code>, porque la expresión condicional tiene menos prioridad que <code>or</code>, y con <code>True</code> y sin índices daría <code>[]</code>.</p></dd>
   <dt>109</dt>
+  <dd><p>Un booleano con dos condiciones. <code>tokens is not None</code> es la forma correcta de preguntar «¿me lo han pasado?»: con <code>if tokens</code> también funcionaría aquí, pero <code>is not None</code> dice exactamente lo que se quiere y no depende de que el valor no pueda ser 0. Por el cortocircuito de <code>and</code>, si <code>tokens</code> es <code>None</code> no se llega a evaluar <code>tokens not in targets</code>.</p></dd>
+  <dt>111</dt>
   <dd><p><code>[*targets, tokens]</code> crea una lista <strong>nueva</strong> con los elementos de <code>targets</code> desempaquetados y uno más al final (PEP 448); es lo mismo que <code>targets + [tokens]</code>. <code>sorted</code> la ordena de menor a mayor, así que dentro de cada lote se calcula primero el índice más rápido.</p></dd>
-  <dt>110–111</dt>
+  <dt>112–113</dt>
   <dd><p><code>ensure_vectors</code> crea la tabla si no existe (<code>IF NOT EXISTS</code>): la del índice nuevo o, en una base de datos vacía, la de 70.</p></dd>
 </dl>
 
 <h2>11. El plan de trabajo: <code>setdefault</code> y tuplas con listas dentro</h2>
 <figure class="code">
-<figcaption>líneas 113–132</figcaption>
-<pre data-start="113" data-hl="116,123,125,127-128"><code>        # Qué falta: las fotos nuevas necesitan todos los índices; las ya indexadas, los que no tengan
+<figcaption>líneas 115–134</figcaption>
+<pre data-start="115" data-hl="118,125,127,129-130"><code>        # Qué falta: las fotos nuevas necesitan todos los índices; las ya indexadas, los que no tengan
         already_indexed = store.indexed_paths(db)
         work = {
             relative_path(path): (path, None, list(targets))  # (ruta, id si ya está indexada, índices que le faltan)
@@ -436,20 +438,20 @@ finally:
             progress(0, total)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>114</dt>
+  <dt>116</dt>
   <dd><p>El diccionario <code>{ruta: id}</code> de las fotos ya indexadas (después de limpiar). Se usa para filtrar las nuevas y para el total inicial del resumen.</p></dd>
-  <dt>115–119</dt>
+  <dt>117–121</dt>
   <dd>
     <p>Una <strong>comprensión de diccionario</strong> en varias líneas, con filtro. Para cada foto del disco cuya ruta no está todavía en la base de datos, guarda <code>ruta_relativa: (ruta, None, lista_de_índices)</code>. <code>not in already_indexed</code> mira las <strong>claves</strong> del diccionario y es igual de rápido que en un <code>set</code>.</p>
     <p><code>relative_path(path)</code> se calcula dos veces por foto, en la clave y en el filtro. Con miles de fotos no se nota; si importara, el operador morsa <code>:=</code> permitiría calcularla una vez.</p>
   </dd>
-  <dt>116</dt>
+  <dt>118</dt>
   <dd><p><code>list(targets)</code> crea una <strong>copia</strong> de la lista para cada foto. Si se pusiera <code>targets</code> sin más, todas las fotos nuevas compartirían el mismo objeto lista, y un <code>append</code> en una aparecería en todas (y en <code>targets</code>). En este código ese <code>append</code> no llega a pasar con las fotos nuevas, pero la copia evita la sorpresa si el código cambia. Es el mismo efecto que <code>node = tree</code> en <code>db.py</code>: asignar no copia.</p></dd>
-  <dt>120</dt>
+  <dt>122</dt>
   <dd><p>Cuántas fotos nuevas hay, contadas <em>antes</em> de añadir al diccionario las ya indexadas.</p></dd>
-  <dt>121–123</dt>
+  <dt>123–125</dt>
   <dd>
-    <p>Para cada índice, las fotos ya indexadas que no tienen vector en él. La línea 123 hace tres cosas:</p>
+    <p>Para cada índice, las fotos ya indexadas que no tienen vector en él. La línea 125 hace tres cosas:</p>
     <ol>
       <li><code>work.setdefault(clave, valor)</code>: si la foto ya está en <code>work</code> (porque le falta otro índice), devuelve su entrada; si no, guarda <code>(ruta, id, [])</code> y la devuelve.</li>
       <li><code>[2]</code>: de esa tupla, el tercer elemento, la lista de índices que faltan.</li>
@@ -457,27 +459,27 @@ finally:
     </ol>
     <p>Una tupla es <strong>inmutable</strong>: no se puede cambiar qué objetos contiene. Pero si uno de ellos es una lista, la lista sí se puede modificar por dentro. Por eso funciona <code>tupla[2].append(...)</code> y no funcionaría <code>tupla[2] = [...]</code> (<code>TypeError</code>).</p>
   </dd>
-  <dt>124</dt>
-  <dd><p><code>list(work.values())</code>: solo los valores, en una lista. Desde Python 3.7 los diccionarios conservan el orden de inserción, así que van primero las fotos nuevas (ordenadas por ruta) y después las que solo necesitan algún índice.</p></dd>
-  <dt>125</dt>
-  <dd><p>Una expresión generadora dentro de <code>sum</code>, con desempaquetado: de cada tupla solo interesa la tercera parte, y los <code>_</code> marcan las que se ignoran. El total son <strong>vectores</strong>, no fotos.</p></dd>
   <dt>126</dt>
+  <dd><p><code>list(work.values())</code>: solo los valores, en una lista. Desde Python 3.7 los diccionarios conservan el orden de inserción, así que van primero las fotos nuevas (ordenadas por ruta) y después las que solo necesitan algún índice.</p></dd>
+  <dt>127</dt>
+  <dd><p>Una expresión generadora dentro de <code>sum</code>, con desempaquetado: de cada tupla solo interesa la tercera parte, y los <code>_</code> marcan las que se ignoran. El total son <strong>vectores</strong>, no fotos.</p></dd>
+  <dt>128</dt>
   <dd><p><code>', '.join(map(str, targets))</code>: <code>map(str, …)</code> convierte cada número en texto (<code>join</code> solo une cadenas) y <code>join</code> los junta con coma: <code>"70, 140"</code>. Dentro del f-string se usan comillas simples porque el f-string usa dobles.</p></dd>
-  <dt>127–128</dt>
+  <dt>129–130</dt>
   <dd>
     <p>El diccionario del resumen, partido en dos líneas dentro de sus llaves. <code>dict.fromkeys(targets, 0)</code> crea <code>{70: 0, 140: 0}</code>: un contador por índice.</p>
     <p>Cuidado con <code>fromkeys</code> y valores mutables: <code>dict.fromkeys(targets, [])</code> pondría <strong>la misma lista</strong> en todas las claves. Con números no hay problema, porque <code>+=</code> crea un número nuevo en vez de modificar el anterior.</p>
   </dd>
-  <dt>129–130</dt>
-  <dd><p><code>if not pending:</code> es la forma idiomática de «si la lista está vacía». El <code>return</code> sale de la función <em>y</em> del <code>with</code>, que cierra la conexión. Como el modelo se carga después, si no hay nada que hacer no se paga ese coste.</p></dd>
   <dt>131–132</dt>
+  <dd><p><code>if not pending:</code> es la forma idiomática de «si la lista está vacía». El <code>return</code> sale de la función <em>y</em> del <code>with</code>, que cierra la conexión. Como el modelo se carga después, si no hay nada que hacer no se paga ese coste.</p></dd>
+  <dt>133–134</dt>
   <dd><p><code>if progress:</code> llama a la función solo si se la han pasado; <code>None</code> es «falso». El primer aviso es <code>(0, total)</code>: la web ya puede dibujar la barra vacía antes de que el modelo procese el primer trozo, que es el más lento.</p></dd>
 </dl>
 
 <h2>12. Cada lote: abrir las fotos y dar de alta las nuevas</h2>
 <figure class="code">
-<figcaption>líneas 134–154</figcaption>
-<pre data-start="134" data-hl="134,141-142,144,148,150"><code>        embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado
+<figcaption>líneas 136–156</figcaption>
+<pre data-start="136" data-hl="136,143-144,146,150,152"><code>        embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado
         seconds = dict.fromkeys(targets, 0.0)
         timed = dict.fromkeys(targets, 0)  # vectores cronometrados: el primer trozo de cada índice no cuenta
         warm = set()  # índices que ya han pasado su primer trozo
@@ -500,12 +502,12 @@ finally:
                     photos.append((photo_id, image, wanted))</code></pre>
 </figure>
 <dl class="lines">
-  <dt>134</dt>
+  <dt>136</dt>
   <dd>
     <p><code>a or b</code> devuelve <code>a</code> si es «verdadero» y, si no, evalúa y devuelve <code>b</code>. Como <code>None</code> es «falso», <code>embedder or Embedder()</code> significa «el que me han pasado o, si no hay, uno nuevo». <code>Embedder()</code> solo se ejecuta cuando hace falta, también por cortocircuito.</p>
     <p>Desde la terminal se carga el modelo aquí. Desde el servidor se reutiliza el que ya está en memoria, y no se ocupa la GPU dos veces.</p>
   </dd>
-  <dt>135–138</dt>
+  <dt>137–140</dt>
   <dd>
     <p>Los acumuladores de toda la ejecución:</p>
     <ul>
@@ -514,37 +516,37 @@ finally:
       <li><code>done</code>: vectores hechos, para la barra de progreso.</li>
     </ul>
   </dd>
-  <dt>139</dt>
-  <dd><p>Empieza el <code>try</code> cuyo <code>except Stopped</code> está en la línea 186. Envuelve todos los bucles, para que <code>raise Stopped</code> desde el más interior llegue hasta allí.</p></dd>
-  <dt>140</dt>
-  <dd><p><code>range(inicio, fin, paso)</code>: con 40 fotos y paso 16 da <code>0, 16, 32</code>. Es la forma clásica de recorrer una lista a trozos.</p></dd>
   <dt>141</dt>
-  <dd><p><strong>Asignación múltiple</strong>: tres variables a la vez desde una tupla de tres valores (los paréntesis de la tupla se pueden omitir). Se reinician en cada lote: las fotos abiertas, cuántas nuevas se han dado de alta y cuántos vectores se han hecho por índice.</p></dd>
+  <dd><p>Empieza el <code>try</code> cuyo <code>except Stopped</code> está en la línea 188. Envuelve todos los bucles, para que <code>raise Stopped</code> desde el más interior llegue hasta allí.</p></dd>
   <dt>142</dt>
+  <dd><p><code>range(inicio, fin, paso)</code>: con 40 fotos y paso 16 da <code>0, 16, 32</code>. Es la forma clásica de recorrer una lista a trozos.</p></dd>
+  <dt>143</dt>
+  <dd><p><strong>Asignación múltiple</strong>: tres variables a la vez desde una tupla de tres valores (los paréntesis de la tupla se pueden omitir). Se reinician en cada lote: las fotos abiertas, cuántas nuevas se han dado de alta y cuántos vectores se han hecho por índice.</p></dd>
+  <dt>144</dt>
   <dd><p><code>pending[i : i + BATCH_SIZE]</code> es un slice: si se pasa del final no da error, devuelve los que queden. Cada elemento es una tupla de tres que se desempaqueta en la cabecera del <code>for</code>.</p></dd>
-  <dt>143–149</dt>
+  <dt>145–151</dt>
   <dd>
     <p><code>try/except</code> alrededor de la carga de cada foto. <code>except Exception as error</code> captura casi cualquier error (fichero corrupto, formato raro, permisos…) y lo guarda en <code>error</code>; <code>{error}</code> en el f-string muestra su mensaje.</p>
     <p>Capturar <code>Exception</code> en general suele desaconsejarse, pero aquí está justificado: no importa <em>por qué</em> falla una foto, solo que no detenga a las demás. No captura <code>KeyboardInterrupt</code> (hereda de <code>BaseException</code>, no de <code>Exception</code>), así que <kbd>Ctrl</kbd>+<kbd>C</kbd> sigue funcionando.</p>
     <p>El aviso muestra <code>relative_path(path)</code> y no solo el nombre del fichero: con subcarpetas puede haber dos fotos que se llamen igual.</p>
   </dd>
-  <dt>144</dt>
+  <dt>146</dt>
   <dd><p><code>max(wanted)</code>: el mayor de los índices que le faltan a esta foto. Se abre una sola vez con la resolución que necesita ese índice, y la misma imagen sirve para los demás.</p></dd>
-  <dt>148</dt>
+  <dt>150</dt>
   <dd><p>Los vectores de una foto que no se ha podido abrir se cuentan como hechos. Si no, la barra de progreso se quedaría sin llegar al final.</p></dd>
-  <dt>150–153</dt>
+  <dt>152–155</dt>
   <dd>
     <p>Solo las fotos nuevas (<code>photo_id is None</code>) se dan de alta. <code>add_photo</code> devuelve el id nuevo, y se <strong>reasigna</strong> la variable del bucle <code>photo_id</code>: Python lo permite, y a partir de aquí la foto nueva y la vieja se tratan igual.</p>
     <p><code>image.width</code> e <code>image.height</code> son atributos de la imagen ya enderezada por <code>load_photo()</code>. <code>round(…, 4)</code> deja cuatro decimales.</p>
   </dd>
-  <dt>154</dt>
+  <dt>156</dt>
   <dd><p>Se apunta la foto abierta con su id y los índices que le faltan. Doble paréntesis: <code>append</code> recibe un solo argumento, la tupla.</p></dd>
 </dl>
 
 <h2>13. Los vectores: a trozos, con cerrojo y cronometrados</h2>
 <figure class="code">
-<figcaption>líneas 156–176</figcaption>
-<pre data-start="156" data-hl="157,160-161,164,166-169,170"><code>                for target in targets:
+<figcaption>líneas 158–178</figcaption>
+<pre data-start="158" data-hl="159,162-163,166,168-171,172"><code>                for target in targets:
                     group = [(photo_id, image) for photo_id, image, wanted in photos if target in wanted]
                     size = embedder.batch_size(target)
                     for j in range(0, len(group), size):  # a trozos: entre uno y otro se puede parar o buscar
@@ -567,29 +569,29 @@ finally:
                         print(f"\r  {done}/{total} vectores", end="", flush=True)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>157</dt>
-  <dd><p>Comprensión de lista con desempaquetado y filtro: de las fotos del lote, las que necesitan este índice, y de cada una solo el id y la imagen (<code>wanted</code> se usa en el filtro pero no se guarda).</p></dd>
-  <dt>158</dt>
-  <dd><p>El tamaño de trozo para este índice en este dispositivo: en la GPU, 16 con 70 tokens y 4 con 1120; en el procesador, siempre 1.</p></dd>
   <dt>159</dt>
+  <dd><p>Comprensión de lista con desempaquetado y filtro: de las fotos del lote, las que necesitan este índice, y de cada una solo el id y la imagen (<code>wanted</code> se usa en el filtro pero no se guarda).</p></dd>
+  <dt>160</dt>
+  <dd><p>El tamaño de trozo para este índice en este dispositivo: en la GPU, 16 con 70 tokens y 4 con 1120; en el procesador, siempre 1.</p></dd>
+  <dt>161</dt>
   <dd><p>Otro <code>range</code> con paso, ahora dentro del grupo. Si el grupo está vacío (ninguna foto del lote necesita este índice), <code>range(0, 0, size)</code> no da ninguna vuelta.</p></dd>
-  <dt>160–161</dt>
-  <dd><p><code>stop and stop.is_set()</code>: si <code>stop</code> es <code>None</code> (desde la terminal), el <code>and</code> se corta ahí y no se llama a ningún método de <code>None</code>, que daría <code>AttributeError</code>. Si la bandera está levantada, <code>raise Stopped</code> salta directamente a la línea 186, saliendo de los tres bucles.</p></dd>
   <dt>162–163</dt>
+  <dd><p><code>stop and stop.is_set()</code>: si <code>stop</code> es <code>None</code> (desde la terminal), el <code>and</code> se corta ahí y no se llama a ningún método de <code>None</code>, que daría <code>AttributeError</code>. Si la bandera está levantada, <code>raise Stopped</code> salta directamente a la línea 188, saliendo de los tres bucles.</p></dd>
+  <dt>164–165</dt>
   <dd><p>El trozo, con otro slice, y la hora de inicio con <code>time.perf_counter()</code>: el reloj adecuado para medir duraciones, de alta resolución y que nunca va hacia atrás (al contrario que <code>time.time()</code>, que cambia si se ajusta la hora del sistema). Su valor absoluto no significa nada; solo importan las restas.</p></dd>
-  <dt>164</dt>
+  <dt>166</dt>
   <dd>
     <p><code>with lock or nullcontext():</code> elige con qué gestor de contexto entrar. Desde el servidor, <code>lock</code> es <code>model_lock</code>: el <code>with</code> lo coge y lo suelta al salir, así que una búsqueda que llegue mientras tanto espera a que termine este trozo, no todo el indexado. Desde la terminal, <code>lock</code> es <code>None</code> y se usa <code>nullcontext()</code>, que no hace nada.</p>
     <p>La alternativa sería duplicar el código: <code>if lock: with lock: …</code> y <code>else: …</code>. <code>nullcontext</code> existe justo para evitarlo.</p>
   </dd>
-  <dt>165</dt>
+  <dt>167</dt>
   <dd><p><code>[image for _, image in chunk]</code>: de cada pareja <code>(id, imagen)</code>, solo la imagen. Se pasan también los tokens: el modelo prepara las imágenes para ese índice.</p></dd>
-  <dt>166–169</dt>
+  <dt>168–171</dt>
   <dd>
     <p>El primer trozo de cada índice no se cronometra: <code>target in warm</code> es falso la primera vez, y justo después <code>warm.add(target)</code> lo apunta. <code>add</code> en un set no hace nada si el elemento ya está, así que se puede llamar en cada vuelta sin comprobar antes.</p>
-    <p><code>seconds[target] += …</code> funciona porque la clave ya existe (desde la línea 135); con una clave inexistente lanzaría <code>KeyError</code>.</p>
+    <p><code>seconds[target] += …</code> funciona porque la clave ya existe (desde la línea 137); con una clave inexistente lanzaría <code>KeyError</code>.</p>
   </dd>
-  <dt>170–171</dt>
+  <dt>172–173</dt>
   <dd>
     <p>Dos ideas a la vez:</p>
     <ul>
@@ -598,9 +600,9 @@ finally:
     </ul>
     <p><code>zip</code> se detiene en la secuencia más corta. Aquí tienen la misma longitud porque el modelo devuelve un vector por imagen. Desde Python 3.10 puedes escribir <code>zip(a, b, strict=True)</code> para que lance un error si no coinciden.</p>
   </dd>
-  <dt>172–175</dt>
+  <dt>174–177</dt>
   <dd><p>Se actualizan los contadores y se avisa a <code>progress</code>. Esta función no sabe quién escucha ni qué hará con el dato: es un <strong>callback</strong>. En el servidor, <code>report_progress</code> lo guarda para que la web lo consulte. Separar así «hacer el trabajo» de «enseñar cómo va» permite usar <code>index_folder</code> igual desde la terminal y desde la web.</p></dd>
-  <dt>176</dt>
+  <dt>178</dt>
   <dd>
     <ul>
       <li><code>\r</code> (retorno de carro) mueve el cursor al principio de la línea, así el siguiente texto sobrescribe el anterior. Es lo que crea el efecto de contador que se actualiza.</li>
@@ -612,8 +614,8 @@ finally:
 
 <h2>14. Miniaturas y <code>commit</code> por lote</h2>
 <figure class="code">
-<figcaption>líneas 178–185</figcaption>
-<pre data-start="178" data-hl="180,182"><code>                for photo_id, image, wanted in photos:
+<figcaption>líneas 180–187</figcaption>
+<pre data-start="180" data-hl="182,184"><code>                for photo_id, image, wanted in photos:
                     if not (thumbs / f"{photo_id}.jpg").exists():  # las nuevas: su miniatura, al final para no tocar la imagen antes
                         image.thumbnail((THUMB_SIZE, THUMB_SIZE))
                         image.save(thumbs / f"{photo_id}.jpg", quality=85)
@@ -623,22 +625,22 @@ finally:
                     summary["vectors"][target] += count</code></pre>
 </figure>
 <dl class="lines">
-  <dt>178–179</dt>
+  <dt>180–181</dt>
   <dd><p>Se recorren otra vez las fotos del lote. <code>(thumbs / f"{photo_id}.jpg").exists()</code>: si ya hay miniatura (una foto vieja a la que solo le faltaba un índice), no se rehace. Si a una foto vieja se le había borrado la miniatura, de paso se recupera. <code>wanted</code> no se usa en este bucle; se podría escribir <code>_</code>.</p></dd>
-  <dt>180</dt>
-  <dd><p><code>thumbnail((512, 512))</code> reduce la imagen <strong>en el sitio</strong> (devuelve <code>None</code>) para que quepa en 512×512 manteniendo la proporción. Nunca la agranda. El argumento es una tupla, de ahí los dobles paréntesis. Por eso va al final: después, la imagen ya no sirve para el modelo.</p></dd>
-  <dt>181</dt>
-  <dd><p><code>image.save(ruta, quality=85)</code>: Pillow deduce el formato (JPEG) por la extensión. <code>quality</code> es un argumento específico de JPEG.</p></dd>
   <dt>182</dt>
+  <dd><p><code>thumbnail((512, 512))</code> reduce la imagen <strong>en el sitio</strong> (devuelve <code>None</code>) para que quepa en 512×512 manteniendo la proporción. Nunca la agranda. El argumento es una tupla, de ahí los dobles paréntesis. Por eso va al final: después, la imagen ya no sirve para el modelo.</p></dd>
+  <dt>183</dt>
+  <dd><p><code>image.save(ruta, quality=85)</code>: Pillow deduce el formato (JPEG) por la extensión. <code>quality</code> es un argumento específico de JPEG.</p></dd>
+  <dt>184</dt>
   <dd><p><code>db.commit()</code> guarda en disco todo lo del lote: las fotos nuevas y sus vectores en todos los índices. Está fuera de los bucles de índices y trozos, pero dentro del de lotes: un commit cada 16 fotos.</p></dd>
-  <dt>183–185</dt>
+  <dt>185–187</dt>
   <dd><p>El resumen se actualiza <strong>después</strong> del <code>commit</code>, para que nunca cuente algo que luego se deshace. <code>.items()</code> da las parejas <code>(índice, cuántos)</code> de este lote.</p></dd>
 </dl>
 
 <h2>15. <code>except Stopped</code>: deshacer el lote y, si era nuevo, el índice</h2>
 <figure class="code">
-<figcaption>líneas 186–193</figcaption>
-<pre data-start="186" data-hl="187,190-191"><code>        except Stopped:
+<figcaption>líneas 188–195</figcaption>
+<pre data-start="188" data-hl="189,192-193"><code>        except Stopped:
             db.rollback()  # el lote a medias, fuera: ni fotos sin miniatura ni vectores sueltos
             summary["stopped"] = True
             if first_time:
@@ -648,20 +650,20 @@ finally:
         print()</code></pre>
 </figure>
 <dl class="lines">
-  <dt>186</dt>
+  <dt>188</dt>
   <dd><p>Solo se captura <code>Stopped</code>. Cualquier otra excepción sigue su camino: sale del <code>try</code>, sale del <code>with closing</code> (que cierra la conexión y descarta el lote a medias) y llega a quien llamó a <code>index_folder</code>.</p></dd>
-  <dt>187</dt>
+  <dt>189</dt>
   <dd><p><code>db.rollback()</code> descarta todo lo que no se ha confirmado: las fotos nuevas y los vectores del lote en curso. Los lotes anteriores ya tenían su <code>commit</code> y se quedan.</p></dd>
-  <dt>189–191</dt>
+  <dt>191–193</dt>
   <dd><p>Si el índice era nuevo, se borra su tabla entera (<code>drop_vectors</code> hace su propio <code>commit</code>) y se quita su contador del resumen con <code>del</code>, que borra una clave de un diccionario. <code>summary["vectors"][tokens]</code> encadena dos accesos: el diccionario de vectores dentro del resumen, y en él la clave <code>tokens</code>.</p></dd>
-  <dt>192–193</dt>
-  <dd><p>«Detenido» se escribe tras un <code>\n</code>, para no pegarse al contador. El <code>print()</code> vacío de la línea 193 ya está fuera del <code>except</code>: se ejecuta siempre, y pone el salto de línea que faltaba tras el último <code>\r</code>.</p></dd>
+  <dt>194–195</dt>
+  <dd><p>«Detenido» se escribe tras un <code>\n</code>, para no pegarse al contador. El <code>print()</code> vacío de la línea 195 ya está fuera del <code>except</code>: se ejecuta siempre, y pone el salto de línea que faltaba tras el último <code>\r</code>.</p></dd>
 </dl>
 
 <h2>16. Guardar la velocidad y devolver el resumen</h2>
 <figure class="code">
-<figcaption>líneas 195–201</figcaption>
-<pre data-start="195" data-hl="197,201"><code>        for target, count in timed.items():
+<figcaption>líneas 197–203</figcaption>
+<pre data-start="197" data-hl="199,203"><code>        for target, count in timed.items():
             if count &gt;= BATCH_SIZE:  # con muy pocas fotos la velocidad no dice nada
                 store.set_speed(db, target, embedder.device, round(count / seconds[target], 1))
                 print(f"  {target} tokens: {count / seconds[target]:.1f} fotos/s")
@@ -670,30 +672,30 @@ finally:
         return summary</code></pre>
 </figure>
 <dl class="lines">
-  <dt>195–196</dt>
+  <dt>197–198</dt>
   <dd><p>Recorre los contadores de vectores cronometrados. Con menos de 16 (un lote), la medida no se guarda: con dos o tres fotos, cualquier pausa del sistema la falsearía.</p></dd>
-  <dt>197</dt>
+  <dt>199</dt>
   <dd><p>Fotos por segundo = vectores ÷ segundos, redondeado a un decimal, guardado con el dispositivo (<code>embedder.device</code>: <code>"cuda"</code>, <code>"mps"</code> o <code>"cpu"</code>). No puede dividir entre cero: si hay 16 vectores cronometrados, ha pasado algo de tiempo.</p></dd>
-  <dt>198</dt>
+  <dt>200</dt>
   <dd><p><code>{count / seconds[target]:.1f}</code>: dentro de las llaves de un f-string cabe una división entera, con su formato de un decimal detrás de los dos puntos.</p></dd>
-  <dt>199–200</dt>
+  <dt>201–202</dt>
   <dd><p>Un <code>commit()</code> para las velocidades y el total de fotos contado en la base de datos, que ya refleja lo añadido y lo quitado.</p></dd>
-  <dt>201</dt>
+  <dt>203</dt>
   <dd><p><code>return summary</code> está dentro del <code>with</code>: primero se calcula el valor que se va a devolver, después se cierra la conexión y por último la función termina. La CLI ignora el resumen (ya ha ido imprimiendo el progreso); el servidor lo envía a la web como JSON. Fíjate en que las claves de <code>vectors</code> son números en Python, pero en JSON salen como texto (<code>"70"</code>): las claves de un objeto JSON siempre son cadenas.</p></dd>
 </dl>
 
 <h2>Qué pasaría si…</h2>
 <ul>
   <li><strong>…pulsas <kbd>Ctrl</kbd>+<kbd>C</kbd> a mitad de un <code>--tokens 280</code></strong>: se lanza <code>KeyboardInterrupt</code>, que no capturan ni <code>except Exception</code> ni <code>except Stopped</code>. El <code>with closing</code> cierra la conexión y se pierde solo el lote en curso. El índice de 280 se queda a medias, y la próxima vez que indexes, aunque sea sin <code>--tokens</code>, se completa. Comprobado: «32 vectores por calcular (70, 140, 280 tokens)» tras cortar con 16 hechos.</li>
-  <li><strong>…quitas el <code>closing</code> de la línea 103</strong> (como estaba antes) y el indexado falla a mitad dentro del servidor: la conexión sigue viva hasta que pase el recolector de basura, con el lote sin confirmar, y la siguiente actualización falla con <code>database is locked</code>. En la terminal no se nota, porque el programa termina y el sistema suelta el bloqueo.</li>
-  <li><strong>…pones el <code>raise Stopped</code> dentro del <code>try</code> de la línea 143</strong>: <code>Stopped</code> hereda de <code>Exception</code>, así que el <code>except Exception</code> lo capturaría como si fuera una foto rota («Me salto…») y el indexado seguiría. Un <code>except</code> amplio se traga todo lo que pase dentro de su <code>try</code>; por eso conviene que el <code>try</code> envuelva lo mínimo.</li>
+  <li><strong>…quitas el <code>closing</code> de la línea 105</strong> (como estaba antes) y el indexado falla a mitad dentro del servidor: la conexión sigue viva hasta que pase el recolector de basura, con el lote sin confirmar, y la siguiente actualización falla con <code>database is locked</code>. En la terminal no se nota, porque el programa termina y el sistema suelta el bloqueo.</li>
+  <li><strong>…pones el <code>raise Stopped</code> dentro del <code>try</code> de la línea 145</strong>: <code>Stopped</code> hereda de <code>Exception</code>, así que el <code>except Exception</code> lo capturaría como si fuera una foto rota («Me salto…») y el indexado seguiría. Un <code>except</code> amplio se traga todo lo que pase dentro de su <code>try</code>; por eso conviene que el <code>try</code> envuelva lo mínimo.</li>
   <li><strong>…escribes <code>dict.fromkeys(targets, [])</code></strong> para guardar listas por índice: todas las claves compartirían la misma lista, y añadir a una añadiría a todas.</li>
   <li><strong>…cronometras también el primer trozo</strong>: la velocidad guardada saldría más baja que la real, sobre todo con pocas fotos, y la web estimaría tiempos más largos de la cuenta.</li>
-  <li><strong>…mueves <code>image.thumbnail(...)</code> antes de la línea 165</strong>: el modelo recibiría imágenes de 512 px. Con 70 tokens apenas cambiaría; con 1120, el modelo perdería justo el detalle por el que se eligen.</li>
-  <li><strong>…pides <code>tokens=100</code></strong>: la línea 100 lanza <code>ValueError: El modelo no admite 100 tokens por imagen</code> antes de abrir la base de datos. No se borra ni se calcula nada.</li>
+  <li><strong>…mueves <code>image.thumbnail(...)</code> antes de la línea 167</strong>: el modelo recibiría imágenes de 512 px. Con 70 tokens apenas cambiaría; con 1120, el modelo perdería justo el detalle por el que se eligen.</li>
+  <li><strong>…pides <code>tokens=100</code></strong>: la línea 102 lanza <code>ValueError: El modelo no admite 100 tokens por imagen</code> antes de abrir la base de datos. No se borra ni se calcula nada.</li>
   <li><strong>…se pulsa «Detener» entre el índice de 70 y el de 1120 de un lote con fotos nuevas</strong>: el <code>rollback</code> deshace también sus <code>add_photo</code>. Esas fotos no quedan a medias: la próxima vez vuelven a ser nuevas.</li>
   <li><strong>…indexas la misma carpeta con otra ruta</strong> (<code>./fotos</code> o <code>/home/ana/proyecto/fotos</code>): <code>relative_path()</code> convierte todas en <code>fotos/…</code> y no se duplica nada.</li>
-  <li><strong>…desconectas el disco donde está <code>fotos/</code></strong> y pulsas «Actualizar fotos»: la línea 95 detiene todo con «No encuentro la carpeta fotos» antes de limpiar. Sin esa comprobación, todas las fotos parecerían borradas y el índice se quedaría vacío.</li>
+  <li><strong>…desconectas el disco donde está <code>fotos/</code></strong> y pulsas «Actualizar fotos»: la línea 97 detiene todo con «No encuentro la carpeta fotos» antes de limpiar. Sin esa comprobación, todas las fotos parecerían borradas y el índice se quedaría vacío.</li>
   <li><strong>…quitas <code>Path(path).is_relative_to(inside)</code> de la línea 59</strong> e indexas solo <code>fotos/viajes</code>: funcionaría igual, porque las demás fotos siguen existiendo. Pero si tienes indexadas fotos de otra carpeta (<code>otras/</code>) y la desconectas o la renombras, al indexar <code>fotos/</code> se borrarían del índice, aunque no tengan nada que ver con la carpeta que pediste.</li>
   <li><strong>…quitas <code>.as_posix()</code></strong>: en Linux no cambiaría nada, pero una base de datos creada en Windows guardaría <code>fotos\a.jpg</code>. Al abrirla en Linux, esa ruta no existiría, porque allí <code>\</code> no es un separador sino un carácter más del nombre.</li>
 </ul>
@@ -704,37 +706,37 @@ finally:
   <tr><th>Concepto</th><th>Dónde</th></tr>
   <tr><td>Importar un módulo con alias (<code>from . import db as store</code>)</td><td>16</td></tr>
   <tr><td>Código que se ejecuta al importar y asignar un atributo de otro módulo</td><td>19, 20</td></tr>
-  <tr><td>Set literal, <code>set()</code> vacío, enteros en hexadecimal</td><td>22, 25, 137</td></tr>
-  <tr><td>Excepción propia para salir de bucles anidados; <code>raise</code> con una clase</td><td>29–30, 139, 161, 186</td></tr>
-  <tr><td><code>pathlib</code>: <code>/</code>, <code>rglob</code>, <code>suffix</code>, <code>is_dir</code>, <code>is_relative_to</code>, <code>as_posix</code>, <code>mkdir</code>, <code>exists</code></td><td>34, 39, 59, 95–102, 179</td></tr>
-  <tr><td><code>os.path.relpath</code> y <code>os.path.abspath</code>: rutas relativas y absolutas sin mirar el disco</td><td>39, 97</td></tr>
-  <tr><td>Expresiones generadoras dentro de <code>sorted</code> y <code>sum</code></td><td>34, 125</td></tr>
-  <tr><td>Duck typing (<code>Path | BinaryIO</code>) y parámetros con valor por defecto</td><td>42, 81–89</td></tr>
-  <tr><td><code>math.sqrt</code>, <code>round</code> y <code>max</code></td><td>44, 144</td></tr>
+  <tr><td>Set literal, <code>set()</code> vacío, enteros en hexadecimal</td><td>22, 25, 139</td></tr>
+  <tr><td>Excepción propia para salir de bucles anidados; <code>raise</code> con una clase</td><td>29–30, 141, 163, 188</td></tr>
+  <tr><td><code>pathlib</code>: <code>/</code>, <code>rglob</code>, <code>suffix</code>, <code>is_dir</code>, <code>is_relative_to</code>, <code>as_posix</code>, <code>mkdir</code>, <code>exists</code></td><td>34, 39, 59, 97–104, 181</td></tr>
+  <tr><td><code>os.path.relpath</code> y <code>os.path.abspath</code>: rutas relativas y absolutas sin mirar el disco</td><td>39, 99</td></tr>
+  <tr><td>Expresiones generadoras dentro de <code>sorted</code> y <code>sum</code></td><td>34, 127</td></tr>
+  <tr><td>Duck typing (<code>Path | BinaryIO</code>) y parámetros con valor por defecto</td><td>42, 81–90</td></tr>
+  <tr><td><code>math.sqrt</code>, <code>round</code> y <code>max</code></td><td>44, 146</td></tr>
   <tr><td>Métodos encadenados y <code>dict.get</code></td><td>46</td></tr>
   <tr><td>Cadenas inmutables y <code>replace</code> con límite</td><td>48</td></tr>
-  <tr><td>Métodos que modifican en el sitio vs. que devuelven objeto nuevo</td><td>45, 49, 180</td></tr>
-  <tr><td>Comprensiones de lista y de diccionario en varias líneas, <code>dict.items()</code>, <code>and</code> en cortocircuito</td><td>56–60, 107, 115–119, 157, 160</td></tr>
+  <tr><td>Métodos que modifican en el sitio vs. que devuelven objeto nuevo</td><td>45, 49, 182</td></tr>
+  <tr><td>Comprensiones de lista y de diccionario en varias líneas, <code>dict.items()</code>, <code>and</code> en cortocircuito</td><td>56–60, 109, 117–121, 159, 162</td></tr>
   <tr><td><code>Path.unlink(missing_ok=True)</code></td><td>63</td></tr>
-  <tr><td><code>try/except</code> y <code>continue</code></td><td>72–75, 143–149</td></tr>
-  <tr><td>División con <code>/</code> (siempre <code>float</code>) frente a <code>//</code></td><td>76, 151, 197</td></tr>
-  <tr><td>Lanzar excepciones estándar con mensaje propio; llamar a una función solo por su efecto</td><td>96, 98, 100</td></tr>
-  <tr><td><code>threading.Event</code> para pedir a un hilo que pare</td><td>88, 160</td></tr>
-  <tr><td><code>contextlib.closing</code>, ciclos de referencias y el recolector de basura</td><td>103</td></tr>
-  <tr><td><code>a or b</code> con listas vacías y con <code>None</code></td><td>106, 134, 164</td></tr>
-  <tr><td><code>*</code> para desempaquetar dentro de una lista</td><td>109</td></tr>
-  <tr><td>Copiar una lista (<code>list(...)</code>) frente a compartirla</td><td>116</td></tr>
-  <tr><td><code>setdefault</code> y tuplas con una lista dentro</td><td>123</td></tr>
-  <tr><td>Orden de inserción de los diccionarios</td><td>124</td></tr>
-  <tr><td><code>map</code> y <code>str.join</code></td><td>126</td></tr>
-  <tr><td><code>dict.fromkeys</code> (y su trampa con valores mutables), <code>d[k] += n</code>, <code>del d[k]</code></td><td>128, 135–136, 147, 167–168, 183–185, 191</td></tr>
-  <tr><td>Anotar funciones con <code>Callable[[int, int], None]</code> y llamar a un callback opcional</td><td>8, 86, 131–132, 174–175</td></tr>
-  <tr><td>Asignación múltiple y reasignar la variable del bucle</td><td>141, 152</td></tr>
-  <tr><td><code>range</code> con paso y slices por trozos</td><td>140, 142, 159, 162</td></tr>
-  <tr><td><code>with</code> condicional con <code>contextlib.nullcontext</code></td><td>164</td></tr>
-  <tr><td><code>_</code> para valores ignorados, desempaquetado anidado y <code>zip</code></td><td>73, 125, 165, 170</td></tr>
-  <tr><td><code>time.perf_counter</code> y <code>print(end=, flush=)</code></td><td>163, 167, 176</td></tr>
-  <tr><td><code>return</code> dentro de un <code>with</code></td><td>130, 201</td></tr>
+  <tr><td><code>try/except</code> y <code>continue</code></td><td>72–75, 145–151</td></tr>
+  <tr><td>División con <code>/</code> (siempre <code>float</code>) frente a <code>//</code></td><td>76, 153, 199</td></tr>
+  <tr><td>Lanzar excepciones estándar con mensaje propio; llamar a una función solo por su efecto</td><td>98, 100, 102</td></tr>
+  <tr><td><code>threading.Event</code> para pedir a un hilo que pare</td><td>88, 162</td></tr>
+  <tr><td><code>contextlib.closing</code>, ciclos de referencias y el recolector de basura</td><td>105</td></tr>
+  <tr><td><code>a or b</code> con listas vacías y con <code>None</code></td><td>108, 136, 166</td></tr>
+  <tr><td><code>*</code> para desempaquetar dentro de una lista</td><td>111</td></tr>
+  <tr><td>Copiar una lista (<code>list(...)</code>) frente a compartirla</td><td>118</td></tr>
+  <tr><td><code>setdefault</code> y tuplas con una lista dentro</td><td>125</td></tr>
+  <tr><td>Orden de inserción de los diccionarios</td><td>126</td></tr>
+  <tr><td><code>map</code> y <code>str.join</code></td><td>128</td></tr>
+  <tr><td><code>dict.fromkeys</code> (y su trampa con valores mutables), <code>d[k] += n</code>, <code>del d[k]</code></td><td>130, 137–138, 149, 169–170, 185–187, 193</td></tr>
+  <tr><td>Anotar funciones con <code>Callable[[int, int], None]</code> y llamar a un callback opcional</td><td>8, 86, 133–134, 176–177</td></tr>
+  <tr><td>Asignación múltiple y reasignar la variable del bucle</td><td>143, 154</td></tr>
+  <tr><td><code>range</code> con paso y slices por trozos</td><td>142, 144, 161, 164</td></tr>
+  <tr><td><code>with</code> condicional con <code>contextlib.nullcontext</code></td><td>166</td></tr>
+  <tr><td><code>_</code> para valores ignorados, desempaquetado anidado y <code>zip</code></td><td>73, 127, 167, 172</td></tr>
+  <tr><td><code>time.perf_counter</code> y <code>print(end=, flush=)</code></td><td>165, 169, 178</td></tr>
+  <tr><td><code>return</code> dentro de un <code>with</code></td><td>132, 203</td></tr>
 </table>
 </div>
 

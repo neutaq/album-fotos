@@ -15,7 +15,7 @@ Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/busqueda-oscuro.jpg">
-  <img src="docs/capturas/busqueda-claro.jpg" alt="Búsqueda «atardecer en la playa»: rejilla de fotos ordenadas por parecido, con su puntuación" width="900">
+  <img src="docs/capturas/busqueda-claro.jpg" alt="Búsqueda «atardecer en la playa» en el modo avanzado: rejilla de fotos ordenadas por parecido, con su puntuación y el selector de tokens" width="900">
 </picture>
 
 </div>
@@ -35,13 +35,14 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 
 ## Qué puedes hacer
 
-- **Buscar mientras escribes.** Las búsquedas traen todas las fotos, de más a menos parecida, y se van pintando al bajar. Con el deslizador «Parecido mínimo» escondes las que se parecen poco, y «Puntuaciones» muestra la de cada foto.
+- **Dos modos: normal y avanzado.** La web arranca siempre en el **modo normal**, pensado para cualquiera: buscar, mirar las fotos, «Actualizar fotos» y el tema, sin nada que configurar (siempre con 70 tokens por imagen). El botón **Avanzado** enseña, tras un aviso de que algunos ajustes pueden hacerla mucho más lenta, lo que sirve para hacer pruebas con el modelo: los tokens por imagen, «Puntuaciones» y el deslizador «Parecido mínimo».
+- **Buscar mientras escribes.** Las búsquedas traen todas las fotos, de más a menos parecida, y se van pintando al bajar. En el modo avanzado, con el deslizador «Parecido mínimo» escondes las que se parecen poco, y «Puntuaciones» muestra la de cada foto.
 - **Buscar por imagen:** arrastra una foto desde el escritorio, o abre una foto y pulsa «Más como esta».
 - **Navegar por carpetas:** a la izquierda está el árbol de `fotos/` (en el móvil, se abre con ☰). Al pulsar una carpeta ves sus fotos, ordenadas por fecha. «Todas las fotos» vuelve a las recientes, que se cargan de 60 en 60 al bajar.
 - **Ver en grande:** al pulsar una foto se abre a pantalla completa. Pasa de foto con las flechas, las teclas ← →, la rueda del ratón o deslizando el dedo. Amplía con Ctrl + rueda, pellizcando o con doble clic, y arrastra para moverte por la foto ampliada. Esc o «Cerrar» vuelve a las miniaturas.
 - **A tu gusto:** las fotos se colocan en una rejilla justificada, sin recortarlas, agrupadas por meses. Arriba a la derecha eliges el tema: claro, oscuro o automático (como el sistema).
-- **Elegir cuánto detalle mira el modelo:** en «Tokens por imagen» eliges 70, 140, 280, 560 o 1120. Con más tokens el modelo ve detalles más pequeños, como un texto en la foto, pero tarda mucho más. Cada opción tiene su propio índice: uno ya calculado se usa al momento, y uno sin calcular se calcula al elegirlo, después de avisar cuánto tardará en tu ordenador.
-- **Mantenerlo al día:** el botón «Actualizar fotos» indexa las fotos nuevas en todos los índices calculados y quita las borradas o movidas. Mientras trabaja, un aviso abajo a la derecha enseña la barra de progreso, el tiempo restante y un botón «Detener».
+- **Elegir cuánto detalle mira el modelo** (modo avanzado): en «Tokens por imagen» eliges 70, 140, 280, 560 o 1120. Con más tokens el modelo ve detalles más pequeños, como un texto en la foto, pero tarda mucho más. Cada opción tiene su propio índice: uno ya calculado se usa al momento, y uno sin calcular se calcula al elegirlo, después de avisar cuánto tardará en tu ordenador.
+- **Mantenerlo al día:** el botón «Actualizar fotos» indexa las fotos nuevas y quita las borradas o movidas. En el modo normal solo pone al día el índice de 70; en el avanzado, todos los calculados. Mientras trabaja, un aviso abajo a la derecha enseña la barra de progreso, el tiempo restante y un botón «Detener».
 
 <table>
   <tr>
@@ -63,7 +64,7 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
   </tr>
 </table>
 
-<sub>Las capturas usan solo las fotos de ejemplo de Unsplash, repartidas en carpetas por temas y con fechas de ejemplo. Se rehacen con <code>uv run --with playwright scripts/readme_capturas.py</code>.</sub>
+<sub>Las de carpetas y del móvil están en el modo normal; la de la búsqueda, en el avanzado. Las capturas usan solo las fotos de ejemplo de Unsplash, repartidas en carpetas por temas y con fechas de ejemplo. Se rehacen con <code>uv run --with playwright scripts/readme_capturas.py</code>.</sub>
 
 ## Tecnologías
 

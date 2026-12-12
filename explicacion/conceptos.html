@@ -149,7 +149,7 @@ distancia = 1 - similitud         # 0.04</code></pre>
 </div>
 
 <h3>Qué dice Google y qué no</h3>
-<p>La documentación del modelo dice que más tokens dan más detalle y van más lentos, y que 280 es el valor por defecto. <strong>No dice</strong> qué número conviene para cada tipo de foto. Cuando la documentación no responde, toca medir con tus propios datos (apartados <a href="#velocidad">11</a> y <a href="#calidad">12</a>). Con esas medidas, el proyecto empieza con 70: para fotos cotidianas apenas se nota y el indexado va unas 4 veces más rápido que con 280 y más de 20 veces más que con 1120. Si importan los detalles pequeños, como el texto, desde la web se puede calcular otro índice.</p>
+<p>La documentación del modelo dice que más tokens dan más detalle y van más lentos, y que 280 es el valor por defecto. <strong>No dice</strong> qué número conviene para cada tipo de foto. Cuando la documentación no responde, toca medir con tus propios datos (apartados <a href="#velocidad">11</a> y <a href="#calidad">12</a>). Con esas medidas, el proyecto empieza con 70: para fotos cotidianas apenas se nota y el indexado va unas 4 veces más rápido que con 280 y más de 20 veces más que con 1120. Si importan los detalles pequeños, como el texto, desde el modo avanzado de la web se puede calcular otro índice. En el modo normal, con el que arranca la web, no se elige nada: siempre 70.</p>
 
 <h2 id="precision">8. Precisión numérica: float32, bfloat16, float16</h2>
 <p>Los pesos del modelo se pueden guardar con distinta precisión:</p>
@@ -232,7 +232,7 @@ con 70 medido a 97 fotos/s:
   <li>Cada búsqueda tiene su propio rango. Por eso no sirve un umbral fijo: quedarse con las fotos a menos de 0,05 de la primera deja 12 con «un perro» y 110 con «nieve».</li>
   <li>Cada índice tiene su escala: con 1120 tokens, las puntuaciones salen de 0,01 a 0,06 más bajas que con 70. Un 0,62 en un índice y un 0,62 en otro no son comparables.</li>
 </ul>
-<p>Por eso el deslizador «Parecido mínimo» va de la peor puntuación de esa búsqueda a la mejor, en vez de usar números fijos. En términos técnicos, las puntuaciones <strong>no están calibradas</strong>. Calibrarlas, es decir, convertirlas en probabilidades de verdad, necesitaría datos etiquetados.</p>
+<p>Por eso el deslizador «Parecido mínimo» va de la peor puntuación de esa búsqueda a la mejor, en vez de usar números fijos. En el modo normal no hay deslizador: salen todas las fotos, de más a menos parecida, porque ningún corte fijo vale para todas las búsquedas. En términos técnicos, las puntuaciones <strong>no están calibradas</strong>. Calibrarlas, es decir, convertirlas en probabilidades de verdad, necesitaría datos etiquetados.</p>
 
 <h2 id="indices">14. El índice va atado al modelo</h2>
 <p>Un vector solo tiene sentido comparado con otros vectores hechos <strong>de la misma forma</strong>: mismo modelo, misma versión, mismas dimensiones y mismos tokens. Mezclarlos no da ningún error, pero los resultados no tienen sentido. Por eso:</p>

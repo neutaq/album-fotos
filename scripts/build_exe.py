@@ -11,9 +11,11 @@ sistema: en Linux sale un ejecutable de Linux, que sirve para probar.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
+from importlib import metadata
 from pathlib import Path
 
 from huggingface_hub import snapshot_download
@@ -26,6 +28,9 @@ BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 APP = DIST / NAME
 EXE = APP / (NAME + (".exe" if sys.platform == "win32" else ""))
+STATIC = ROOT / "src" / "photosearch" / "static"
+BUILD_ONLY = {"pyinstaller", "pyinstaller-hooks-contrib", "altgraph", "pefile", "pywin32-ctypes", "macholib"}
+LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)
 
 README = f"""ÁLBUM DE FOTOS · Probando EmbeddingGemma 2
 
@@ -44,6 +49,7 @@ firmado. Pulsa «Más información» y luego «Ejecutar de todas formas».
 
 No saques {NAME}.exe de esta carpeta: necesita la carpeta «_internal» que tiene al lado.
 Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
+Las licencias de los programas que lleva dentro están en la carpeta «licencias».
 """
 
 
@@ -76,10 +82,35 @@ def build(model: Path) -> None:
     )
 
 
+def licenses() -> None:
+    """MIT, BSD y Apache piden que cada copia lleve su aviso: se copian los de todo lo que va dentro."""
+    folder = APP / "licencias"
+    folder.mkdir(parents=True, exist_ok=True)
+    index = ["Licencias de lo que lleva el álbum. El propio álbum: LICENSE.txt, en la carpeta de arriba.", ""]
+    for dist in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
+        name = dist.metadata["Name"]
+        if name.lower() in BUILD_ONLY or name == "probando-embeddinggemma-2":  # PyInstaller no va dentro; el álbum ya está en LICENSE.txt
+            continue
+        kind = dist.metadata.get("License-Expression") or dist.metadata.get("License") or "ver sus ficheros"
+        index.append(f"{name} {dist.version}: {kind.splitlines()[0]}")
+        for file in dist.files or []:
+            if LICENSE_FILE.search(file.name) and file.suffix != ".py":
+                target = folder / name / file  # con su ruta: torch trae muchos LICENSE de terceros
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(file.locate(), target)
+    python = sorted((p for p in Path(sys.base_prefix).rglob("LICENSE.txt") if "site-packages" not in p.parts), key=lambda p: len(p.parts))
+    for source, target in [(STATIC / "LICENSE-lucide.txt", "Lucide.txt"), (STATIC / "fonts" / "OFL.txt", "Inter.txt"), *[(p, "Python.txt") for p in python[:1]]]:
+        shutil.copy(source, folder / target)
+    index += ["", "Python: Python.txt (o https://docs.python.org/3/license.html) · Lucide: Lucide.txt · Inter: Inter.txt",
+              f"Modelo {MODEL_ID}: Apache-2.0; su ficha está en _internal/modelo/README.md"]
+    (folder / "LEEME.txt").write_text("\n".join(index) + "\n", encoding="utf-8-sig")
+
+
 def finish() -> None:
     (APP / "fotos").mkdir(exist_ok=True)
     (APP / "LEEME.txt").write_text(README, encoding="utf-8-sig")  # con BOM: el Bloc de notas antiguo lo lee bien
     shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
+    licenses()
     print("\nComprobando el ejecutable…", flush=True)  # sin flush saldría después de lo que escribe el ejecutable
     subprocess.run([str(EXE), "--comprobar"], check=True)
     print("Comprimiendo (unos minutos)…", flush=True)

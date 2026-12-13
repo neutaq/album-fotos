@@ -13,14 +13,14 @@
 
 <p class="crumb">scripts/build_exe.py · explicación detallada</p>
 <h1><code>build_exe.py</code>, línea a línea</h1>
-<p class="lede">Un script de empaquetado: rutas a partir de <code>__file__</code>, una plantilla de texto con f-string, comprensiones con dos <code>for</code>, lanzar otro programa con <code>subprocess.run</code>, el desempaquetado con <code>*</code> dentro de una lista, codificaciones de texto y <code>shutil</code> para copiar y comprimir.</p>
+<p class="lede">Un script de empaquetado: rutas a partir de <code>__file__</code>, una plantilla de texto con f-string, comprensiones con dos <code>for</code>, los metadatos de las bibliotecas instaladas, lanzar otro programa con <code>subprocess.run</code>, el desempaquetado con <code>*</code> dentro de una lista, codificaciones de texto y <code>shutil</code> para copiar y comprimir.</p>
 <ul class="tags">
-  <li>Path(__file__)</li><li>sys.platform</li><li>f-string multilínea</li><li>comprensiones anidadas</li><li>os.pathsep</li><li>subprocess.run</li><li>desempaquetado con *</li><li>utf-8-sig</li><li>shutil</li><li>sum con generador</li>
+  <li>Path(__file__)</li><li>sys.platform</li><li>f-string multilínea</li><li>comprensiones anidadas</li><li>os.pathsep</li><li>subprocess.run</li><li>desempaquetado con *</li><li>utf-8-sig</li><li>shutil</li><li>importlib.metadata</li><li>set</li><li>re</li><li>sum con generador</li>
 </ul>
 
 <h2>1. Docstring, importaciones y rutas</h2>
 <figure class="code">
-<figcaption>líneas 1–28</figcaption>
+<figcaption>líneas 1–33</figcaption>
 <pre data-start="1"><code>"""Genera el ejecutable de Windows: dist/Album_fotos_gemma2/ y dist/Album_fotos_gemma2.zip.
 
 En Windows, en la carpeta del proyecto:
@@ -34,9 +34,11 @@ sistema: en Linux sale un ejecutable de Linux, que sirve para probar.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
+from importlib import metadata
 from pathlib import Path
 
 from huggingface_hub import snapshot_download
@@ -48,27 +50,39 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 APP = DIST / NAME
-EXE = APP / (NAME + (".exe" if sys.platform == "win32" else ""))</code></pre>
+EXE = APP / (NAME + (".exe" if sys.platform == "win32" else ""))
+STATIC = ROOT / "src" / "photosearch" / "static"
+BUILD_ONLY = {"pyinstaller", "pyinstaller-hooks-contrib", "altgraph", "pefile", "pywin32-ctypes", "macholib"}
+LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)</code></pre>
 </figure>
 <dl class="lines">
   <dt>1–11</dt>
   <dd><p>El docstring dice cómo se ejecuta y por qué. <code>uv run --group exe</code> usa el entorno del proyecto y le añade el grupo <code>exe</code> de <code>pyproject.toml</code> (PyInstaller). No lleva cabecera PEP 723, como <code>readme_capturas.py</code>: necesita el paquete <code>photosearch</code>.</p></dd>
-  <dt>19</dt>
-  <dd><p><code>huggingface_hub</code> no está en <code>pyproject.toml</code>, pero llega con <code>sentence-transformers</code> y <code>transformers</code>, que lo usan para descargar modelos.</p></dd>
+  <dt>14, 18</dt>
+  <dd><p><code>re</code> (expresiones regulares) y <code>importlib.metadata</code> son para las licencias (apartado 5). <code>from importlib import metadata</code> trae el submódulo con su nombre corto: después se escribe <code>metadata.distributions()</code>.</p></dd>
   <dt>21</dt>
+  <dd><p><code>huggingface_hub</code> no está en <code>pyproject.toml</code>, pero llega con <code>sentence-transformers</code> y <code>transformers</code>, que lo usan para descargar modelos.</p></dd>
+  <dt>23</dt>
   <dd><p>Una importación del propio proyecto desde un script de <code>scripts/</code>: funciona porque <code>uv run</code> instala <code>photosearch</code> en el entorno. Importar <code>embedder</code> importa PyTorch (unos segundos), un precio aceptable en un script que tarda minutos.</p></dd>
-  <dt>24</dt>
+  <dt>26</dt>
   <dd><p><code>Path(__file__)</code> es la ruta de este script. <code>.resolve()</code> la hace absoluta y sin enlaces, y dos <code>.parent</code> suben de <code>scripts/build_exe.py</code> a <code>scripts/</code> y de ahí a la raíz del proyecto. Así el script funciona aunque se lance desde otra carpeta.</p></dd>
-  <dt>25–27</dt>
+  <dt>27–29</dt>
   <dd><p>El operador <code>/</code> de <code>Path</code> une rutas con el separador del sistema: <code>\</code> en Windows y <code>/</code> en Linux. Escribir las rutas como cadenas con <code>"/"</code> funcionaría casi siempre, pero <code>Path</code> lo hace bien siempre.</p></dd>
-  <dt>28</dt>
+  <dt>30</dt>
   <dd><p><code>sys.platform</code> vale <code>"win32"</code> en Windows (también en los de 64 bits, por razones históricas) y <code>"linux"</code> en Linux. Una expresión condicional entre paréntesis añade <code>.exe</code> solo en Windows.</p></dd>
+</dl>
+
+<dl class="lines">
+  <dt>32</dt>
+  <dd><p>Un <strong>conjunto</strong> (<code>set</code>), con llaves y sin parejas clave-valor. Solo se usa para preguntar <code>in</code>, y en un conjunto esa pregunta es inmediata, tenga los elementos que tenga; en una lista habría que mirarlos uno a uno. Con seis elementos da igual, pero el conjunto dice además lo que es: una colección sin orden ni repetidos.</p></dd>
+  <dt>33</dt>
+  <dd><p><code>re.compile</code> prepara una expresión regular una vez para usarla muchas. <code>LICEN[CS]E</code> admite «LICENSE» y «LICENCE» (la grafía británica), <code>|</code> separa alternativas y <code>re.IGNORECASE</code> no distingue mayúsculas. La <code>r</code> delante de la cadena (<em>raw</em>) hace que <code>\</code> no sea un carácter especial de Python; aquí no hay ninguno, pero es costumbre ponerla siempre en las expresiones regulares.</p></dd>
 </dl>
 
 <h2>2. Una plantilla de texto</h2>
 <figure class="code">
-<figcaption>líneas 30–47</figcaption>
-<pre data-start="30"><code>README = f"""ÁLBUM DE FOTOS · Probando EmbeddingGemma 2
+<figcaption>líneas 35–53</figcaption>
+<pre data-start="35"><code>README = f"""ÁLBUM DE FOTOS · Probando EmbeddingGemma 2
 
 Busca en tus fotos escribiendo lo que quieres ver: «un perro en la playa», «la tarta de
 cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
@@ -85,19 +99,20 @@ firmado. Pulsa «Más información» y luego «Ejecutar de todas formas».
 
 No saques {NAME}.exe de esta carpeta: necesita la carpeta «_internal» que tiene al lado.
 Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
+Las licencias de los programas que lleva dentro están en la carpeta «licencias».
 """</code></pre>
 </figure>
 <dl class="lines">
-  <dt>30</dt>
+  <dt>35</dt>
   <dd><p>Una <strong>f-string con triples comillas</strong>: puede ocupar varias líneas y sustituye <code>{NAME}</code> por su valor. Los saltos de línea del código son saltos de línea del texto. Por eso el texto empieza pegado a la izquierda, sin la sangría habitual: cualquier espacio delante saldría en el fichero.</p></dd>
-  <dt>36, 45</dt>
-  <dd><p><code>{NAME}.exe</code>: la sustitución puede ir pegada a más texto. Se pone <code>.exe</code> a mano porque el <code>LEEME</code> es para Windows; <code>EXE</code>, de la línea 28, sería otra ruta completa.</p></dd>
+  <dt>41, 50</dt>
+  <dd><p><code>{NAME}.exe</code>: la sustitución puede ir pegada a más texto. Se pone <code>.exe</code> a mano porque el <code>LEEME</code> es para Windows; <code>EXE</code>, de la línea 30, sería otra ruta completa.</p></dd>
 </dl>
 
 <h2>3. <code>torchvision_libraries()</code>: una comprensión con dos <code>for</code></h2>
 <figure class="code">
-<figcaption>líneas 50–56</figcaption>
-<pre data-start="50"><code>def torchvision_libraries() -&gt; list[str]:
+<figcaption>líneas 56–62</figcaption>
+<pre data-start="56"><code>def torchvision_libraries() -&gt; list[str]:
     """Desde la 0.29, la parte compilada de torchvision se llama _C_stable y la receta de PyInstaller no la ve."""
     import torchvision
 
@@ -106,13 +121,13 @@ Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
     return [arg for f in found for arg in ("--add-binary", f"{f}{os.pathsep}torchvision")]  # sin ella, falla torchvision::nms</code></pre>
 </figure>
 <dl class="lines">
-  <dt>52</dt>
+  <dt>58</dt>
   <dd><p>La importación va dentro de la función: solo se necesita aquí, y el docstring de al lado explica por qué existe la función.</p></dd>
-  <dt>54</dt>
+  <dt>60</dt>
   <dd><p><code>torchvision.__file__</code> es la ruta de su <code>__init__.py</code>; su <code>parent</code>, la carpeta del paquete instalado. Así se encuentra sin saber dónde está el entorno.</p></dd>
-  <dt>55</dt>
+  <dt>61</dt>
   <dd><p><code>folder.iterdir()</code> recorre lo que hay en la carpeta (sin entrar en subcarpetas) y <code>f.suffix</code> es la extensión con su punto. <code>in (".so", ".pyd", ".dll")</code> la compara con una tupla. Una sola línea sirve para Linux y Windows.</p></dd>
-  <dt>56</dt>
+  <dt>62</dt>
   <dd>
     <p>Una comprensión con <strong>dos <code>for</code></strong>, que se leen en el mismo orden que si estuvieran anidados:</p>
     <figure class="code"><pre><code>args = []
@@ -126,8 +141,8 @@ for f in found:
 
 <h2>4. <code>build()</code>: lanzar PyInstaller</h2>
 <figure class="code">
-<figcaption>líneas 59–76</figcaption>
-<pre data-start="59"><code>def build(model: Path) -&gt; None:
+<figcaption>líneas 65–82</figcaption>
+<pre data-start="65"><code>def build(model: Path) -&gt; None:
     entry = BUILD / "album.py"  # PyInstaller necesita un script; el código está en el paquete
     entry.parent.mkdir(exist_ok=True)
     entry.write_text("from photosearch.launcher import main\n\nmain()\n", encoding="utf-8")
@@ -147,51 +162,120 @@ for f in found:
     )</code></pre>
 </figure>
 <dl class="lines">
-  <dt>61</dt>
+  <dt>67</dt>
   <dd><p><code>entry.parent.mkdir(exist_ok=True)</code> crea <code>build/</code> si no existe. Sin <code>parents=True</code>, la carpeta de encima (la raíz del proyecto) tiene que existir, y existe.</p></dd>
-  <dt>62</dt>
+  <dt>68</dt>
   <dd><p><code>write_text</code> crea o sobrescribe el fichero entero de una vez. Se indica <code>encoding="utf-8"</code> siempre: en Windows, sin él, Python podría usar la codificación del sistema (cp1252).</p></dd>
-  <dt>63–76</dt>
+  <dt>69–82</dt>
   <dd>
     <p><code>subprocess.run</code> lanza otro programa y espera a que termine. Recibe la orden como <strong>lista</strong>, un argumento por elemento: no pasa por un intérprete de órdenes, así que los espacios o comillas de una ruta no rompen nada.</p>
     <p><code>sys.executable, "-m", "PyInstaller"</code> ejecuta PyInstaller con <strong>el mismo Python</strong> que ejecuta este script, el del entorno de uv. Escribir solo <code>pyinstaller</code> dependería de qué haya en el <code>PATH</code>.</p>
     <p>Varios argumentos por línea (<code>"--distpath", str(DIST), …</code>) agrupan cada opción con su valor para leerlo mejor; a Python le da igual.</p>
   </dd>
-  <dt>73</dt>
+  <dt>79</dt>
   <dd><p><code>*torchvision_libraries()</code> <strong>desempaqueta</strong> la lista que devuelve la función dentro de esta lista: sus elementos quedan sueltos, al mismo nivel que los demás. Sin el <code>*</code>, la lista entera sería un solo elemento, y <code>subprocess</code> daría error.</p></dd>
-  <dt>75</dt>
+  <dt>81</dt>
   <dd><p><code>check=True</code>: si PyInstaller termina con un código distinto de 0, <code>run</code> lanza <code>CalledProcessError</code> y el script se para. Sin él, seguiría como si nada.</p></dd>
 </dl>
 
-<h2>5. <code>finish()</code>: ficheros, prueba y zip</h2>
+<h2>5. <code>licenses()</code>: leer los metadatos de las bibliotecas</h2>
 <figure class="code">
-<figcaption>líneas 79–86</figcaption>
-<pre data-start="79"><code>def finish() -&gt; None:
+<figcaption>líneas 85–106</figcaption>
+<pre data-start="85"><code>def licenses() -&gt; None:
+    """MIT, BSD y Apache piden que cada copia lleve su aviso: se copian los de todo lo que va dentro."""
+    folder = APP / "licencias"
+    folder.mkdir(parents=True, exist_ok=True)
+    index = ["Licencias de lo que lleva el álbum. El propio álbum: LICENSE.txt, en la carpeta de arriba.", ""]
+    for dist in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
+        name = dist.metadata["Name"]
+        if name.lower() in BUILD_ONLY or name == "probando-embeddinggemma-2":  # PyInstaller no va dentro; el álbum ya está en LICENSE.txt
+            continue
+        kind = dist.metadata.get("License-Expression") or dist.metadata.get("License") or "ver sus ficheros"
+        index.append(f"{name} {dist.version}: {kind.splitlines()[0]}")
+        for file in dist.files or []:
+            if LICENSE_FILE.search(file.name) and file.suffix != ".py":
+                target = folder / name / file  # con su ruta: torch trae muchos LICENSE de terceros
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(file.locate(), target)
+    python = sorted((p for p in Path(sys.base_prefix).rglob("LICENSE.txt") if "site-packages" not in p.parts), key=lambda p: len(p.parts))
+    for source, target in [(STATIC / "LICENSE-lucide.txt", "Lucide.txt"), (STATIC / "fonts" / "OFL.txt", "Inter.txt"), *[(p, "Python.txt") for p in python[:1]]]:
+        shutil.copy(source, folder / target)
+    index += ["", "Python: Python.txt (o https://docs.python.org/3/license.html) · Lucide: Lucide.txt · Inter: Inter.txt",
+              f"Modelo {MODEL_ID}: Apache-2.0; su ficha está en _internal/modelo/README.md"]
+    (folder / "LEEME.txt").write_text("\n".join(index) + "\n", encoding="utf-8-sig")</code></pre>
+</figure>
+<dl class="lines">
+  <dt>88</dt>
+  <dd><p><code>parents=True</code> crea también las carpetas de encima que falten. Aquí <code>APP</code> ya existe, pero así la función se puede probar sola, con <code>APP</code> apuntando a una carpeta temporal.</p></dd>
+  <dt>90</dt>
+  <dd>
+    <p><code>metadata.distributions()</code> recorre las <em>distribuciones</em> instaladas: lo que se instala con <code>uv</code> o <code>pip</code>, cada una con su carpeta <code>*.dist-info</code> de metadatos.</p>
+    <p><code>sorted(…, key=lambda d: …)</code> ordena según lo que devuelve la función <code>key</code> para cada elemento: el nombre en minúsculas, para que «Jinja2» no vaya antes que «anyio». Una <code>lambda</code> es una función de una sola expresión, sin nombre.</p>
+  </dd>
+  <dt>91</dt>
+  <dd><p><code>dist.metadata</code> se comporta como un diccionario con los campos del fichero <code>METADATA</code>: <code>"Name"</code>, <code>"Version"</code>, <code>"License"</code>…</p></dd>
+  <dt>92–93</dt>
+  <dd><p><code>continue</code> salta al siguiente elemento del bucle sin hacer el resto. Es otra forma de retorno temprano, dentro de un bucle.</p></dd>
+  <dt>94</dt>
+  <dd><p>Una cadena de <code>or</code>: el primer valor que no sea falso. <code>License-Expression</code> es el campo moderno (una expresión SPDX como <code>BSD-3-Clause</code>); los paquetes antiguos usan <code>License</code>, a veces con el texto entero; y algunos no rellenan ninguno.</p></dd>
+  <dt>95</dt>
+  <dd><p><code>kind.splitlines()[0]</code> se queda con la primera línea: SciPy, por ejemplo, mete en <code>License</code> el aviso completo, de muchas líneas.</p></dd>
+  <dt>96</dt>
+  <dd><p><code>dist.files</code> es la lista de ficheros instalados, como rutas relativas, o <code>None</code> si el paquete no la guardó. <code>or []</code> evita el <code>TypeError</code> de recorrer <code>None</code>.</p></dd>
+  <dt>97</dt>
+  <dd><p><code>search</code> busca la expresión en cualquier parte del nombre: vale para <code>LICENSE</code>, <code>LICENSE.txt</code> o <code>LICENSE_MIT</code>. Se descartan los <code>.py</code>, porque hay módulos que se llaman, por ejemplo, <code>license.py</code>.</p></dd>
+  <dt>98</dt>
+  <dd><p><code>folder / name / file</code>: <code>file</code> es una ruta relativa (<code>torch-2.14.1.dist-info/licenses/LICENSE</code>), así que se conserva su camino. Si se usara solo <code>file.name</code>, los muchos <code>LICENSE</code> de PyTorch se pisarían unos a otros.</p></dd>
+  <dt>100</dt>
+  <dd><p><code>file.locate()</code> da la ruta real del fichero en el disco, dentro del entorno.</p></dd>
+  <dt>101</dt>
+  <dd>
+    <p>La licencia de Python, <code>LICENSE.txt</code>, no está en el mismo sitio en todos los sistemas: en Linux, en <code>lib/python3.13/</code>; en Windows, depende de cómo se instaló. Así que se busca en toda la instalación (<code>sys.base_prefix</code>) con <code>rglob</code>, quitando las de <code>site-packages</code>, que son de bibliotecas, y se ordena por profundidad (<code>len(p.parts)</code>): la primera es la más cercana a la raíz.</p>
+    <p>Los paréntesis de <code>sorted((p for p in …), key=…)</code> son una expresión generadora, como en <code>main()</code>. Aquí lleva paréntesis propios porque no es el único argumento.</p>
+  </dd>
+  <dt>102–103</dt>
+  <dd>
+    <p>Un bucle sobre una lista de tuplas que se <strong>desempaquetan</strong> en dos variables, <code>source</code> y <code>target</code>, en cada vuelta.</p>
+    <p><code>*[(p, "Python.txt") for p in python[:1]]</code> añade la de Python solo si se ha encontrado: <code>python[:1]</code> es una lista con el primer elemento, o vacía si no hay ninguno, y a diferencia de <code>python[0]</code> nunca da <code>IndexError</code>. Si faltara, el índice remite a la web de Python: mejor eso que parar la generación en el PC de otra persona.</p>
+  </dd>
+  <dt>104–105</dt>
+  <dd><p><code>index += [...]</code> añade varios elementos a la lista (como <code>extend</code>). La expresión sigue en la línea siguiente sin <code>\</code>, porque está dentro de corchetes.</p></dd>
+  <dt>106</dt>
+  <dd><p><code>"\n".join(index)</code> une las líneas con saltos de línea, y se añade uno al final, como en cualquier fichero de texto.</p></dd>
+</dl>
+
+<h2>6. <code>finish()</code>: ficheros, prueba y zip</h2>
+<figure class="code">
+<figcaption>líneas 109–117</figcaption>
+<pre data-start="109"><code>def finish() -&gt; None:
     (APP / "fotos").mkdir(exist_ok=True)
     (APP / "LEEME.txt").write_text(README, encoding="utf-8-sig")  # con BOM: el Bloc de notas antiguo lo lee bien
     shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
+    licenses()
     print("\nComprobando el ejecutable…", flush=True)  # sin flush saldría después de lo que escribe el ejecutable
     subprocess.run([str(EXE), "--comprobar"], check=True)
     print("Comprimiendo (unos minutos)…", flush=True)
     shutil.make_archive(str(DIST / NAME), "zip", DIST, NAME)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>81</dt>
+  <dt>111</dt>
   <dd><p><code>"utf-8-sig"</code> es UTF-8 con BOM: tres bytes (<code>EF BB BF</code>) al principio del fichero que marcan la codificación. Al leer con <code>"utf-8-sig"</code>, Python los quita si están. Con <code>"utf-8"</code> normal no se escriben.</p></dd>
-  <dt>82</dt>
+  <dt>112</dt>
   <dd><p><code>shutil.copy(origen, destino)</code> copia el contenido de un fichero. Se renombra a <code>LICENSE.txt</code> para que Windows lo abra con doble clic.</p></dd>
-  <dt>83</dt>
-  <dd><p><code>print(…, flush=True)</code> escribe en pantalla ya. Cuando la salida no va a una terminal, Python la guarda en un búfer y la escribe a trozos, mientras que el programa que se lanza en la línea 84 escribe directamente. Sin <code>flush</code>, «Comprobando el ejecutable…» podría salir después de lo que escribe el ejecutable.</p></dd>
-  <dt>84</dt>
+  <dt>113</dt>
+  <dd><p>Las licencias van antes de la prueba y del zip, para que entren en él.</p></dd>
+  <dt>114</dt>
+  <dd><p><code>print(…, flush=True)</code> escribe en pantalla ya. Cuando la salida no va a una terminal, Python la guarda en un búfer y la escribe a trozos, mientras que el programa que se lanza en la línea 115 escribe directamente. Sin <code>flush</code>, «Comprobando el ejecutable…» podría salir después de lo que escribe el ejecutable.</p></dd>
+  <dt>115</dt>
   <dd><p>Aquí la orden es <code>[str(EXE), "--comprobar"]</code>: el propio ejecutable, que llama a <code>check()</code> de <code>launcher.py</code>. Con <code>check=True</code>, una comprobación fallida para el script antes de comprimir.</p></dd>
-  <dt>86</dt>
+  <dt>117</dt>
   <dd><p><code>shutil.make_archive(nombre, "zip", raíz, carpeta)</code> crea <code>nombre.zip</code> (añade la extensión solo) con <code>carpeta</code> dentro, tomando las rutas desde <code>raíz</code>. Así, al descomprimir, sale la carpeta <code>Album_fotos_gemma2/</code> entera, y no sus ficheros sueltos.</p></dd>
 </dl>
 
-<h2>6. <code>main()</code>: el orden de todo</h2>
+<h2>7. <code>main()</code>: el orden de todo</h2>
 <figure class="code">
-<figcaption>líneas 89–100</figcaption>
-<pre data-start="89"><code>def main() -&gt; None:
+<figcaption>líneas 120–131</figcaption>
+<pre data-start="120"><code>def main() -&gt; None:
     print(f"Modelo {MODEL_ID} (versión {MODEL_REVISION[:7]})…", flush=True)
     model = Path(snapshot_download(MODEL_ID, revision=MODEL_REVISION))  # la primera vez lo descarga, 1,5 GB
     build(model)
@@ -205,46 +289,52 @@ if __name__ == "__main__":
     main()</code></pre>
 </figure>
 <dl class="lines">
-  <dt>90</dt>
+  <dt>121</dt>
   <dd><p><code>MODEL_REVISION[:7]</code>: los 7 primeros caracteres del hash, como los enseña git. Basta para reconocerlo.</p></dd>
-  <dt>91</dt>
+  <dt>122</dt>
   <dd><p><code>snapshot_download</code> devuelve la carpeta como cadena; <code>Path(…)</code> la convierte para pasarla a <code>build()</code>, cuya anotación pide un <code>Path</code>.</p></dd>
-  <dt>94</dt>
+  <dt>125</dt>
   <dd><p><code>sum(… for f in …)</code> suma una <strong>expresión generadora</strong>: como una comprensión, pero sin corchetes y sin crear la lista, va dando los valores uno a uno. <code>rglob("*")</code> recorre todo, subcarpetas incluidas; <code>is_file()</code> descarta las carpetas. Se divide por <code>1e9</code> (mil millones) para tener gigabytes.</p></dd>
-  <dt>95</dt>
+  <dt>126</dt>
   <dd><p><code>f"{size:.1f}"</code> da un decimal y <code>.replace(".", ",")</code> pone la coma española, porque es un mensaje para personas. Para algo serio se usaría el módulo <code>locale</code>, pero depende de la configuración del sistema.</p></dd>
 </dl>
 
 <h2>Qué pasaría si…</h2>
 <ul>
-  <li><strong>…se quita el <code>*</code> de la línea 73</strong>: <code>subprocess.run</code> recibiría una lista dentro de la lista y lanzaría <code>TypeError</code> antes de arrancar PyInstaller.</li>
+  <li><strong>…se quita el <code>*</code> de la línea 79</strong>: <code>subprocess.run</code> recibiría una lista dentro de la lista y lanzaría <code>TypeError</code> antes de arrancar PyInstaller.</li>
   <li><strong>…se pone <code>":"</code> en vez de <code>os.pathsep</code></strong>: con PyInstaller 6 seguiría funcionando en Windows. Su código busca el único <code>:</code> que no va detrás de una letra de unidad, así que en <code>D:\…\modelo:modelo</code> se salta el de <code>D:</code>. Con PyInstaller 5 o anterior fallaría.</li>
-  <li><strong>…se quita <code>check=True</code> de la línea 84</strong>: un ejecutable roto se comprimiría igual, y el script terminaría con «Hecho».</li>
+  <li><strong>…se quita <code>check=True</code> de la línea 115</strong>: un ejecutable roto se comprimiría igual, y el script terminaría con «Hecho».</li>
   <li><strong>…se ejecuta dos veces seguidas</strong>: la segunda no descarga el modelo (ya está en la caché), y <code>--noconfirm --clean</code> rehace <code>dist/</code> y <code>build/</code> desde cero. <code>make_archive</code> sobrescribe el zip.</li>
-  <li><strong>…se ejecuta en Linux</strong>: todo funciona y sale <code>dist/Album_fotos_gemma2/Album_fotos_gemma2</code>, sin <code>.exe</code> (línea 28), un ejecutable de Linux.</li>
+  <li><strong>…se ejecuta en Linux</strong>: todo funciona y sale <code>dist/Album_fotos_gemma2/Album_fotos_gemma2</code>, sin <code>.exe</code> (línea 30), un ejecutable de Linux.</li>
 </ul>
 
 <h2>Resumen de Python en este fichero</h2>
 <div class="table-wrap">
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
-  <tr><td>Docstring de módulo y de función</td><td>1–11, 51</td></tr>
-  <tr><td>Rutas desde <code>__file__</code> y el operador <code>/</code> de <code>Path</code></td><td>24–28</td></tr>
-  <tr><td><code>sys.platform</code> y expresión condicional</td><td>28</td></tr>
-  <tr><td>f-string de varias líneas como plantilla</td><td>30–47</td></tr>
-  <tr><td>Importación dentro de una función</td><td>52</td></tr>
-  <tr><td>Comprensión de lista y comprensión con dos <code>for</code></td><td>55–56</td></tr>
-  <tr><td><code>os.pathsep</code></td><td>56, 69</td></tr>
-  <tr><td><code>write_text</code> con codificación</td><td>62, 81</td></tr>
-  <tr><td><code>subprocess.run</code> con lista y <code>check=True</code></td><td>63–76, 84</td></tr>
-  <tr><td><code>sys.executable -m</code></td><td>65</td></tr>
-  <tr><td>Desempaquetado con <code>*</code> dentro de una lista</td><td>73</td></tr>
-  <tr><td>UTF-8 con BOM (<code>utf-8-sig</code>)</td><td>81</td></tr>
-  <tr><td><code>shutil.copy</code> y <code>shutil.make_archive</code></td><td>82, 86</td></tr>
-  <tr><td><code>print(flush=True)</code></td><td>83, 85, 90</td></tr>
-  <tr><td>Rebanadas de cadenas</td><td>90</td></tr>
-  <tr><td><code>sum</code> con expresión generadora y <code>rglob</code></td><td>94</td></tr>
-  <tr><td><code>if __name__ == "__main__"</code></td><td>99–100</td></tr>
+  <tr><td>Docstring de módulo y de función</td><td>1–11, 57, 86</td></tr>
+  <tr><td>Rutas desde <code>__file__</code> y el operador <code>/</code> de <code>Path</code></td><td>26–30</td></tr>
+  <tr><td><code>sys.platform</code> y expresión condicional</td><td>30</td></tr>
+  <tr><td>f-string de varias líneas como plantilla</td><td>35–53</td></tr>
+  <tr><td>Importación dentro de una función</td><td>58</td></tr>
+  <tr><td>Comprensión de lista y comprensión con dos <code>for</code></td><td>61–62</td></tr>
+  <tr><td><code>os.pathsep</code></td><td>62, 75</td></tr>
+  <tr><td><code>write_text</code> con codificación</td><td>68, 106, 111</td></tr>
+  <tr><td><code>subprocess.run</code> con lista y <code>check=True</code></td><td>69–82, 115</td></tr>
+  <tr><td><code>sys.executable -m</code></td><td>71</td></tr>
+  <tr><td>Desempaquetado con <code>*</code> dentro de una lista</td><td>79</td></tr>
+  <tr><td>UTF-8 con BOM (<code>utf-8-sig</code>)</td><td>111</td></tr>
+  <tr><td><code>shutil.copy</code> y <code>shutil.make_archive</code></td><td>100, 103, 112, 117</td></tr>
+  <tr><td><code>print(flush=True)</code></td><td>114, 116, 121</td></tr>
+  <tr><td>Conjunto (<code>set</code>) para preguntar <code>in</code></td><td>32, 92</td></tr>
+  <tr><td>Expresiones regulares (<code>re.compile</code>, <code>search</code>)</td><td>33, 97</td></tr>
+  <tr><td>Metadatos de las bibliotecas (<code>importlib.metadata</code>)</td><td>90–100</td></tr>
+  <tr><td><code>sorted</code> con <code>key</code> y <code>lambda</code></td><td>90</td></tr>
+  <tr><td><code>continue</code> en un bucle</td><td>92–93</td></tr>
+  <tr><td>Desempaquetado de tuplas en un <code>for</code></td><td>102</td></tr>
+  <tr><td>Rebanadas de cadenas</td><td>121</td></tr>
+  <tr><td><code>sum</code> con expresión generadora y <code>rglob</code></td><td>125</td></tr>
+  <tr><td><code>if __name__ == "__main__"</code></td><td>130–131</td></tr>
 </table>
 </div>
 

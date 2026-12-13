@@ -77,7 +77,7 @@
     &lt;symbol id="i-sparkles" viewBox="0 0 24 24"&gt;&lt;path d="M9.9 15.5a2 2 0 0 0-1.4-1.4l-6.1-1.6a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/&gt;&lt;/symbol&gt;
   &lt;/svg&gt;</code></pre>
 </figure>
-<p>Los iconos son <strong>SVG</strong>, dibujos vectoriales escritos como texto: se ven nítidos a cualquier tamaño y no hacen falta ficheros de imagen. Son de <a href="https://lucide.dev">Lucide</a>, una colección libre (licencia ISC, que solo pide conservar el aviso).</p>
+<p>Los iconos son <strong>SVG</strong>, dibujos vectoriales escritos como texto: se ven nítidos a cualquier tamaño y no hacen falta ficheros de imagen. Son de <a href="https://lucide.dev">Lucide</a>, una colección libre (licencia ISC, que solo pide conservar el aviso). El aviso está en <code>static/LICENSE-lucide.txt</code>, que también viaja en la carpeta <code>licencias</code> del ejecutable.</p>
 <ul>
   <li>Cada icono se define una sola vez como <code>&lt;symbol id="i-…"&gt;</code> dentro de un <code>&lt;svg hidden&gt;</code> que no se ve. Después, en cualquier sitio, <code>&lt;svg&gt;&lt;use href="#i-search"/&gt;&lt;/svg&gt;</code> lo pinta. Es como una función: se define una vez y se llama muchas.</li>
   <li><code>viewBox="0 0 24 24"</code> dice que el dibujo está pensado en una cuadrícula de 24×24; el CSS decide el tamaño real.</li>

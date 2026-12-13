@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">scripts/build_exe.py · 100 líneas</p>
+<p class="crumb">scripts/build_exe.py · 131 líneas</p>
 <h1><code>build_exe.py</code></h1>
 <p class="lede">Fabrica el ejecutable de Windows: descarga la versión fijada del modelo, lo empaqueta todo con PyInstaller, añade las instrucciones, prueba el resultado y lo comprime en un zip listo para repartir.</p>
 <ul class="tags"><li>PyInstaller</li><li>empaquetar</li><li>modelo dentro</li><li>prueba de humo</li><li>Windows</li></ul>
@@ -30,7 +30,7 @@
 <ol class="steps">
   <li>Descargar el modelo en la versión <code>MODEL_REVISION</code> (1,5 GB; la segunda vez sale de la caché).</li>
   <li>Llamar a PyInstaller, que junta Python, las bibliotecas, la web y el modelo en <code>dist/Album_fotos_gemma2/</code>.</li>
-  <li>Añadir la carpeta <code>fotos/</code>, el <code>LEEME.txt</code> y la licencia.</li>
+  <li>Añadir la carpeta <code>fotos/</code>, el <code>LEEME.txt</code>, la licencia del álbum y la carpeta <code>licencias/</code> con las de todo lo que lleva dentro.</li>
   <li>Ejecutar el <code>.exe</code> recién hecho con <code>--comprobar</code>: si falta algo, se sabe ahora.</li>
   <li>Comprimir la carpeta en <code>dist/Album_fotos_gemma2.zip</code>.</li>
 </ol>
@@ -39,8 +39,8 @@
 
 <h3>Cabecera y constantes</h3>
 <figure class="code">
-<figcaption>líneas 1–28</figcaption>
-<pre data-start="1" data-hl="21"><code>"""Genera el ejecutable de Windows: dist/Album_fotos_gemma2/ y dist/Album_fotos_gemma2.zip.
+<figcaption>líneas 1–33</figcaption>
+<pre data-start="1" data-hl="23"><code>"""Genera el ejecutable de Windows: dist/Album_fotos_gemma2/ y dist/Album_fotos_gemma2.zip.
 
 En Windows, en la carpeta del proyecto:
 
@@ -53,9 +53,11 @@ sistema: en Linux sale un ejecutable de Linux, que sirve para probar.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
+from importlib import metadata
 from pathlib import Path
 
 from huggingface_hub import snapshot_download
@@ -67,15 +69,18 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 APP = DIST / NAME
-EXE = APP / (NAME + (".exe" if sys.platform == "win32" else ""))</code></pre>
+EXE = APP / (NAME + (".exe" if sys.platform == "win32" else ""))
+STATIC = ROOT / "src" / "photosearch" / "static"
+BUILD_ONLY = {"pyinstaller", "pyinstaller-hooks-contrib", "altgraph", "pefile", "pywin32-ctypes", "macholib"}
+LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)</code></pre>
 </figure>
 <p>El docstring explica la decisión más importante: en Windows, el PyTorch que se instala desde PyPI es solo para el procesador. En Linux, el de PyPI lleva CUDA y pesa varios gigas más. Para un PC familiar sin tarjeta NVIDIA es justo lo que hace falta: el álbum calcula en el procesador (más lento, ver <a href="conceptos.html">Conceptos, §7</a>) y busca igual de bien.</p>
-<p>La línea 21 importa el nombre y la versión del modelo de <code>embedder.py</code>, en lugar de repetirlos. Así el modelo que va dentro del ejecutable es siempre el mismo que usa la aplicación.</p>
+<p>La línea 23 importa el nombre y la versión del modelo de <code>embedder.py</code>, en lugar de repetirlos. Así el modelo que va dentro del ejecutable es siempre el mismo que usa la aplicación. Las líneas 31–33 son para las licencias, que se explican más abajo.</p>
 
 <h3>Las instrucciones para la familia</h3>
 <figure class="code">
-<figcaption>líneas 30–47</figcaption>
-<pre data-start="30"><code>README = f"""ÁLBUM DE FOTOS · Probando EmbeddingGemma 2
+<figcaption>líneas 35–53</figcaption>
+<pre data-start="35"><code>README = f"""ÁLBUM DE FOTOS · Probando EmbeddingGemma 2
 
 Busca en tus fotos escribiendo lo que quieres ver: «un perro en la playa», «la tarta de
 cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
@@ -92,6 +97,7 @@ firmado. Pulsa «Más información» y luego «Ejecutar de todas formas».
 
 No saques {NAME}.exe de esta carpeta: necesita la carpeta «_internal» que tiene al lado.
 Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
+Las licencias de los programas que lleva dentro están en la carpeta «licencias».
 """</code></pre>
 </figure>
 <p>Se escriben pensando en alguien que no sabe nada del proyecto: qué hace, dónde van las fotos, cuánto tarda la primera vez y cómo se apaga. Incluyen dos avisos que evitan sustos:</p>
@@ -103,8 +109,8 @@ Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
 
 <h3>Lo que PyInstaller no encuentra solo</h3>
 <figure class="code">
-<figcaption>líneas 50–56</figcaption>
-<pre data-start="50"><code>def torchvision_libraries() -&gt; list[str]:
+<figcaption>líneas 56–62</figcaption>
+<pre data-start="56"><code>def torchvision_libraries() -&gt; list[str]:
     """Desde la 0.29, la parte compilada de torchvision se llama _C_stable y la receta de PyInstaller no la ve."""
     import torchvision
 
@@ -120,8 +126,8 @@ Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
 
 <h3>Llamar a PyInstaller</h3>
 <figure class="code">
-<figcaption>líneas 59–76</figcaption>
-<pre data-start="59"><code>def build(model: Path) -&gt; None:
+<figcaption>líneas 65–82</figcaption>
+<pre data-start="65"><code>def build(model: Path) -&gt; None:
     entry = BUILD / "album.py"  # PyInstaller necesita un script; el código está en el paquete
     entry.parent.mkdir(exist_ok=True)
     entry.write_text("from photosearch.launcher import main\n\nmain()\n", encoding="utf-8")
@@ -156,24 +162,55 @@ Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
 </div>
 <p>No se usa <code>--onefile</code>. Con esa opción, todo va en un solo <code>.exe</code>, pero cada vez que se abre tiene que descomprimir 2 GB en una carpeta temporal antes de arrancar. En modo carpeta (el de por defecto) arranca enseguida, y el zip hace de «un solo fichero» para repartirlo.</p>
 
+<h3>Las licencias de lo que va dentro</h3>
+<figure class="code">
+<figcaption>líneas 85–106</figcaption>
+<pre data-start="85"><code>def licenses() -&gt; None:
+    """MIT, BSD y Apache piden que cada copia lleve su aviso: se copian los de todo lo que va dentro."""
+    folder = APP / "licencias"
+    folder.mkdir(parents=True, exist_ok=True)
+    index = ["Licencias de lo que lleva el álbum. El propio álbum: LICENSE.txt, en la carpeta de arriba.", ""]
+    for dist in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
+        name = dist.metadata["Name"]
+        if name.lower() in BUILD_ONLY or name == "probando-embeddinggemma-2":  # PyInstaller no va dentro; el álbum ya está en LICENSE.txt
+            continue
+        kind = dist.metadata.get("License-Expression") or dist.metadata.get("License") or "ver sus ficheros"
+        index.append(f"{name} {dist.version}: {kind.splitlines()[0]}")
+        for file in dist.files or []:
+            if LICENSE_FILE.search(file.name) and file.suffix != ".py":
+                target = folder / name / file  # con su ruta: torch trae muchos LICENSE de terceros
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(file.locate(), target)
+    python = sorted((p for p in Path(sys.base_prefix).rglob("LICENSE.txt") if "site-packages" not in p.parts), key=lambda p: len(p.parts))
+    for source, target in [(STATIC / "LICENSE-lucide.txt", "Lucide.txt"), (STATIC / "fonts" / "OFL.txt", "Inter.txt"), *[(p, "Python.txt") for p in python[:1]]]:
+        shutil.copy(source, folder / target)
+    index += ["", "Python: Python.txt (o https://docs.python.org/3/license.html) · Lucide: Lucide.txt · Inter: Inter.txt",
+              f"Modelo {MODEL_ID}: Apache-2.0; su ficha está en _internal/modelo/README.md"]
+    (folder / "LEEME.txt").write_text("\n".join(index) + "\n", encoding="utf-8-sig")</code></pre>
+</figure>
+<p>El zip no lleva solo el código del álbum: lleva Python, PyTorch, transformers, FastAPI, Pillow y unas setenta bibliotecas más, y el modelo. Casi todas usan licencias MIT, BSD o Apache 2.0, que dejan copiarlas y repartirlas con una condición: que cada copia lleve su aviso de copyright y el texto de la licencia. Al repartir el zip, quien lo reparte se compromete a cumplirlo.</p>
+<p>Copiarlas a mano sería imposible de mantener. Cada biblioteca instalada trae sus <strong>metadatos</strong>: su nombre, su versión, su licencia y la lista de sus ficheros. <code>importlib.metadata</code> los lee, así que la función recorre todas, copia los ficheros que se llamen <code>LICENSE</code>, <code>COPYING</code> o <code>NOTICE</code> a <code>licencias/&lt;biblioteca&gt;/</code> y escribe un <code>LEEME.txt</code> con una línea por biblioteca («torch 2.14.1: Apache-2.0 AND BSD-3-Clause AND…»). Después añade tres que no son bibliotecas de Python: la de Python, la de los iconos de Lucide y la de la fuente Inter. El modelo ya lleva su ficha, con su licencia Apache 2.0, en <code>_internal/modelo/README.md</code>.</p>
+<p>Salen unos 2 MB, casi la mitad de PyTorch, que incluye las licencias de todo el código de terceros que lleva dentro. Se saltan PyInstaller y sus ayudantes (<code>BUILD_ONLY</code>), que solo sirven para empaquetar y no van dentro. En cambio, puede colarse alguna biblioteca del entorno que el ejecutable no usa, como <code>rich</code>: sobra, pero no hace daño, y es mejor que quedarse corto.</p>
+
 <h3>Rematar, probar y comprimir</h3>
 <figure class="code">
-<figcaption>líneas 79–86</figcaption>
-<pre data-start="79" data-hl="84"><code>def finish() -&gt; None:
+<figcaption>líneas 109–117</figcaption>
+<pre data-start="109" data-hl="115"><code>def finish() -&gt; None:
     (APP / "fotos").mkdir(exist_ok=True)
     (APP / "LEEME.txt").write_text(README, encoding="utf-8-sig")  # con BOM: el Bloc de notas antiguo lo lee bien
     shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
+    licenses()
     print("\nComprobando el ejecutable…", flush=True)  # sin flush saldría después de lo que escribe el ejecutable
     subprocess.run([str(EXE), "--comprobar"], check=True)
     print("Comprimiendo (unos minutos)…", flush=True)
     shutil.make_archive(str(DIST / NAME), "zip", DIST, NAME)</code></pre>
 </figure>
-<p>El <code>LEEME.txt</code> se guarda en UTF-8 con BOM, una marca al principio del fichero que le dice al Bloc de notas que es UTF-8. Sin ella, las versiones antiguas enseñarían «Ã¡lbum» en lugar de «álbum». La línea 84 es la prueba de humo: si el ejecutable falla, <code>check=True</code> para el script con un error y no se llega a comprimir nada roto.</p>
+<p>El <code>LEEME.txt</code> se guarda en UTF-8 con BOM, una marca al principio del fichero que le dice al Bloc de notas que es UTF-8. Sin ella, las versiones antiguas enseñarían «Ã¡lbum» en lugar de «álbum». La línea 115 es la prueba de humo: si el ejecutable falla, <code>check=True</code> para el script con un error y no se llega a comprimir nada roto.</p>
 
 <h3>El programa principal</h3>
 <figure class="code">
-<figcaption>líneas 89–100</figcaption>
-<pre data-start="89"><code>def main() -&gt; None:
+<figcaption>líneas 120–131</figcaption>
+<pre data-start="120"><code>def main() -&gt; None:
     print(f"Modelo {MODEL_ID} (versión {MODEL_REVISION[:7]})…", flush=True)
     model = Path(snapshot_download(MODEL_ID, revision=MODEL_REVISION))  # la primera vez lo descarga, 1,5 GB
     build(model)
@@ -206,6 +243,7 @@ if __name__ == "__main__":
 
 <h2>Para pensar</h2>
 <ul>
+  <li>La carpeta <code>licencias/</code> sale de las bibliotecas instaladas en el entorno donde se genera. ¿Por qué podría colarse alguna que no va dentro del ejecutable? ¿Cómo sabrías cuáles mete PyInstaller de verdad? (Pista: mira <code>build/pyinstaller/</code>.)</li>
   <li>El modelo ocupa 1,5 GB de los 2,2 GB. ¿Qué ganarías y qué perderías si el ejecutable lo descargara la primera vez? Piensa en un PC sin internet y en qué pasaría si Google publicara otra versión.</li>
   <li>La comprobación se hace en el PC que genera el ejecutable, que puede tener cosas instaladas que el de la familia no tiene. ¿Qué fallos no detectaría? (Pista: bibliotecas de Windows como las de Visual C++.) ¿Cómo lo probarías de verdad?</li>
   <li>El zip pesa más de 1 GB porque los pesos de un modelo casi no se comprimen. ¿Por qué un fichero de números en coma flotante se comprime tan mal y un fichero de texto tan bien?</li>

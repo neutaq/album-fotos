@@ -120,7 +120,7 @@ Para usar el álbum en un PC con Windows sin instalar Python ni nada más, hay u
 uv run --group exe scripts/build_exe.py
 ```
 
-Tarda unos minutos (la primera vez descarga el modelo) y deja en `dist/` la carpeta `Album_fotos_gemma2` (unos 2,2 GB) y su zip. Antes de comprimir, el script ejecuta el programa con `--comprobar` para asegurarse de que carga el modelo, sqlite-vec y busca bien.
+Tarda unos minutos (la primera vez descarga el modelo) y deja en `dist/` la carpeta `Album_fotos_gemma2` (unos 2,2 GB) y su zip. Lleva también una carpeta `licencias` con los avisos de todas las bibliotecas que van dentro, de Python, del modelo, de los iconos y de la fuente. Antes de comprimir, el script ejecuta el programa con `--comprobar` para asegurarse de que carga el modelo, sqlite-vec y busca bien.
 
 Para usarlo, se descomprime el zip en una carpeta con permiso de escritura (por ejemplo, Documentos), se copian las fotos en `fotos` y se hace doble clic en `Album_fotos_gemma2.exe`: se abre una ventana negra y, al poco, el navegador. La primera vez hay que pulsar «Actualizar fotos». Para apagarlo, se cierra la ventana negra. El `LEEME.txt` de la carpeta lo explica para quien no conoce el proyecto, incluido el aviso «Windows protegió su PC» que sale por no estar firmado.
 
@@ -200,7 +200,7 @@ Sin tarjeta gráfica todo va unas 65 veces más lento, y cada vez que se dobla e
 - **Modelo:** [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), de Google (licencia Apache 2.0). No viene en el repositorio: se descarga al usarlo por primera vez, siempre en la misma versión. El ejecutable de Windows sí lo lleva dentro.
 - **Búsqueda vectorial:** [sqlite-vec](https://github.com/asg017/sqlite-vec), de Alex Garcia (licencias MIT y Apache 2.0).
 - **Fotos de ejemplo:** [Unsplash](https://unsplash.com/license), descargadas desde [Lorem Picsum](https://picsum.photos).
-- **Web:** iconos de [Lucide](https://lucide.dev) (licencia ISC) y fuente [Inter](https://rsms.me/inter/) (SIL Open Font License; el texto está en `src/photosearch/static/fonts/OFL.txt`).
+- **Web:** iconos de [Lucide](https://lucide.dev) (licencia ISC; el texto está en `src/photosearch/static/LICENSE-lucide.txt`) y fuente [Inter](https://rsms.me/inter/) (SIL Open Font License; el texto está en `src/photosearch/static/fonts/OFL.txt`).
 
 ## Licencia
 

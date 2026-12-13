@@ -34,10 +34,10 @@ src/photosearch/
   app.py        Paso 4: API FastAPI y ficheros estáticos, con defensas de Host, Origin y tamaño de subida; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…; tokens = GET /api/tokens, ?tokens= en las búsquedas, POST /api/refresh?tokens=N (calcula un índice nuevo), ?all_indexes=false (solo el de partida, lo usa el modo normal) y POST /api/refresh/stop
   cli.py        comandos photosearch try | index | serve (--tokens en try e index)
   launcher.py   Paso 5: lo que ejecuta Album_fotos_gemma2.exe; prepare() (carpeta del .exe, modelo de _internal/modelo, sin internet), abre el navegador al arrancar; --comprobar = prueba de humo
-  static/       index.html, app.js, style.css y fonts/ (Inter, con su licencia OFL)
+  static/       index.html, app.js, style.css, LICENSE-lucide.txt (iconos, ISC) y fonts/ (Inter, con su licencia OFL)
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
 scripts/manual_pdf.py              genera explicacion/manual.pdf con Chromium (Playwright); el PDF no está en git
-scripts/build_exe.py               genera en Windows dist/Album_fotos_gemma2/ y su zip con PyInstaller (modelo dentro, LEEME.txt, --comprobar); build/ y dist/ no están en git
+scripts/build_exe.py               genera en Windows dist/Album_fotos_gemma2/ y su zip con PyInstaller (modelo dentro, LEEME.txt, licencias/ con los avisos de todas las bibliotecas sacados de importlib.metadata, --comprobar); build/ y dist/ no están en git
 scripts/readme_capturas.py         rehace docs/capturas/ con las fotos de ejemplo, en una carpeta temporal con su propio índice y servidor (puerto 8765)
 fotos/          fotos que se indexan, con subcarpetas; no está en git
 data/           photos.db y thumbs/<id>.jpg; se genera al indexar y no está en git

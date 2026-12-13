@@ -15,10 +15,11 @@
 **Aplicación** (`src/photosearch/`):
 
 - Python 3.13 (`.python-version`; el mínimo es 3.11) y gestión con [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`, backend `uv_build`).
-- IA: `sentence-transformers` + `transformers` + `torch` + `torchvision`, con el modelo `google/embeddinggemma-2` (768 dimensiones, bfloat16 en GPU y float32 en CPU). Tokens por imagen: 70 de partida (`VISION_TOKENS`); también 140, 280, 560 y 1120 (`TOKEN_OPTIONS`), cada uno con su propio índice.
+- IA: `sentence-transformers` + `transformers` + `torch` + `torchvision`, con el modelo `google/embeddinggemma-2` fijado a una versión (`MODEL_REVISION`; 768 dimensiones, bfloat16 en GPU y float32 en CPU). Tokens por imagen: 70 de partida (`VISION_TOKENS`); también 140, 280, 560 y 1120 (`TOKEN_OPTIONS`), cada uno con su propio índice.
 - Datos: SQLite (`sqlite3` de la biblioteca estándar) con la extensión `sqlite-vec` (tabla virtual `vec0`, distancia coseno).
 - Imágenes: Pillow + `pillow-heif`.
 - Servidor: FastAPI + uvicorn + `python-multipart`.
+- Ejecutable de Windows: PyInstaller (grupo de dependencias `exe` en `pyproject.toml`), en modo carpeta, con el modelo dentro y torch solo para procesador (el de PyPI en Windows).
 - Web: HTML, CSS y JavaScript sin frameworks ni paso de compilación (`src/photosearch/static/`). Iconos SVG de Lucide en línea (`<symbol>` + `<use>`) y fuente Inter local, sin CDN.
 
 **Manual** (`explicacion/`): HTML estático sin dependencias externas. Se abre con doble clic, sin servidor ni conexión.
@@ -27,14 +28,16 @@
 
 ```
 src/photosearch/
-  embedder.py   Paso 1: carga el modelo; embed_images() y embed_query()
+  embedder.py   Paso 1: carga el modelo (versión MODEL_REVISION, o la carpeta de PHOTOSEARCH_MODEL); embed_images() y embed_query()
   db.py         Paso 2: esquema (photos con path, taken_at y ratio = ancho/alto; una tabla vec0 vectors_<tokens> por índice; index_stats con la velocidad por tokens y dispositivo), add_photo() + add_vector(), search(), lecturas y árbol de carpetas (folder_tree, folder_photos)
   indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, rellena las proporciones que falten, pone al día todos los índices calculados (y uno nuevo con tokens=) por lotes de embedder.batch_size(), mide la velocidad y crea miniaturas; se puede parar con stop
   app.py        Paso 4: API FastAPI y ficheros estáticos, con defensas de Host, Origin y tamaño de subida; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…; tokens = GET /api/tokens, ?tokens= en las búsquedas, POST /api/refresh?tokens=N (calcula un índice nuevo), ?all_indexes=false (solo el de partida, lo usa el modo normal) y POST /api/refresh/stop
   cli.py        comandos photosearch try | index | serve (--tokens en try e index)
+  launcher.py   Paso 5: lo que ejecuta Album_fotos_gemma2.exe; prepare() (carpeta del .exe, modelo de _internal/modelo, sin internet), abre el navegador al arrancar; --comprobar = prueba de humo
   static/       index.html, app.js, style.css y fonts/ (Inter, con su licencia OFL)
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
 scripts/manual_pdf.py              genera explicacion/manual.pdf con Chromium (Playwright); el PDF no está en git
+scripts/build_exe.py               genera en Windows dist/Album_fotos_gemma2/ y su zip con PyInstaller (modelo dentro, LEEME.txt, --comprobar); build/ y dist/ no están en git
 scripts/readme_capturas.py         rehace docs/capturas/ con las fotos de ejemplo, en una carpeta temporal con su propio índice y servidor (puerto 8765)
 fotos/          fotos que se indexan, con subcarpetas; no está en git
 data/           photos.db y thumbs/<id>.jpg; se genera al indexar y no está en git
@@ -61,6 +64,8 @@ uv run photosearch index --tokens 280         # además, calcula el índice de 2
 uv run photosearch serve                      # http://127.0.0.1:8000
 uv run python -m photosearch.db               # prueba de db.py sin modelo
 uv run scripts/manual_pdf.py                  # explicacion/manual.pdf: el manual entero, con enlaces internos e índice
+uv run --group exe scripts/build_exe.py      # en Windows: el ejecutable y su zip en dist/
+uv run python -m photosearch.launcher --comprobar   # prueba de humo del lanzador (sin web)
 uv export --no-hashes --no-emit-project > /tmp/req.txt && uvx pip-audit --no-deps --disable-pip -r /tmp/req.txt   # vulnerabilidades conocidas
 uv run --with playwright scripts/readme_capturas.py   # docs/capturas/: las capturas del README, nunca con tus fotos
 ```
@@ -91,6 +96,8 @@ uv run --with playwright scripts/readme_capturas.py   # docs/capturas/: las capt
 - Seguridad del servidor: `TrustedHostMiddleware` solo acepta los `Host` de `LOCAL_HOSTS` (`127.0.0.1` y `localhost`), contra el DNS rebinding, y el middleware `same_origin` rechaza con 403 los `POST` con un `Origin` ajeno (CSRF). Si algún día se escucha en otra dirección (`--host`), hay que añadirla a `LOCAL_HOSTS`.
 - Lo que llega del navegador no es de fiar: las subidas se leen con límite (`MAX_UPLOAD`) y un fichero que Pillow no abre da 400, no 500. La web enseña el `detail` de los errores en la barra de estado.
 - Antes de publicar, revisa las dependencias con `pip-audit` (ver «Comandos»). Al actualizar, mejor la versión más antigua que ya trae el arreglo que una publicada hace pocos días.
+- El modelo va fijado con `MODEL_REVISION`: otra versión daría vectores que no casan con los guardados. Si se cambia, hay que reindexar todo.
+- Ejecutable: `launcher.py` pone las variables de entorno (`PHOTOSEARCH_MODEL`, `HF_HUB_OFFLINE`) en `prepare()` **antes** de importar la aplicación, porque `embedder.py` las lee al importarse; por eso importa `app`, `db` y `embedder` dentro de las funciones. Ante cualquier error enseña el motivo y espera a Intro (en Windows la ventana se cerraría); el `SystemExit` de uvicorn se convierte en `RuntimeError`. Se genera en Windows (PyInstaller no hace ejecutables para otro sistema); en Linux sale uno de Linux para probar. Si cambia el código, hay que volver a generarlo.
 - `DIMS` solo se define en `embedder.py`. Si cambia, hay que borrar `data/` y volver a indexar.
 - Un índice por número de tokens: los vectores de distintos tokens no se mezclan (cada índice tiene su escala de puntuaciones). El vector de un texto vale para cualquier índice. `index_stats` guarda la velocidad por `(tokens, device)`, porque la de la GPU no sirve para otro ordenador sin ella; la web la usa para estimar cuánto tardará un índice nuevo (exponente 1,25 entre opciones).
 - Lotes: `BATCH_SIZES` en la GPU (16, 16, 8, 4, 4 según los tokens) y de uno en uno en el procesador (`embedder.batch_size()`).

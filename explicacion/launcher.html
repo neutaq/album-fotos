@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>launcher.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/launcher.py · 106 líneas</p>
+<h1>Paso 5 · <code>launcher.py</code></h1>
+<p class="lede">Lo que pasa al hacer doble clic en <code>Album_fotos_gemma2.exe</code>: prepara la carpeta y el modelo, arranca la web, espera a que esté lista y abre el navegador. Si algo falla, lo dice y no cierra la ventana.</p>
+<ul class="tags"><li>ejecutable</li><li>PyInstaller</li><li>variables de entorno</li><li>sin conexión</li><li>hilos</li><li>prueba de humo</li></ul>
+
+<h2>Dónde encaja</h2>
+<p>Los pasos 1 a 4 forman la aplicación: el modelo (<a href="embedder.html"><code>embedder.py</code></a>), la base de datos (<a href="db.html"><code>db.py</code></a>), el indexador (<a href="indexer.html"><code>indexer.py</code></a>) y el servidor (<a href="app.html"><code>app.py</code></a>). Para usarla hace falta saber abrir una terminal y escribir <code>uv run photosearch serve</code>. El paso 5 es para quien no sabe ni quiere saberlo: una carpeta con un programa al que se le da doble clic.</p>
+<ul>
+  <li><strong>Lo usa</strong> el ejecutable de Windows. <a href="build-exe.html"><code>build_exe.py</code></a> escribe un script de una línea que llama a <code>main()</code> y PyInstaller lo convierte en <code>Album_fotos_gemma2.exe</code>.</li>
+  <li><strong>Usa</strong> <code>app.py</code> (el servidor), y en la comprobación <code>embedder.py</code> y <code>db.py</code>. Los importa <em>dentro</em> de las funciones, por un motivo que se verá en <code>prepare()</code>.</li>
+  <li><strong>No lo usa</strong> el comando <code>photosearch</code>: <code>serve</code> sigue en <a href="cli.html"><code>cli.py</code></a>, con sus opciones <code>--port</code> y <code>--data</code>.</li>
+</ul>
+<p>Así queda la carpeta que se reparte, dentro del zip:</p>
+<pre class="shell">Album_fotos_gemma2/
+  Album_fotos_gemma2.exe   el programa: un lanzador pequeño
+  _internal/               Python, PyTorch y las demás bibliotecas, la web (static/) y el modelo (modelo/)
+  fotos/                   aquí se copian las fotos (vacía)
+  data/                    la base de datos y las miniaturas (se crea la primera vez)
+  LEEME.txt                instrucciones para la familia
+  LICENSE.txt</pre>
+
+<div class="box info">
+  <span class="label">Qué es un ejecutable «congelado»</span>
+  <p>Windows no trae Python. PyInstaller junta en <code>_internal/</code> un intérprete de Python, todas las bibliotecas y los ficheros de datos, y pone delante un <code>.exe</code> que arranca ese Python y ejecuta el script. A ese programa se le llama <em>congelado</em> (<em>frozen</em>). El código es el mismo de siempre; lo que cambia son las rutas: el programa está en la carpeta del <code>.exe</code> y los datos que lleva dentro, en <code>_internal/</code>.</p>
+</div>
+
+<h2>Recorrido por el código</h2>
+
+<h3>Cabecera y constantes</h3>
+<figure class="code">
+<figcaption>líneas 1–20</figcaption>
+<pre data-start="1" data-hl="18"><code>"""Paso 5 · El ejecutable: arranca la web y abre el navegador.
+
+Es lo que hace Album_fotos_gemma2.exe al darle doble clic. Trabaja en la carpeta del
+ejecutable, donde están fotos/ y data/, y usa el modelo que lleva dentro, sin conexión.
+Cerrar la ventana apaga el servidor. Con --comprobar, carga todo, hace una búsqueda y sale.
+"""
+
+import json
+import os
+import socket
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+from urllib.request import urlopen
+
+HOST = "127.0.0.1"  # no «localhost»: en Windows puede ir primero a ::1, donde el servidor no escucha
+PORT = 8000
+URL = f"http://{HOST}:{PORT}"</code></pre>
+</figure>
+<p>Solo biblioteca estándar: <code>socket</code> para mirar el puerto, <code>threading</code> para esperar en paralelo, <code>webbrowser</code> para abrir el navegador predeterminado y <code>urlopen</code> para preguntar a un servidor que ya esté en marcha.</p>
+<p>La línea 18 usa <code>127.0.0.1</code> y no <code>localhost</code>. En Windows, <code>localhost</code> puede resolverse primero como <code>::1</code> (IPv6), donde el servidor no escucha, y el navegador tardaría en probar la otra dirección. Con la dirección escrita no hay nada que resolver. El puerto es el de siempre, 8000.</p>
+
+<h3><code>prepare()</code>: la carpeta y el modelo</h3>
+<figure class="code">
+<figcaption>líneas 23–29</figcaption>
+<pre data-start="23" data-hl="25-28"><code>def prepare() -&gt; None:
+    """Antes de importar la aplicación, que lee estas variables al cargarse."""
+    if getattr(sys, "frozen", False):  # dentro del ejecutable de PyInstaller
+        os.chdir(Path(sys.executable).parent)  # con un acceso directo, la carpeta de trabajo podría ser otra
+        os.environ["PHOTOSEARCH_MODEL"] = str(Path(sys._MEIPASS) / "modelo")
+        os.environ["HF_HUB_OFFLINE"] = "1"  # nada de internet: el modelo va dentro
+    Path("fotos").mkdir(exist_ok=True)</code></pre>
+</figure>
+<p>PyInstaller marca el programa congelado con <code>sys.frozen</code>. Solo en ese caso se hacen tres cosas:</p>
+<ol class="steps">
+  <li><strong>Trabajar en la carpeta del <code>.exe</code></strong>. Toda la aplicación usa rutas relativas (<code>fotos/</code>, <code>data/</code>), que dependen de la carpeta de trabajo. Al abrir el programa desde un acceso directo o desde otra ventana, la carpeta de trabajo podría ser otra, y el álbum buscaría las fotos donde no están.</li>
+  <li><strong>Usar el modelo que va dentro</strong>. <code>sys._MEIPASS</code> es la carpeta <code>_internal/</code>. <code>embedder.py</code> lee la variable <code>PHOTOSEARCH_MODEL</code> y carga el modelo de esa carpeta en vez de pedirlo a Hugging Face.</li>
+  <li><strong>Prohibir internet</strong>. Con <code>HF_HUB_OFFLINE=1</code>, las bibliotecas de Hugging Face no intentan comprobar si hay versiones nuevas. Sin conexión no se quedan esperando, y con conexión no se envía nada.</li>
+</ol>
+<p>Las variables de entorno se leen <strong>al importar</strong> los módulos (<code>MODEL_DIR</code> en <code>embedder.py</code>), así que <code>prepare()</code> tiene que ejecutarse antes de importar la aplicación. Por eso las importaciones de <code>app.py</code>, <code>embedder.py</code> y <code>db.py</code> están dentro de las funciones y no arriba del todo.</p>
+<p>Por último, crea <code>fotos/</code> si no existe, para que la primera vez la persona sepa dónde dejar las fotos. Esto pasa también fuera del ejecutable.</p>
+
+<div class="box ai">
+  <span class="label">Concepto de IA · el modelo viaja con la aplicación</span>
+  <p>Hay dos formas de repartir una aplicación con un modelo: que lo descargue la primera vez o llevarlo dentro. Descargarlo hace el zip pequeño, pero necesita conexión, puede fallar a mitad y, si el repositorio cambia, puede traer otra versión con vectores que no casan con los guardados. Llevarlo dentro ocupa 1,5 GB más, pero funciona siempre igual y sin red. Para un programa que va a usar la familia, sin nadie cerca que lo arregle, se eligió lo segundo. La versión que va dentro es la de <code>MODEL_REVISION</code>, la misma con la que se calcularon los vectores en el PC de desarrollo (ver <a href="conceptos.html">Conceptos, §14</a>).</p>
+</div>
+
+<h3>¿Ya está abierto? ¿El puerto está libre?</h3>
+<figure class="code">
+<figcaption>líneas 32–43</figcaption>
+<pre data-start="32"><code>def ours_running() -&gt; bool:
+    """¿Ya hay un álbum en marcha en el puerto? Pasa si se abre el ejecutable dos veces."""
+    try:
+        with urlopen(f"{URL}/api/tokens", timeout=2) as response:
+            return "options" in json.load(response)
+    except (OSError, ValueError):
+        return False
+
+
+def port_is_free() -&gt; bool:
+    with socket.socket() as sock:
+        return sock.connect_ex((HOST, PORT)) != 0  # nadie contesta: libre</code></pre>
+</figure>
+<p>Es fácil dar dos veces al doble clic, o abrir el álbum sin acordarse de que ya estaba abierto. El segundo programa no podría escuchar en el puerto 8000 porque ya está ocupado. Por eso se distinguen dos casos:</p>
+<ul>
+  <li><code>ours_running()</code> pide <code>/api/tokens</code>. Si contesta un JSON con <code>"options"</code>, es nuestro álbum: no hace falta arrancar otro, basta con abrir el navegador.</li>
+  <li><code>port_is_free()</code> intenta conectarse al puerto. Si alguien contesta y no es el álbum, es <strong>otro programa</strong>: no se puede arrancar, y hay que decirlo con claridad.</li>
+</ul>
+
+<h3>Abrir el navegador cuando esté listo</h3>
+<figure class="code">
+<figcaption>líneas 46–50</figcaption>
+<pre data-start="46"><code>def open_when_ready(server) -&gt; None:
+    while not server.started:  # uvicorn lo pone a True cuando el modelo ya está cargado y escucha
+        time.sleep(0.2)
+    print(f"\nListo: {URL}\nPara apagar el álbum, cierra esta ventana.\n")
+    webbrowser.open(URL)</code></pre>
+</figure>
+<p>El servidor tarda unos segundos en arrancar, sobre todo por cargar el modelo. Si el navegador se abriera enseguida, saldría un error de conexión. Esta función se ejecuta en otro hilo y mira cada 0,2 s si uvicorn ya ha terminado de arrancar (<code>server.started</code>). Cuando sí, escribe la dirección y abre el navegador.</p>
+
+<h3><code>serve()</code>: arrancar la web</h3>
+<figure class="code">
+<figcaption>líneas 53–71</figcaption>
+<pre data-start="53" data-hl="66-71"><code>def serve() -&gt; None:
+    if ours_running():
+        print("El álbum ya estaba abierto: abro el navegador.")
+        webbrowser.open(URL)
+        return
+    if not port_is_free():
+        raise RuntimeError(f"Otro programa está usando el puerto {PORT}. Ciérralo y vuelve a abrir el álbum.")
+
+    print("Cargando el álbum de fotos… La primera vez puede tardar un minuto.")
+    import uvicorn
+
+    from .app import app
+
+    server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT, log_level="warning"))
+    threading.Thread(target=open_when_ready, args=(server,), daemon=True).start()
+    try:
+        server.run()
+    except SystemExit:  # uvicorn sale así si la web no arranca, y main() no lo vería como un error
+        raise RuntimeError("la web no ha arrancado (el motivo está escrito arriba)") from None</code></pre>
+</figure>
+<p>Después de las dos comprobaciones, se importa la aplicación (ya con las variables de <code>prepare()</code> puestas) y se arranca uvicorn. Se usa <code>uvicorn.Server</code> en vez de <code>uvicorn.run()</code>, que es lo que hace <code>cli.py</code>, porque hace falta el objeto <code>server</code> para preguntarle si ya está listo. <code>log_level="warning"</code> quita el registro de cada petición: en la ventana negra solo quedan los mensajes que importan.</p>
+<p><code>server.run()</code> no vuelve mientras el servidor esté en marcha. Cerrar la ventana termina el proceso, y con él el servidor. Por eso el <code>LEEME.txt</code> dice «Para apagar el álbum, cierra la ventana negra».</p>
+
+<div class="box warn">
+  <span class="label">Un fallo encontrado al escribir esta página</span>
+  <p>Si la web no consigue arrancar, por ejemplo porque falta el modelo o porque la carpeta no deja escribir (un zip descomprimido en <code>Archivos de programa</code>), uvicorn no lanza una excepción normal: llama a <code>sys.exit(3)</code>. Eso es <code>SystemExit</code>, que no hereda de <code>Exception</code>, así que el <code>except</code> de <code>main()</code> no lo recogía y la ventana se cerraba de golpe, sin dejar leer el error. Las líneas 68–71 lo convierten en un <code>RuntimeError</code> con un mensaje en español. Se reprodujo antes de arreglarlo, con <code>PHOTOSEARCH_MODEL</code> apuntando a una carpeta que no existe (salía con código 3 y sin «Pulsa Intro»), y se comprobó después (ver <a href="comprobaciones.html">Cómo se ha comprobado</a>).</p>
+</div>
+
+<h3><code>check()</code>: una prueba de humo</h3>
+<figure class="code">
+<figcaption>líneas 74–91</figcaption>
+<pre data-start="74"><code>def check() -&gt; None:
+    """Lo que hace el script de empaquetado con el ejecutable recién hecho: todo funciona sin la web."""
+    import tempfile
+
+    from PIL import Image
+
+    from . import db as store
+    from .embedder import VISION_TOKENS, Embedder
+
+    embedder = Embedder()
+    vector = embedder.embed_images([Image.new("RGB", (64, 48), "gray")])[0]
+    with tempfile.TemporaryDirectory() as folder:
+        db = store.connect(Path(folder) / "prueba.db")  # carga sqlite-vec
+        store.ensure_vectors(db, VISION_TOKENS)
+        store.add_vector(db, VISION_TOKENS, store.add_photo(db, "fotos/gris.jpg", None, 4 / 3), vector)
+        found = store.search(db, embedder.embed_query("una foto gris"), k=1)
+        db.close()  # antes de borrar la carpeta: en Windows no se borra un fichero abierto
+    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec y búsqueda ({found[0]['score']:.3f})")</code></pre>
+</figure>
+<p>Una <strong>prueba de humo</strong> no lo prueba todo: enciende el aparato y mira que no salga humo. Aquí, <code>build_exe.py</code> ejecuta el <code>.exe</code> recién hecho con <code>--comprobar</code> y esta función hace lo mínimo que toca todas las piezas que suelen fallar al empaquetar:</p>
+<ul>
+  <li>carga el modelo desde <code>_internal/modelo</code> y calcula el vector de una imagen gris (PyTorch, torchvision y transformers);</li>
+  <li>crea una base de datos temporal (la extensión <code>sqlite-vec</code>, que es una biblioteca nativa aparte);</li>
+  <li>guarda el vector y busca «una foto gris» (el texto y la búsqueda).</li>
+</ul>
+<p>Si PyInstaller se ha dejado algo, esto falla en el PC donde se genera, no en el de la familia. Así se encontró, en Linux, que faltaba la parte compilada de torchvision (ver <a href="build-exe.html"><code>build_exe.py</code></a>). La puntuación sale 0,723 con la GPU en Linux y en el procesador en Windows: el modelo da el mismo resultado en los dos.</p>
+<p>La línea 90 cierra la base de datos <em>antes</em> de salir del <code>with</code>: Windows no deja borrar un fichero abierto, y la carpeta temporal no se podría borrar.</p>
+
+<h3><code>main()</code>: que nunca se cierre sin avisar</h3>
+<figure class="code">
+<figcaption>líneas 94–106</figcaption>
+<pre data-start="94" data-hl="98-102"><code>def main() -&gt; None:
+    try:
+        prepare()  # dentro: en una carpeta sin permiso de escritura, crear fotos/ ya falla
+        check() if "--comprobar" in sys.argv else serve()
+    except Exception as error:  # en Windows la ventana se cerraría sin dejar leer el error
+        print(f"\nNo se ha podido abrir el álbum: {error}")
+        if "--comprobar" in sys.argv:
+            raise
+        input("Pulsa Intro para cerrar esta ventana.")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+</figure>
+<p>En una terminal, un error deja su mensaje en pantalla. En Windows, al abrir el programa con doble clic, la ventana se cierra en cuanto termina el programa, y con ella el mensaje. Por eso, ante cualquier error, se escribe el motivo y se espera a que la persona pulse Intro. Así puede leerlo o hacerle una foto con el móvil para quien le ayude.</p>
+<p>Con <code>--comprobar</code> el error se vuelve a lanzar (<code>raise</code>): nadie va a pulsar Intro, y <code>build_exe.py</code> necesita que el programa termine con un código de error para saber que algo ha ido mal.</p>
+<p><code>prepare()</code> está dentro del <code>try</code> por la misma razón: en una carpeta sin permiso de escritura, crear <code>fotos/</code> ya falla.</p>
+
+<h2>Pruébalo</h2>
+<p>No hace falta Windows: el lanzador funciona igual desde el proyecto, solo que sin las partes de <code>sys.frozen</code>.</p>
+<pre class="shell">uv run python -m photosearch.launcher --comprobar
+# Comprobación correcta: modelo en cuda, sqlite-vec y búsqueda (0.723)
+
+PHOTOSEARCH_MODEL=/no/existe uv run python -m photosearch.launcher
+# Cargando el álbum de fotos… La primera vez puede tardar un minuto.
+# … FileNotFoundError: Path /no/existe not found
+# ERROR:    Application startup failed. Exiting.
+#
+# No se ha podido abrir el álbum: la web no ha arrancado (el motivo está escrito arriba)
+# Pulsa Intro para cerrar esta ventana.
+
+uv run python -m photosearch.launcher     # el álbum de verdad: abre el navegador en http://127.0.0.1:8000
+uv run python -m photosearch.launcher     # en otra terminal, a la vez: «El álbum ya estaba abierto: abro el navegador.»</pre>
+<p>Sin GPU, la comprobación dice «modelo en cpu», como en Windows.</p>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Si <code>prepare()</code> se llamara después de <code>from .app import app</code>, ¿qué modelo cargaría el ejecutable? ¿Qué pasaría en un PC sin internet?</li>
+  <li><code>ours_running()</code> reconoce el álbum porque su respuesta tiene <code>"options"</code>. ¿Qué pasaría si otro programa del ordenador también contestara en <code>/api/tokens</code> con ese campo? ¿Cómo lo harías más seguro?</li>
+  <li>El puerto 8000 es fijo. ¿Qué cambiarías para que, si está ocupado, el álbum probara el 8001? Mira qué otras partes tendrían que saberlo (<code>LOCAL_HOSTS</code> en <code>app.py</code> no, porque no lleva puerto, pero ¿y el <code>Origin</code>?).</li>
+  <li>La prueba de humo usa una imagen gris de 64×48. ¿Por qué basta con eso y no hace falta una foto de verdad?</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

@@ -16,3 +16,7 @@ MEMORY.md
 
 # Notas de estudio, solo locales
 estudio-*.md
+
+# Ejecutable de Windows: lo genera scripts/build_exe.py
+build/
+dist/

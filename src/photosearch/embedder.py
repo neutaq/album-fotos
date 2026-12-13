@@ -1,8 +1,10 @@
 """Paso 1 · La conexión con el modelo.
 
 EmbeddingGemma 2 se ejecuta en tu máquina. La primera vez se descarga de Hugging Face
-(unos 1,5 GB) y a partir de ahí funciona sin conexión.
+(unos 1,5 GB) y a partir de ahí funciona sin conexión. El ejecutable de Windows lo lleva dentro.
 """
+
+import os
 
 import numpy as np
 import torch
@@ -10,6 +12,8 @@ from PIL import Image
 from sentence_transformers import SentenceTransformer
 
 MODEL_ID = "google/embeddinggemma-2"
+MODEL_REVISION = "f9972ac22e696a105c482202646979e33e4b5a1e"  # fijada: otra versión daría vectores que no casan con los guardados
+MODEL_DIR = os.environ.get("PHOTOSEARCH_MODEL")  # una carpeta con el modelo ya descargado (la del ejecutable)
 
 # Matryoshka: el vector se puede recortar a 512, 256 o 128 dimensiones.
 # Ocupa menos, pero texto e imágenes tienen que usar siempre el mismo tamaño.
@@ -40,7 +44,8 @@ class Embedder:
         self.device = device  # la web lo enseña: sin GPU, calcular un índice va unas 65 veces más lento
         self.device_name = torch.cuda.get_device_name() if device == "cuda" else None
         self.model = SentenceTransformer(
-            MODEL_ID,
+            MODEL_DIR or MODEL_ID,
+            revision=None if MODEL_DIR else MODEL_REVISION,  # una carpeta no tiene versiones
             device=device,
             # Solo texto e imagen: sin el encoder de audio son 440M parámetros en vez de 740M
             config_kwargs={"audio_config": None},

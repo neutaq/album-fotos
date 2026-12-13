@@ -28,6 +28,7 @@
   <li><strong>Ver las fotos a pantalla completa</strong>: al pulsar una miniatura se abre en grande y pasas a la anterior o la siguiente con las flechas, el teclado, la rueda del ratón o deslizando el dedo. Para ampliar: <kbd>Ctrl</kbd> + rueda, pellizcar o doble clic.</li>
   <li><strong>Modo normal y modo avanzado</strong>: la web arranca siempre en el normal, pensado para cualquiera: buscar, mirar, «Actualizar fotos» y el tema. El botón «Avanzado» enseña, tras un aviso, lo que sirve para hacer pruebas con el modelo: los tokens por imagen, las puntuaciones y el parecido mínimo.</li>
   <li><strong>Elegir cuánto detalle mira el modelo</strong> (modo avanzado): arriba a la derecha eliges los tokens por imagen (70, 140, 280, 560 o 1120). Cada número tiene su propio índice; uno sin calcular se calcula al elegirlo, con una estimación de cuánto tardará en tu ordenador y un aviso abajo a la derecha que se puede detener.</li>
+  <li><strong>Usarlo en Windows sin instalar nada</strong>: un zip con <code>Album_fotos_gemma2.exe</code>, que lleva dentro Python, la web y el modelo. Se copian las fotos en su carpeta <code>fotos</code>, se le da doble clic y se abre el navegador.</li>
 </ul>
 <p>Nada sale de tu máquina: el modelo (EmbeddingGemma 2, de Google) se descarga una vez y se ejecuta en local. Los datos viven en un único fichero SQLite.</p>
 
@@ -139,13 +140,15 @@
   <a href="indexer.html"><strong>indexer.py</strong><span>Recorre la carpeta, procesa por lotes, pone al día cada índice de tokens y crea miniaturas.</span><em>Paso 3 · Pipeline</em></a>
   <a href="app.html"><strong>app.py</strong><span>La API HTTP: buscar por texto, por imagen y «más como esta», y calcular o detener un índice en segundo plano.</span><em>Paso 4 · Servidor</em></a>
   <a href="cli.html"><strong>cli.py</strong><span>Los comandos <code>try</code>, <code>index</code> y <code>serve</code>.</span><em>Entrada</em></a>
+  <a href="launcher.html"><strong>launcher.py</strong><span>Lo que hace el ejecutable de Windows: prepara la carpeta y el modelo que lleva dentro, arranca la web y abre el navegador.</span><em>Paso 5 · Ejecutable</em></a>
   <a href="static-index.html"><strong>static/index.html</strong><span>La estructura de la página web, los iconos y el tema sin destello.</span><em>Web</em></a>
   <a href="static-app.html"><strong>static/app.js</strong><span>La lógica del navegador: búsqueda al teclear, árbol de carpetas, visor a pantalla completa con zoom y gestos, arrastrar, selector de tokens y aviso con «Detener».</span><em>Web</em></a>
   <a href="static-style.html"><strong>static/style.css</strong><span>El aspecto visual: tokens de diseño, tema claro y oscuro, rejilla justificada por meses, visor y móvil.</span><em>Web</em></a>
   <a href="download-sample-photos.html"><strong>download_sample_photos.py</strong><span>Descarga 400 fotos de prueba en paralelo.</span><em>Utilidad</em></a>
   <a href="manual-pdf.html"><strong>manual_pdf.py</strong><span>Genera este manual en un PDF con enlaces internos, índice y marcadores.</span><em>Utilidad</em></a>
   <a href="readme-capturas.html"><strong>readme_capturas.py</strong><span>Hace las capturas del README con las fotos de ejemplo, en una colección aparte, para que nunca salgan las tuyas.</span><em>Utilidad</em></a>
-  <a href="pyproject.html"><strong>pyproject.toml</strong><span>Dependencias y el comando <code>photosearch</code>.</span><em>Configuración</em></a>
+  <a href="build-exe.html"><strong>build_exe.py</strong><span>Genera en Windows el ejecutable y su zip con PyInstaller, con el modelo dentro, y lo prueba antes de comprimir.</span><em>Utilidad</em></a>
+  <a href="pyproject.html"><strong>pyproject.toml</strong><span>Dependencias, el comando <code>photosearch</code> y el grupo <code>exe</code> (PyInstaller).</span><em>Configuración</em></a>
   <a href="uv-lock.html"><strong>uv.lock · .python-version</strong><span>Versiones exactas y reproducibles.</span><em>Configuración</em></a>
   <a href="repo.html"><strong>README · LICENSE · .gitignore</strong><span>Documentación, licencia y qué no se sube a git.</span><em>Repositorio</em></a>
   <a href="init.html"><strong>__init__.py</strong><span>Marca la carpeta como paquete de Python.</span><em>Paquete</em></a>
@@ -157,6 +160,7 @@
 ├── uv.lock                     ← versiones exactas (lo genera uv)
 ├── .python-version             ← Python 3.13
 ├── scripts/
+│   ├── build_exe.py            ← genera el ejecutable de Windows (en dist/)
 │   ├── download_sample_photos.py
 │   ├── manual_pdf.py           ← genera explicacion/manual.pdf
 │   └── readme_capturas.py      ← hace las capturas de docs/capturas/
@@ -167,6 +171,7 @@
 │   ├── indexer.py              ← Paso 3: indexar una carpeta
 │   ├── app.py                  ← Paso 4: la API
 │   ├── cli.py                  ← los comandos
+│   ├── launcher.py             ← Paso 5: el ejecutable de Windows
 │   └── static/                 ← la web
 │       ├── index.html
 │       ├── app.js
@@ -175,7 +180,8 @@
 ├── docs/capturas/              ← las capturas del README
 └── data/                       ← se crea al indexar (no está en git)
     ├── photos.db
-    └── thumbs/&lt;id&gt;.jpg</pre>
+    └── thumbs/&lt;id&gt;.jpg
+build/ y dist/                  ← los crea build_exe.py (no están en git)</pre>
 
 <h2>Decisiones de diseño que merece la pena notar</h2>
 <div class="table-wrap">
@@ -191,6 +197,7 @@
   <tr><td>Avisar antes de un cálculo largo</td><td>Sin tarjeta gráfica todo va unas 65 veces más lento: 1.000 fotos con 1120 tokens son más de seis horas. La web estima el tiempo con la velocidad medida en ese ordenador y deja detenerlo.</td><td>Lanzarlo sin más y enseñar solo una barra de progreso.</td></tr>
   <tr><td>El árbol de carpetas sale de la base de datos</td><td>Las rutas guardadas ya dicen dónde está cada foto. Solo aparece lo indexado, y el navegador no puede listar carpetas del disco.</td><td>Recorrer el disco en cada petición, o una tabla de carpetas aparte.</td></tr>
   <tr><td>Solo escucha en <code>127.0.0.1</code> y comprueba <code>Host</code> y <code>Origin</code></td><td>Tus fotos no salen del ordenador: ni otra máquina, ni otra web abierta en tu navegador (DNS rebinding, CSRF) pueden leerlas o usar el servidor. Ver <a href="app.html">app.py</a>.</td><td>Usuario y contraseña, o un token en la URL como Jupyter.</td></tr>
+  <tr><td>El ejecutable lleva el modelo dentro, en una versión fijada</td><td>Funciona sin internet y sin cuenta, y siempre con los mismos pesos (<code>MODEL_REVISION</code>), así que una base de datos calculada en un PC sirve en otro. A cambio, el zip pasa de 1 GB.</td><td>Descargar el modelo la primera vez, o un instalador que lo baje aparte.</td></tr>
   <tr><td>Web sin frameworks</td><td>Tres ficheros estáticos que sirve el propio FastAPI. Nada que compilar.</td><td>React, Vue, Svelte…</td></tr>
 </table>
 </div>

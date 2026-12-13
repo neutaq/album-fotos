@@ -13,19 +13,21 @@
 
 <p class="crumb">src/photosearch/embedder.py · explicación detallada</p>
 <h1><code>embedder.py</code>, línea a línea</h1>
-<p class="lede">El Python del fichero que carga el modelo: constantes de módulo (una tupla y un diccionario), anotaciones de tipo, expresiones condicionales, una clase con estado, valores por defecto que se fijan una sola vez y diccionarios de opciones anidados.</p>
+<p class="lede">El Python del fichero que carga el modelo: constantes de módulo (una tupla y un diccionario), una variable de entorno, anotaciones de tipo, expresiones condicionales, una clase con estado, valores por defecto que se fijan una sola vez y diccionarios de opciones anidados.</p>
 <ul class="tags">
-  <li>docstrings</li><li>constantes de módulo</li><li>tuplas y diccionarios</li><li>type hints</li><li>expresión condicional</li><li>clases y self</li><li>valores por defecto</li><li>kwargs</li>
+  <li>docstrings</li><li>constantes de módulo</li><li>variables de entorno</li><li>tuplas y diccionarios</li><li>type hints</li><li>expresión condicional</li><li>clases y self</li><li>valores por defecto</li><li>kwargs</li>
 </ul>
 
 <h2>1. Docstring del módulo e importaciones</h2>
 <figure class="code">
-<figcaption>líneas 1–10</figcaption>
+<figcaption>líneas 1–12</figcaption>
 <pre data-start="1"><code>"""Paso 1 · La conexión con el modelo.
 
 EmbeddingGemma 2 se ejecuta en tu máquina. La primera vez se descarga de Hugging Face
-(unos 1,5 GB) y a partir de ahí funciona sin conexión.
+(unos 1,5 GB) y a partir de ahí funciona sin conexión. El ejecutable de Windows lo lleva dentro.
 """
+
+import os
 
 import numpy as np
 import torch
@@ -36,18 +38,22 @@ from sentence_transformers import SentenceTransformer</code></pre>
   <dt>1–5</dt>
   <dd><p>Una cadena entre triples comillas como <strong>primera instrucción</strong> del fichero es el <em>docstring</em> del módulo. Python la guarda en <code>photosearch.embedder.__doc__</code> y la muestra <code>help()</code>. No es un comentario: es un valor real que se conserva en tiempo de ejecución.</p></dd>
   <dt>7</dt>
+  <dd><p><code>import os</code> trae el módulo de la biblioteca estándar que habla con el sistema operativo. Aquí solo se usa <code>os.environ</code>, las variables de entorno (línea 16).</p></dd>
+  <dt>9</dt>
   <dd><p><code>import numpy as np</code> importa el módulo con un alias. <code>np</code> es una convención tan extendida que casi nadie escribe <code>numpy.</code> completo.</p></dd>
-  <dt>8</dt>
+  <dt>10</dt>
   <dd><p><code>import torch</code> sin alias. Importar torch tarda uno o dos segundos (carga librerías nativas de C++/CUDA). Lo verás importante en <a href="cli_exp_detallada.html"><code>cli.py</code></a>, que retrasa esta importación.</p></dd>
-  <dt>9–10</dt>
+  <dt>11–12</dt>
   <dd><p><code>from X import Y</code> trae un nombre concreto al espacio de nombres del módulo. <code>PIL</code> es el nombre del paquete de importación de <em>Pillow</em> (por razones históricas, el paquete se instala como <code>pillow</code> pero se importa como <code>PIL</code>).</p></dd>
 </dl>
-<p>El orden sigue la convención de PEP 8 (ordenado automáticamente por herramientas como <code>ruff</code> o <code>isort</code>): primero la biblioteca estándar, luego terceros y luego imports del propio proyecto, separados por líneas en blanco. Aquí solo hay de terceros.</p>
+<p>El orden sigue la convención de PEP 8 (ordenado automáticamente por herramientas como <code>ruff</code> o <code>isort</code>): primero la biblioteca estándar, luego terceros y luego imports del propio proyecto, separados por líneas en blanco. Aquí hay dos grupos: <code>os</code>, de la biblioteca estándar, solo arriba, y debajo los de terceros.</p>
 
 <h2>2. Constantes de módulo</h2>
 <figure class="code">
-<figcaption>líneas 12–25</figcaption>
-<pre data-start="12"><code>MODEL_ID = "google/embeddinggemma-2"
+<figcaption>líneas 14–29</figcaption>
+<pre data-start="14"><code>MODEL_ID = "google/embeddinggemma-2"
+MODEL_REVISION = "f9972ac22e696a105c482202646979e33e4b5a1e"  # fijada: otra versión daría vectores que no casan con los guardados
+MODEL_DIR = os.environ.get("PHOTOSEARCH_MODEL")  # una carpeta con el modelo ya descargado (la del ejecutable)
 
 # Matryoshka: el vector se puede recortar a 512, 256 o 128 dimensiones.
 # Ocupa menos, pero texto e imágenes tienen que usar siempre el mismo tamaño.
@@ -63,16 +69,23 @@ VISION_TOKENS = 70  # el de partida: unas 4 veces más rápido que 280 y, para f
 BATCH_SIZES = {70: 16, 140: 16, 280: 8, 560: 4, 1120: 4}</code></pre>
 </figure>
 <dl class="lines">
-  <dt>12, 16</dt>
+  <dt>14, 20</dt>
   <dd><p>Python no tiene constantes de verdad: <code>DIMS = 768</code> es una variable normal que podrías reasignar. El nombre en <strong>MAYÚSCULAS</strong> es una convención que dice «no la cambies en tiempo de ejecución».</p></dd>
-  <dt>20</dt>
+  <dt>15</dt>
+  <dd><p><code>MODEL_REVISION</code> es una cadena larga: el <em>hash</em> de un commit del repositorio del modelo en Hugging Face. Fijarlo es como fijar una versión en <code>uv.lock</code>: aunque Google publique pesos nuevos, este proyecto sigue usando los mismos, y los vectores guardados siguen casando con los de las búsquedas. La primera línea de <code>__init__</code> que lo usa es la 48.</p></dd>
+  <dt>16</dt>
+  <dd>
+    <p><code>os.environ</code> se comporta como un diccionario con las variables de entorno del proceso. <code>.get("PHOTOSEARCH_MODEL")</code> devuelve su valor (siempre una cadena) o <code>None</code> si no existe, sin lanzar <code>KeyError</code>. Aquí <code>get</code> sí es lo correcto: que la variable no exista es lo normal.</p>
+    <p>Se lee <strong>una sola vez, al importar el módulo</strong>. Por eso <a href="launcher_exp_detallada.html"><code>launcher.py</code></a> la pone antes de importar la aplicación: si la pusiera después, <code>MODEL_DIR</code> ya valdría <code>None</code>.</p>
+  </dd>
+  <dt>24</dt>
   <dd>
     <p><code>TOKEN_OPTIONS</code> es una <strong>tupla</strong>, no una lista. La diferencia: una tupla es <em>inmutable</em> (no tiene <code>append</code> ni se puede cambiar un elemento), así que nadie puede añadirle por error un valor que el modelo no admite. Para una lista fija de opciones, la tupla es la elección natural.</p>
     <p>Los demás ficheros la usan con <code>in</code>: <code>if tokens not in TOKEN_OPTIONS: raise …</code>. También conserva el orden, y la web enseña los botones de menor a mayor.</p>
   </dd>
-  <dt>21</dt>
-  <dd><p><code>VISION_TOKENS</code> tiene que ser uno de los valores de <code>TOKEN_OPTIONS</code>. Nada en el lenguaje lo obliga; se podría comprobar con <code>assert VISION_TOKENS in TOKEN_OPTIONS</code> justo debajo.</p></dd>
   <dt>25</dt>
+  <dd><p><code>VISION_TOKENS</code> tiene que ser uno de los valores de <code>TOKEN_OPTIONS</code>. Nada en el lenguaje lo obliga; se podría comprobar con <code>assert VISION_TOKENS in TOKEN_OPTIONS</code> justo debajo.</p></dd>
+  <dt>29</dt>
   <dd><p><code>BATCH_SIZES</code> es un <strong>diccionario</strong> que asocia cada número de tokens a un tamaño de lote. Con <code>BATCH_SIZES[280]</code> se obtiene <code>8</code>. Si se pide una clave que no está, como <code>BATCH_SIZES[100]</code>, Python lanza <code>KeyError</code>. Para obtener un valor por defecto en vez del error existe <code>BATCH_SIZES.get(100, 16)</code>, pero aquí es mejor el error: un número de tokens que no existe es un fallo, no algo que disimular.</p></dd>
 </dl>
 <p>Herramientas como <code>mypy</code> permiten reforzar la convención de las mayúsculas con <code>typing.Final</code>:</p>
@@ -90,8 +103,8 @@ DIMS: Final = 768   # mypy dará error si alguien hace DIMS = 512 en otro sitio<
 
 <h2>3. <code>pick_device()</code>: anotaciones y una expresión condicional</h2>
 <figure class="code">
-<figcaption>líneas 28–34</figcaption>
-<pre data-start="28" data-hl="31"><code>def pick_device() -&gt; tuple[str, torch.dtype]:
+<figcaption>líneas 32–38</figcaption>
+<pre data-start="32" data-hl="35"><code>def pick_device() -&gt; tuple[str, torch.dtype]:
     """GPU si la hay. bfloat16 donde está soportado; float16 nunca (el modelo no lo tolera)."""
     if torch.cuda.is_available():
         return "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float32
@@ -100,25 +113,25 @@ DIMS: Final = 768   # mypy dará error si alguien hace DIMS = 512 en otro sitio<
     return "cpu", torch.float32</code></pre>
 </figure>
 <dl class="lines">
-  <dt>28</dt>
+  <dt>32</dt>
   <dd>
     <p><code>-&gt; tuple[str, torch.dtype]</code> es la <strong>anotación del valor de retorno</strong>: una tupla de exactamente dos elementos, el primero <code>str</code> y el segundo un tipo de dato de torch. Desde Python 3.9 se puede escribir <code>tuple[...]</code> con el tipo integrado; antes había que usar <code>typing.Tuple</code>.</p>
     <p>Las anotaciones <strong>no se comprueban</strong> al ejecutar. Sirven para el editor (autocompletado), para <code>mypy</code>/<code>pyright</code> y como documentación. Si devolvieras un número, Python no protestaría.</p>
   </dd>
-  <dt>29</dt>
+  <dt>33</dt>
   <dd><p>Docstring de la función: <code>pick_device.__doc__</code>.</p></dd>
-  <dt>30</dt>
+  <dt>34</dt>
   <dd><p>Pregunta a PyTorch si hay una GPU NVIDIA con CUDA utilizable.</p></dd>
-  <dt>31</dt>
+  <dt>35</dt>
   <dd>
     <p>La línea más interesante. <code>return a, b</code> devuelve una tupla (las comas crean la tupla, no los paréntesis). Pero ¿a qué afecta el <code>if … else</code>?</p>
     <p>La <strong>expresión condicional</strong> <code>X if cond else Y</code> tiene menor precedencia que la coma, así que Python lo lee como:</p>
     <figure class="code"><pre><code>return ("cuda", (torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float32))</code></pre></figure>
     <p>Es decir, el dispositivo es siempre <code>"cuda"</code> y solo el tipo depende de la condición. Que es justo lo que se quiere. Si la duda te asalta al leerlo, añadir paréntesis no cambia nada y lo hace más legible.</p>
   </dd>
-  <dt>32–33</dt>
-  <dd><p>Segundo intento: Metal en Mac. Como la línea 31 tiene <code>return</code>, no hace falta <code>elif</code>: si se llegó aquí es porque no había CUDA. Este estilo de <strong>retornos tempranos</strong> (<em>early return</em>) evita anidar.</p></dd>
-  <dt>34</dt>
+  <dt>36–37</dt>
+  <dd><p>Segundo intento: Metal en Mac. Como la línea 35 tiene <code>return</code>, no hace falta <code>elif</code>: si se llegó aquí es porque no había CUDA. Este estilo de <strong>retornos tempranos</strong> (<em>early return</em>) evita anidar.</p></dd>
+  <dt>38</dt>
   <dd><p>El caso por defecto, sin <code>if</code>. Toda ruta de la función devuelve algo; nunca devuelve <code>None</code> implícitamente.</p></dd>
 </dl>
 
@@ -132,14 +145,15 @@ resultado = pick_device()          # también vale: resultado[0], resultado[1]</
 
 <h2>4. La clase <code>Embedder</code> y su constructor</h2>
 <figure class="code">
-<figcaption>líneas 37–48</figcaption>
-<pre data-start="37"><code>class Embedder:
+<figcaption>líneas 41–53</figcaption>
+<pre data-start="41"><code>class Embedder:
     def __init__(self) -&gt; None:
         device, dtype = pick_device()
         self.device = device  # la web lo enseña: sin GPU, calcular un índice va unas 65 veces más lento
         self.device_name = torch.cuda.get_device_name() if device == "cuda" else None
         self.model = SentenceTransformer(
-            MODEL_ID,
+            MODEL_DIR or MODEL_ID,
+            revision=None if MODEL_DIR else MODEL_REVISION,  # una carpeta no tiene versiones
             device=device,
             # Solo texto e imagen: sin el encoder de audio son 440M parámetros en vez de 740M
             config_kwargs={"audio_config": None},
@@ -147,33 +161,35 @@ resultado = pick_device()          # también vale: resultado[0], resultado[1]</
         )</code></pre>
 </figure>
 <dl class="lines">
-  <dt>37</dt>
+  <dt>41</dt>
   <dd><p><code>class Embedder:</code> sin paréntesis hereda implícitamente de <code>object</code>. No hay herencia ni métodos mágicos más allá de <code>__init__</code>: es una clase usada como <strong>contenedor de estado</strong> (el modelo cargado y el dispositivo) con métodos que lo usan.</p></dd>
-  <dt>38</dt>
+  <dt>42</dt>
   <dd>
     <p><code>__init__</code> es el inicializador: se ejecuta al hacer <code>Embedder()</code>. Técnicamente no es el constructor (ese es <code>__new__</code>), sino el método que rellena el objeto ya creado.</p>
     <p><code>-&gt; None</code>: <code>__init__</code> nunca debe devolver nada. Anotarlo es habitual para que <code>mypy</code> revise el cuerpo de la función (por defecto no revisa funciones sin anotaciones).</p>
   </dd>
-  <dt>39</dt>
+  <dt>43</dt>
   <dd><p><code>device</code> y <code>dtype</code> son variables <strong>locales</strong>: desaparecen al terminar <code>__init__</code>. Solo se guarda lo que se asigna a <code>self.</code>.</p></dd>
-  <dt>40</dt>
+  <dt>44</dt>
   <dd><p><code>self.device = device</code> convierte la variable local en un <strong>atributo de instancia</strong>, para que la vean los demás métodos (<code>batch_size</code>) y quien use el objeto (<code>app.py</code> lee <code>embedder.device</code>). <code>dtype</code>, en cambio, no se guarda: solo hace falta para cargar el modelo.</p></dd>
-  <dt>41</dt>
+  <dt>45</dt>
   <dd>
     <p>Otra expresión condicional, esta vez para no llamar a una función que fallaría: <code>torch.cuda.get_device_name()</code> solo tiene sentido si hay CUDA. Si no, el atributo vale <code>None</code>.</p>
     <p>El tipo de <code>device_name</code> es, por tanto, <code>str | None</code>. Quien lo use tiene que contar con el <code>None</code>; la web, por ejemplo, solo enseña el nombre si viene.</p>
   </dd>
-  <dt>42</dt>
+  <dt>46</dt>
   <dd><p><code>self.model = …</code> crea otro atributo de instancia. Cada objeto <code>Embedder</code> tiene el suyo. Cargar el modelo es la parte lenta: varios segundos y de 1 a 3 GB de memoria.</p></dd>
-  <dt>43</dt>
-  <dd><p><code>MODEL_ID</code> se pasa como <strong>argumento posicional</strong>: es el primer parámetro de <code>SentenceTransformer</code>.</p></dd>
-  <dt>44–47</dt>
+  <dt>47</dt>
+  <dd><p><code>MODEL_DIR or MODEL_ID</code> se pasa como <strong>argumento posicional</strong>: es el primer parámetro de <code>SentenceTransformer</code>, que acepta tanto un nombre de Hugging Face como una carpeta. <code>or</code> no devuelve <code>True</code> o <code>False</code>, sino uno de sus dos operandos: el primero si es «verdadero» y, si no, el segundo. <code>None</code> (y la cadena vacía) cuentan como falsos, así que sin la variable de entorno queda <code>MODEL_ID</code>.</p></dd>
+  <dt>48</dt>
+  <dd><p>Aquí no se puede usar <code>or</code>: se quiere <code>None</code> justo cuando <em>sí</em> hay carpeta. La expresión condicional lo dice tal cual: «<code>None</code> si hay carpeta; si no, la versión fijada».</p></dd>
+  <dt>49–52</dt>
   <dd>
     <p>El resto van como <strong>argumentos con nombre</strong> (<em>keyword arguments</em>). Con funciones que aceptan muchas opciones, nombrarlas hace el código legible y evita depender del orden.</p>
     <p><code>config_kwargs</code> y <code>model_kwargs</code> son diccionarios que <code>SentenceTransformer</code> reenvía a funciones internas de la biblioteca <code>transformers</code>. Es un patrón común en bibliotecas por capas: en vez de exponer cientos de parámetros, aceptan un diccionario y lo pasan con <code>**</code>.</p>
   </dd>
-  <dt>48</dt>
-  <dd><p>La coma final después del último argumento (línea 47) es intencionada: si se añade otro argumento, el <em>diff</em> de git solo muestra una línea nueva. Formateadores como <code>black</code> o <code>ruff format</code> la ponen así.</p></dd>
+  <dt>53</dt>
+  <dd><p>La coma final después del último argumento (línea 52) es intencionada: si se añade otro argumento, el <em>diff</em> de git solo muestra una línea nueva. Formateadores como <code>black</code> o <code>ruff format</code> la ponen así.</p></dd>
 </dl>
 
 <div class="box py">
@@ -190,14 +206,14 @@ def constructor(nombre, model_kwargs=None):
 
 <h2>5. <code>batch_size()</code>: un método de una línea</h2>
 <figure class="code">
-<figcaption>líneas 50–51</figcaption>
-<pre data-start="50"><code>    def batch_size(self, tokens: int) -&gt; int:
+<figcaption>líneas 55–56</figcaption>
+<pre data-start="55"><code>    def batch_size(self, tokens: int) -&gt; int:
         return 1 if self.device == "cpu" else BATCH_SIZES[tokens]</code></pre>
 </figure>
 <dl class="lines">
-  <dt>50</dt>
+  <dt>55</dt>
   <dd><p>Un método que no guarda nada: solo calcula un valor a partir de su argumento y del estado del objeto (<code>self.device</code>). Por eso es un método y no una función suelta: necesita saber en qué dispositivo está este <code>Embedder</code>.</p></dd>
-  <dt>51</dt>
+  <dt>56</dt>
   <dd>
     <p>Expresión condicional otra vez. Fíjate en el orden de evaluación: Python evalúa primero la condición y <strong>solo una</strong> de las dos ramas. En el procesador, <code>BATCH_SIZES[tokens]</code> ni se mira, así que un número raro de tokens no da <code>KeyError</code> aquí (lo rechazará el modelo después, ver «Qué pasaría si…»).</p>
     <p>Equivale a este <code>if</code> de cuatro líneas, que es mejor para lógica larga pero excesivo para elegir entre dos valores:</p>
@@ -210,8 +226,8 @@ else:
 
 <h2>6. Los métodos <code>embed_images</code> y <code>embed_query</code></h2>
 <figure class="code">
-<figcaption>líneas 53–70</figcaption>
-<pre data-start="53"><code>    def embed_images(self, images: list[Image.Image], tokens: int = VISION_TOKENS) -&gt; np.ndarray:
+<figcaption>líneas 58–75</figcaption>
+<pre data-start="58"><code>    def embed_images(self, images: list[Image.Image], tokens: int = VISION_TOKENS) -&gt; np.ndarray:
         """Una fila de DIMS números por imagen. Las imágenes van sin prefijo."""
         return self.model.encode(
             images,
@@ -231,26 +247,26 @@ else:
         )</code></pre>
 </figure>
 <dl class="lines">
-  <dt>53</dt>
+  <dt>58</dt>
   <dd>
     <p><code>self</code> es el primer parámetro de todo método de instancia: el propio objeto. Al llamar <code>embedder.embed_images(fotos)</code>, Python lo traduce a <code>Embedder.embed_images(embedder, fotos)</code>.</p>
-    <p><code>list[Image.Image]</code>: una lista de objetos <code>Image</code>. Fíjate en que <code>Image</code> es el <em>módulo</em> importado en la línea 9 y <code>Image.Image</code> la <em>clase</em> que hay dentro.</p>
+    <p><code>list[Image.Image]</code>: una lista de objetos <code>Image</code>. Fíjate en que <code>Image</code> es el <em>módulo</em> importado en la línea 11 y <code>Image.Image</code> la <em>clase</em> que hay dentro.</p>
     <p><code>tokens: int = VISION_TOKENS</code> es un parámetro con <strong>valor por defecto</strong>: se puede llamar <code>embed_images(fotos)</code> (70 tokens) o <code>embed_images(fotos, 1120)</code>. Ojo: el valor por defecto se calcula <strong>una sola vez</strong>, cuando Python ejecuta la línea <code>def</code> al importar el módulo, no en cada llamada (ver el cuadro de abajo).</p>
   </dd>
-  <dt>55</dt>
-  <dd><p>Accede al modelo guardado en el constructor con <code>self.model</code>. Es la razón de ser de la clase: cargar una vez, usar muchas.</p></dd>
-  <dt>57</dt>
-  <dd><p><code>self.batch_size(tokens)</code>: un método llama a otro método del mismo objeto a través de <code>self</code>.</p></dd>
-  <dt>58–59</dt>
-  <dd><p><code>truncate_dim=DIMS</code> lee la constante del módulo: los métodos ven las variables globales del módulo donde se definieron.</p></dd>
   <dt>60</dt>
+  <dd><p>Accede al modelo guardado en el constructor con <code>self.model</code>. Es la razón de ser de la clase: cargar una vez, usar muchas.</p></dd>
+  <dt>62</dt>
+  <dd><p><code>self.batch_size(tokens)</code>: un método llama a otro método del mismo objeto a través de <code>self</code>.</p></dd>
+  <dt>63–64</dt>
+  <dd><p><code>truncate_dim=DIMS</code> lee la constante del módulo: los métodos ven las variables globales del módulo donde se definieron.</p></dd>
+  <dt>65</dt>
   <dd>
     <p>Un <strong>diccionario dentro de otro</strong>. El de fuera tiene una clave por tipo de entrada (<code>"image"</code>; el modelo también tendría <code>"audio"</code>), y el de dentro, las opciones de ese tipo. Es una forma corriente de agrupar opciones cuando una biblioteca maneja varias clases de datos: cada parte del preprocesador coge solo su diccionario.</p>
     <p>Como el valor se pasa en cada llamada, un mismo <code>Embedder</code> puede calcular vectores de 70 y de 1120 tokens, uno detrás de otro, sin volver a cargar el modelo.</p>
   </dd>
-  <dt>63</dt>
+  <dt>68</dt>
   <dd><p>Aquí entra un único <code>str</code>, no una lista, y no hay parámetro <code>tokens</code>: el texto no se divide en tokens de imagen.</p></dd>
-  <dt>65–70</dt>
+  <dt>70–75</dt>
   <dd>
     <p><code>encode</code> se comporta distinto según lo que le pases:</p>
     <ul>
@@ -288,6 +304,7 @@ v[:5]                                     # los 5 primeros números</code></pre>
   <li><strong>…pasas una cadena a <code>embed_images</code></strong>: las anotaciones no lo impiden. <code>encode</code> la trataría como texto y devolvería el vector de esa palabra, sin error. Un comprobador de tipos como <code>mypy</code> sí lo detectaría.</li>
   <li><strong>…pides 100 tokens</strong> (<code>embed_images(fotos, 100)</code>): con GPU, <code>BATCH_SIZES[100]</code> lanza <code>KeyError: 100</code>; en el procesador, <code>batch_size</code> devuelve 1 sin mirar el diccionario y es el modelo el que lanza <code>ValueError: `max_soft_tokens` must be one of (70, 140, 280, 560, 1120), got 100</code>. Por eso <code>db.py</code>, <code>app.py</code> y <code>cli.py</code> comprueban antes el número con <code>TOKEN_OPTIONS</code> y dan un mensaje claro en español.</li>
   <li><strong>…cambias <code>VISION_TOKENS</code> en caliente</strong> (<code>embedder.VISION_TOKENS = 280</code>): <code>embed_images(fotos)</code> seguiría usando 70, porque el valor por defecto se guardó al definir la función.</li>
+  <li><strong>…<code>PHOTOSEARCH_MODEL</code> apunta a una carpeta que no existe</strong>: <code>Embedder()</code> lanza <code>FileNotFoundError: Path /no/existe not found</code> (comprobado). No se vuelve a Hugging Face sin avisar, lo que es mejor: el ejecutable no debe conectarse a internet.</li>
   <li><strong>…cambias <code>DIMS</code> en caliente</strong> (<code>embedder.DIMS = 256</code>): los métodos lo verían (leen la global en cada llamada), pero <code>db.py</code> no, y las tablas seguirían siendo de 768. Insertar daría error de dimensiones.</li>
 </ul>
 
@@ -295,22 +312,24 @@ v[:5]                                     # los 5 primeros números</code></pre>
 <div class="table-wrap">
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
-  <tr><td>Docstring de módulo y de función</td><td>1–5, 29, 54, 64</td></tr>
-  <tr><td>Alias en importaciones (<code>as np</code>)</td><td>7</td></tr>
-  <tr><td>Constantes por convención (MAYÚSCULAS)</td><td>12, 16, 20, 21, 25</td></tr>
-  <tr><td>Tupla inmutable como lista fija de opciones</td><td>20</td></tr>
-  <tr><td>Diccionario como tabla de valores; <code>KeyError</code></td><td>25, 51</td></tr>
-  <tr><td>Anotaciones de tipo con genéricos integrados</td><td>28, 50, 53, 63</td></tr>
-  <tr><td>Tuplas creadas con comas / desempaquetado</td><td>31, 33, 34, 39</td></tr>
-  <tr><td>Expresión condicional y su precedencia</td><td>31, 41, 51</td></tr>
-  <tr><td>Retornos tempranos</td><td>30–34</td></tr>
-  <tr><td>Clase con estado, <code>__init__</code>, <code>self</code> y atributos de instancia</td><td>37–42</td></tr>
-  <tr><td>Atributo que puede ser <code>None</code> (<code>str | None</code>)</td><td>41</td></tr>
-  <tr><td>Argumentos con nombre y diccionarios de opciones</td><td>43–47</td></tr>
-  <tr><td>Coma final en listas de argumentos</td><td>47, 60, 69</td></tr>
-  <tr><td>Un método que llama a otro con <code>self</code></td><td>57</td></tr>
-  <tr><td>Parámetro con valor por defecto (fijado al definir)</td><td>53</td></tr>
-  <tr><td>Diccionarios anidados</td><td>60</td></tr>
+  <tr><td>Docstring de módulo y de función</td><td>1–5, 33, 59, 69</td></tr>
+  <tr><td>Alias en importaciones (<code>as np</code>)</td><td>9</td></tr>
+  <tr><td>Constantes por convención (MAYÚSCULAS)</td><td>14, 20, 24, 25, 29</td></tr>
+  <tr><td>Variables de entorno con <code>os.environ.get</code></td><td>16</td></tr>
+  <tr><td><code>or</code> para elegir un valor alternativo</td><td>47</td></tr>
+  <tr><td>Tupla inmutable como lista fija de opciones</td><td>24</td></tr>
+  <tr><td>Diccionario como tabla de valores; <code>KeyError</code></td><td>29, 56</td></tr>
+  <tr><td>Anotaciones de tipo con genéricos integrados</td><td>32, 55, 58, 68</td></tr>
+  <tr><td>Tuplas creadas con comas / desempaquetado</td><td>35, 37, 38, 43</td></tr>
+  <tr><td>Expresión condicional y su precedencia</td><td>35, 45, 56</td></tr>
+  <tr><td>Retornos tempranos</td><td>34–38</td></tr>
+  <tr><td>Clase con estado, <code>__init__</code>, <code>self</code> y atributos de instancia</td><td>41–46</td></tr>
+  <tr><td>Atributo que puede ser <code>None</code> (<code>str | None</code>)</td><td>45</td></tr>
+  <tr><td>Argumentos con nombre y diccionarios de opciones</td><td>47–52</td></tr>
+  <tr><td>Coma final en listas de argumentos</td><td>52, 65, 74</td></tr>
+  <tr><td>Un método que llama a otro con <code>self</code></td><td>62</td></tr>
+  <tr><td>Parámetro con valor por defecto (fijado al definir)</td><td>58</td></tr>
+  <tr><td>Diccionarios anidados</td><td>65</td></tr>
 </table>
 </div>
 

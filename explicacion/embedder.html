@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/embedder.py · 70 líneas</p>
+<p class="crumb">src/photosearch/embedder.py · 75 líneas</p>
 <h1>Paso 1 · <code>embedder.py</code></h1>
 <p class="lede">El único sitio donde vive la IA. Carga EmbeddingGemma 2 y ofrece dos funciones: convertir imágenes en vectores, con los tokens por imagen que se elijan, y convertir una frase de búsqueda en un vector.</p>
 <ul class="tags"><li>sentence-transformers</li><li>PyTorch</li><li>Matryoshka</li><li>tokens de visión</li><li>lotes</li><li>normalización</li></ul>
@@ -34,32 +34,40 @@
 
 <h3>Cabecera e importaciones</h3>
 <figure class="code">
-<figcaption>líneas 1–12</figcaption>
-<pre data-start="1"><code>"""Paso 1 · La conexión con el modelo.
+<figcaption>líneas 1–16</figcaption>
+<pre data-start="1" data-hl="15-16"><code>"""Paso 1 · La conexión con el modelo.
 
 EmbeddingGemma 2 se ejecuta en tu máquina. La primera vez se descarga de Hugging Face
-(unos 1,5 GB) y a partir de ahí funciona sin conexión.
+(unos 1,5 GB) y a partir de ahí funciona sin conexión. El ejecutable de Windows lo lleva dentro.
 """
+
+import os
 
 import numpy as np
 import torch
 from PIL import Image
 from sentence_transformers import SentenceTransformer
 
-MODEL_ID = "google/embeddinggemma-2"</code></pre>
+MODEL_ID = "google/embeddinggemma-2"
+MODEL_REVISION = "f9972ac22e696a105c482202646979e33e4b5a1e"  # fijada: otra versión daría vectores que no casan con los guardados
+MODEL_DIR = os.environ.get("PHOTOSEARCH_MODEL")  # una carpeta con el modelo ya descargado (la del ejecutable)</code></pre>
 </figure>
 <ul>
   <li><code>numpy</code>: los vectores se devuelven como arrays de numpy, el formato estándar para cálculo numérico en Python.</li>
   <li><code>torch</code> (PyTorch): el motor que ejecuta la red neuronal. Aquí solo se usa para detectar la GPU, saber su nombre y elegir la precisión.</li>
   <li><code>PIL.Image</code> (Pillow): el tipo de imagen que acepta el modelo.</li>
   <li><code>SentenceTransformer</code>: envuelve el modelo de Hugging Face y lo reduce todo a una llamada, <code>encode()</code>.</li>
+  <li><code>os</code>: solo para leer una variable de entorno (la línea 16).</li>
   <li><code>MODEL_ID</code> es el nombre del modelo en Hugging Face. La primera vez se descarga en <code>~/.cache/huggingface/</code>.</li>
+  <li><code>MODEL_REVISION</code> <strong>fija la versión</strong> del modelo: es el identificador de un commit del repositorio del modelo en Hugging Face. Sin él, se descargaría la última versión, y si Google la cambia, los vectores nuevos no casarían con los ya guardados en <code>data/</code> (ver <a href="conceptos.html">Conceptos, §14</a>).</li>
+  <li><code>MODEL_DIR</code> es una carpeta con el modelo ya descargado. Normalmente no existe (<code>None</code>); el ejecutable de Windows la pone en la variable de entorno <code>PHOTOSEARCH_MODEL</code> para usar el modelo que lleva dentro, sin internet (ver <a href="launcher.html"><code>launcher.py</code></a>).</li>
 </ul>
+<div class="box ai"><span class="label">Concepto de IA</span><p>Fijar la versión del modelo es como fijar las versiones de las bibliotecas en <code>uv.lock</code>, pero más importante: una biblioteca nueva suele hacer lo mismo, mientras que unos pesos nuevos colocan las fotos en otro sitio del espacio de vectores. Un índice calculado con una versión solo sirve para buscar con esa misma versión.</p></div>
 
 <h3>Los ajustes que importan</h3>
 <figure class="code">
-<figcaption>líneas 14–25</figcaption>
-<pre data-start="14" data-hl="16,20-21,25"><code># Matryoshka: el vector se puede recortar a 512, 256 o 128 dimensiones.
+<figcaption>líneas 18–29</figcaption>
+<pre data-start="18" data-hl="20,24-25,29"><code># Matryoshka: el vector se puede recortar a 512, 256 o 128 dimensiones.
 # Ocupa menos, pero texto e imágenes tienen que usar siempre el mismo tamaño.
 DIMS = 768
 
@@ -79,8 +87,8 @@ BATCH_SIZES = {70: 16, 140: 16, 280: 8, 560: 4, 1120: 4}</code></pre>
 
 <h3>Elegir dónde ejecutar el modelo</h3>
 <figure class="code">
-<figcaption>líneas 28–34</figcaption>
-<pre data-start="28"><code>def pick_device() -&gt; tuple[str, torch.dtype]:
+<figcaption>líneas 32–38</figcaption>
+<pre data-start="32"><code>def pick_device() -&gt; tuple[str, torch.dtype]:
     """GPU si la hay. bfloat16 donde está soportado; float16 nunca (el modelo no lo tolera)."""
     if torch.cuda.is_available():
         return "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float32
@@ -92,14 +100,15 @@ BATCH_SIZES = {70: 16, 140: 16, 280: 8, 560: 4, 1120: 4}</code></pre>
 
 <h3>La clase <code>Embedder</code>: cargar el modelo</h3>
 <figure class="code">
-<figcaption>líneas 37–48</figcaption>
-<pre data-start="37" data-hl="40-41,46-47"><code>class Embedder:
+<figcaption>líneas 41–53</figcaption>
+<pre data-start="41" data-hl="44-45,47-48,51-52"><code>class Embedder:
     def __init__(self) -&gt; None:
         device, dtype = pick_device()
         self.device = device  # la web lo enseña: sin GPU, calcular un índice va unas 65 veces más lento
         self.device_name = torch.cuda.get_device_name() if device == "cuda" else None
         self.model = SentenceTransformer(
-            MODEL_ID,
+            MODEL_DIR or MODEL_ID,
+            revision=None if MODEL_DIR else MODEL_REVISION,  # una carpeta no tiene versiones
             device=device,
             # Solo texto e imagen: sin el encoder de audio son 440M parámetros en vez de 740M
             config_kwargs={"audio_config": None},
@@ -107,6 +116,7 @@ BATCH_SIZES = {70: 16, 140: 16, 280: 8, 560: 4, 1120: 4}</code></pre>
         )</code></pre>
 </figure>
 <p>Cargar el modelo es lento (segundos) y ocupa de 1 a 3 GB de memoria según la precisión (ver <a href="conceptos.html">Conceptos, §8</a>), así que se hace <strong>una vez</strong> al crear el objeto y después se reutiliza. Por eso <code>app.py</code> crea el <code>Embedder</code> al arrancar el servidor, no en cada petición.</p>
+<p>Las líneas 47 y 48 eligen <strong>de dónde sale el modelo</strong>: si hay <code>MODEL_DIR</code>, de esa carpeta y sin versión (una carpeta no tiene historia); si no, de Hugging Face en la versión <code>MODEL_REVISION</code>, que se descarga una vez y luego sale de la caché.</p>
 <p>El objeto recuerda <strong>dónde se ejecuta</strong>:</p>
 <ul>
   <li><code>self.device</code> (<code>"cuda"</code>, <code>"mps"</code> o <code>"cpu"</code>) lo usa <code>indexer.py</code> para guardar la velocidad medida en ese dispositivo y elegir el tamaño de lote, y <code>app.py</code> para que la web avise antes de calcular un índice sin GPU.</li>
@@ -121,16 +131,16 @@ BATCH_SIZES = {70: 16, 140: 16, 280: 8, 560: 4, 1120: 4}</code></pre>
 
 <h3>El tamaño del lote</h3>
 <figure class="code">
-<figcaption>líneas 50–51</figcaption>
-<pre data-start="50"><code>    def batch_size(self, tokens: int) -&gt; int:
+<figcaption>líneas 55–56</figcaption>
+<pre data-start="55"><code>    def batch_size(self, tokens: int) -&gt; int:
         return 1 if self.device == "cpu" else BATCH_SIZES[tokens]</code></pre>
 </figure>
 <p>En el procesador, de una en una; en la GPU, lo que diga <code>BATCH_SIZES</code>. Es un método, y no una constante, porque depende de los dos datos: los tokens y el dispositivo del objeto. Lo usan <code>embed_images</code>, justo debajo, e <code>indexer.py</code>, que manda al modelo las fotos en trozos de este tamaño para poder parar o atender una búsqueda entre uno y otro.</p>
 
 <h3>Imágenes → vectores</h3>
 <figure class="code">
-<figcaption>líneas 53–61</figcaption>
-<pre data-start="53" data-hl="53,57,60"><code>    def embed_images(self, images: list[Image.Image], tokens: int = VISION_TOKENS) -&gt; np.ndarray:
+<figcaption>líneas 58–66</figcaption>
+<pre data-start="58" data-hl="58,62,65"><code>    def embed_images(self, images: list[Image.Image], tokens: int = VISION_TOKENS) -&gt; np.ndarray:
         """Una fila de DIMS números por imagen. Las imágenes van sin prefijo."""
         return self.model.encode(
             images,
@@ -151,8 +161,8 @@ BATCH_SIZES = {70: 16, 140: 16, 280: 8, 560: 4, 1120: 4}</code></pre>
 
 <h3>Texto de búsqueda → vector</h3>
 <figure class="code">
-<figcaption>líneas 63–70</figcaption>
-<pre data-start="63" data-hl="67"><code>    def embed_query(self, text: str) -&gt; np.ndarray:
+<figcaption>líneas 68–75</figcaption>
+<pre data-start="68" data-hl="72"><code>    def embed_query(self, text: str) -&gt; np.ndarray:
         """El texto de búsqueda lleva el prefijo 'task: search result | query: '."""
         return self.model.encode(
             text,

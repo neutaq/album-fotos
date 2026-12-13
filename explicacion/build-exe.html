@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>build_exe.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">scripts/build_exe.py · 100 líneas</p>
+<h1><code>build_exe.py</code></h1>
+<p class="lede">Fabrica el ejecutable de Windows: descarga la versión fijada del modelo, lo empaqueta todo con PyInstaller, añade las instrucciones, prueba el resultado y lo comprime en un zip listo para repartir.</p>
+<ul class="tags"><li>PyInstaller</li><li>empaquetar</li><li>modelo dentro</li><li>prueba de humo</li><li>Windows</li></ul>
+
+<h2>Dónde encaja</h2>
+<p>Vive en <code>scripts/</code> y no forma parte del buscador. Usa el paquete <code>photosearch</code> (para saber qué modelo y qué versión) y PyInstaller, que está en el grupo de dependencias <code>exe</code> de <a href="pyproject.html"><code>pyproject.toml</code></a>. Se ejecuta así, en Windows, desde la carpeta del proyecto:</p>
+<pre class="shell">uv run --group exe scripts/build_exe.py</pre>
+<p>El resultado es lo que arranca <a href="launcher.html"><code>launcher.py</code></a>. Ni la carpeta <code>build/</code> (trabajo intermedio) ni <code>dist/</code> (el resultado) van a git: están en <code>.gitignore</code>, porque ocupan gigas y se pueden volver a generar.</p>
+
+<div class="box warn">
+  <span class="label">Hay que generarlo en Windows</span>
+  <p>PyInstaller no compila para otros sistemas: copia el Python y las bibliotecas <em>que tiene instalados</em>, y en Linux esas son de Linux. Por eso el ejecutable de Windows se genera en Windows. En Linux el script también funciona y da un ejecutable de Linux, que sirve para probar el empaquetado sin cambiar de sistema.</p>
+</div>
+
+<h3>La idea en cinco pasos</h3>
+<ol class="steps">
+  <li>Descargar el modelo en la versión <code>MODEL_REVISION</code> (1,5 GB; la segunda vez sale de la caché).</li>
+  <li>Llamar a PyInstaller, que junta Python, las bibliotecas, la web y el modelo en <code>dist/Album_fotos_gemma2/</code>.</li>
+  <li>Añadir la carpeta <code>fotos/</code>, el <code>LEEME.txt</code> y la licencia.</li>
+  <li>Ejecutar el <code>.exe</code> recién hecho con <code>--comprobar</code>: si falta algo, se sabe ahora.</li>
+  <li>Comprimir la carpeta en <code>dist/Album_fotos_gemma2.zip</code>.</li>
+</ol>
+
+<h2>Recorrido por el código</h2>
+
+<h3>Cabecera y constantes</h3>
+<figure class="code">
+<figcaption>líneas 1–28</figcaption>
+<pre data-start="1" data-hl="21"><code>"""Genera el ejecutable de Windows: dist/Album_fotos_gemma2/ y dist/Album_fotos_gemma2.zip.
+
+En Windows, en la carpeta del proyecto:
+
+    uv run --group exe scripts/build_exe.py
+
+Lleva dentro Python, las bibliotecas, la web y el modelo (unos 1,5 GB), así que funciona sin
+conexión. En Windows, el torch de PyPI es solo para el procesador: justo lo que necesita un PC
+sin tarjeta gráfica NVIDIA, y ocupa mucho menos. PyInstaller no hace ejecutables para otro
+sistema: en Linux sale un ejecutable de Linux, que sirve para probar.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from huggingface_hub import snapshot_download
+
+from photosearch.embedder import MODEL_ID, MODEL_REVISION
+
+NAME = "Album_fotos_gemma2"
+ROOT = Path(__file__).resolve().parent.parent
+BUILD = ROOT / "build"
+DIST = ROOT / "dist"
+APP = DIST / NAME
+EXE = APP / (NAME + (".exe" if sys.platform == "win32" else ""))</code></pre>
+</figure>
+<p>El docstring explica la decisión más importante: en Windows, el PyTorch que se instala desde PyPI es solo para el procesador. En Linux, el de PyPI lleva CUDA y pesa varios gigas más. Para un PC familiar sin tarjeta NVIDIA es justo lo que hace falta: el álbum calcula en el procesador (más lento, ver <a href="conceptos.html">Conceptos, §7</a>) y busca igual de bien.</p>
+<p>La línea 21 importa el nombre y la versión del modelo de <code>embedder.py</code>, en lugar de repetirlos. Así el modelo que va dentro del ejecutable es siempre el mismo que usa la aplicación.</p>
+
+<h3>Las instrucciones para la familia</h3>
+<figure class="code">
+<figcaption>líneas 30–47</figcaption>
+<pre data-start="30"><code>README = f"""ÁLBUM DE FOTOS · Probando EmbeddingGemma 2
+
+Busca en tus fotos escribiendo lo que quieres ver: «un perro en la playa», «la tarta de
+cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
+
+1. Copia tus fotos en la carpeta «fotos» (puede tener subcarpetas).
+2. Haz doble clic en {NAME}.exe. Se abre una ventana negra y, al poco, el navegador.
+3. La primera vez, pulsa «Actualizar fotos» para que el álbum mire tus fotos. Tarda un rato:
+   en un ordenador normal, entre 10 y 20 minutos por cada 1.000 fotos. Solo hay que
+   hacerlo una vez; después, solo mira las fotos nuevas.
+4. Para apagar el álbum, cierra la ventana negra.
+
+La primera vez, Windows puede decir «Windows protegió su PC», porque el programa no está
+firmado. Pulsa «Más información» y luego «Ejecutar de todas formas».
+
+No saques {NAME}.exe de esta carpeta: necesita la carpeta «_internal» que tiene al lado.
+Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
+"""</code></pre>
+</figure>
+<p>Se escriben pensando en alguien que no sabe nada del proyecto: qué hace, dónde van las fotos, cuánto tarda la primera vez y cómo se apaga. Incluyen dos avisos que evitan sustos:</p>
+<ul>
+  <li><strong>SmartScreen</strong>. Windows desconfía de los programas sin firma digital y enseña «Windows protegió su PC». Firmar cuesta dinero y trámites; para un programa familiar basta con explicar qué pulsar.</li>
+  <li><strong><code>_internal</code></strong>. Si alguien saca el <code>.exe</code> al escritorio, no arranca: necesita la carpeta que tiene al lado. Para tenerlo a mano, lo correcto es un acceso directo, y <code>launcher.py</code> se encarga de que funcione desde ahí.</li>
+</ul>
+<p>El tiempo («entre 10 y 20 minutos por cada 1.000 fotos») sale de la velocidad medida en el procesador con 70 tokens: 1,5 fotos/s en un Ryzen 7 5700X da unos 11 minutos, y un portátil será más lento.</p>
+
+<h3>Lo que PyInstaller no encuentra solo</h3>
+<figure class="code">
+<figcaption>líneas 50–56</figcaption>
+<pre data-start="50"><code>def torchvision_libraries() -&gt; list[str]:
+    """Desde la 0.29, la parte compilada de torchvision se llama _C_stable y la receta de PyInstaller no la ve."""
+    import torchvision
+
+    folder = Path(torchvision.__file__).parent
+    found = [f for f in folder.iterdir() if f.suffix in (".so", ".pyd", ".dll")]
+    return [arg for f in found for arg in ("--add-binary", f"{f}{os.pathsep}torchvision")]  # sin ella, falla torchvision::nms</code></pre>
+</figure>
+<p>PyInstaller sigue las importaciones de Python para saber qué copiar, pero no ve las bibliotecas compiladas que se cargan de otra forma. Para eso usa <em>recetas</em> (<em>hooks</em>) por paquete. La de torchvision busca su parte compilada con el nombre <code>_C</code>, pero desde la versión 0.29 se llama <code>_C_stable</code>. Sin ella, el ejecutable arrancaba y fallaba al cargar el modelo con <code>operator torchvision::nms does not exist</code>. Esta función busca todas las bibliotecas compiladas de la carpeta de torchvision (<code>.pyd</code> y <code>.dll</code> en Windows, <code>.so</code> en Linux) y se las pasa a PyInstaller una a una con <code>--add-binary</code>.</p>
+<div class="box info">
+  <span class="label">Cómo se encontró</span>
+  <p>Con la prueba de humo: el primer ejecutable de prueba, en Linux, se empaquetó sin errores y falló al ejecutar <code>--comprobar</code>. Por eso el script siempre prueba lo que acaba de hacer. Sin ella, el fallo lo habría encontrado la familia.</p>
+</div>
+
+<h3>Llamar a PyInstaller</h3>
+<figure class="code">
+<figcaption>líneas 59–76</figcaption>
+<pre data-start="59"><code>def build(model: Path) -&gt; None:
+    entry = BUILD / "album.py"  # PyInstaller necesita un script; el código está en el paquete
+    entry.parent.mkdir(exist_ok=True)
+    entry.write_text("from photosearch.launcher import main\n\nmain()\n", encoding="utf-8")
+    subprocess.run(
+        [
+            sys.executable, "-m", "PyInstaller", str(entry),
+            "--name", NAME,
+            "--noconfirm", "--clean",
+            "--distpath", str(DIST), "--workpath", str(BUILD / "pyinstaller"), "--specpath", str(BUILD),
+            "--add-data", f"{model}{os.pathsep}modelo",  # dentro de _internal/modelo
+            "--collect-data", "photosearch",  # static/: la web
+            "--collect-all", "sqlite_vec",  # la extensión vec0 (.dll en Windows, .so en Linux)
+            "--exclude-module", "triton",  # compilador para GPU NVIDIA (casi 1 GB); en Windows ni se instala
+            *torchvision_libraries(),
+        ],
+        check=True,
+    )</code></pre>
+</figure>
+<p>PyInstaller necesita un script de entrada. El código vive en el paquete, así que se escribe uno de una línea en <code>build/album.py</code>. Cada opción tiene su motivo:</p>
+<div class="table-wrap">
+<table>
+  <tr><th>Opción</th><th>Para qué</th></tr>
+  <tr><td><code>--name</code></td><td>El nombre del <code>.exe</code> y de su carpeta.</td></tr>
+  <tr><td><code>--noconfirm --clean</code></td><td>Sobrescribir lo anterior sin preguntar y no reutilizar restos de otra ejecución.</td></tr>
+  <tr><td><code>--distpath</code>, <code>--workpath</code>, <code>--specpath</code></td><td>Todo dentro de <code>dist/</code> y <code>build/</code>, nada suelto en la raíz del proyecto.</td></tr>
+  <tr><td><code>--add-data … modelo</code></td><td>Copia la carpeta del modelo a <code>_internal/modelo</code>, donde la busca <code>prepare()</code>.</td></tr>
+  <tr><td><code>--collect-data photosearch</code></td><td>Los ficheros que no son Python del paquete: la web de <code>static/</code> y la fuente Inter.</td></tr>
+  <tr><td><code>--collect-all sqlite_vec</code></td><td>La extensión <code>vec0</code> es una biblioteca nativa que SQLite carga por su ruta: PyInstaller no la ve como importación.</td></tr>
+  <tr><td><code>--exclude-module triton</code></td><td>Triton es un compilador para GPU NVIDIA de casi 1 GB que PyTorch puede usar en Linux. El álbum no lo necesita, y en Windows ni se instala.</td></tr>
+  <tr><td><code>--add-binary</code> (de <code>torchvision_libraries()</code>)</td><td>Lo que la receta de torchvision no encuentra.</td></tr>
+</table>
+</div>
+<p>No se usa <code>--onefile</code>. Con esa opción, todo va en un solo <code>.exe</code>, pero cada vez que se abre tiene que descomprimir 2 GB en una carpeta temporal antes de arrancar. En modo carpeta (el de por defecto) arranca enseguida, y el zip hace de «un solo fichero» para repartirlo.</p>
+
+<h3>Rematar, probar y comprimir</h3>
+<figure class="code">
+<figcaption>líneas 79–86</figcaption>
+<pre data-start="79" data-hl="84"><code>def finish() -&gt; None:
+    (APP / "fotos").mkdir(exist_ok=True)
+    (APP / "LEEME.txt").write_text(README, encoding="utf-8-sig")  # con BOM: el Bloc de notas antiguo lo lee bien
+    shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
+    print("\nComprobando el ejecutable…", flush=True)  # sin flush saldría después de lo que escribe el ejecutable
+    subprocess.run([str(EXE), "--comprobar"], check=True)
+    print("Comprimiendo (unos minutos)…", flush=True)
+    shutil.make_archive(str(DIST / NAME), "zip", DIST, NAME)</code></pre>
+</figure>
+<p>El <code>LEEME.txt</code> se guarda en UTF-8 con BOM, una marca al principio del fichero que le dice al Bloc de notas que es UTF-8. Sin ella, las versiones antiguas enseñarían «Ã¡lbum» en lugar de «álbum». La línea 84 es la prueba de humo: si el ejecutable falla, <code>check=True</code> para el script con un error y no se llega a comprimir nada roto.</p>
+
+<h3>El programa principal</h3>
+<figure class="code">
+<figcaption>líneas 89–100</figcaption>
+<pre data-start="89"><code>def main() -&gt; None:
+    print(f"Modelo {MODEL_ID} (versión {MODEL_REVISION[:7]})…", flush=True)
+    model = Path(snapshot_download(MODEL_ID, revision=MODEL_REVISION))  # la primera vez lo descarga, 1,5 GB
+    build(model)
+    finish()
+    size = sum(f.stat().st_size for f in APP.rglob("*") if f.is_file()) / 1e9
+    gb = f"{size:.1f}".replace(".", ",")  # coma decimal
+    print(f"\nHecho: {APP} ({gb} GB) y {DIST / NAME}.zip")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+</figure>
+<p><code>snapshot_download</code> descarga todos los ficheros del modelo en esa versión exacta a la caché de Hugging Face y devuelve la carpeta. Si ya están, no descarga nada. Al final, el tamaño de la carpeta, con coma decimal porque es un mensaje para personas.</p>
+
+<h2>Pruébalo</h2>
+<p>En Windows, con <a href="https://docs.astral.sh/uv/">uv</a> instalado y el proyecto copiado en una carpeta (por ejemplo, <code>D:\album</code>):</p>
+<pre class="shell">uv run --group exe scripts/build_exe.py
+# Modelo google/embeddinggemma-2 (versión f9972ac)…
+# … unos 3 minutos y medio de PyInstaller …
+# Building EXE from EXE-00.toc completed successfully.
+# Build complete! The results are available in: D:\album\dist
+#
+# Comprobando el ejecutable…
+# Comprobación correcta: modelo en cpu, sqlite-vec y búsqueda (0.723)
+# Comprimiendo (unos minutos)…
+#
+# Hecho: D:\album\dist\Album_fotos_gemma2 (2,2 GB) y D:\album\dist\Album_fotos_gemma2.zip</pre>
+<p>Las líneas a partir de «Building EXE» son la salida real de la primera vez que se generó en Windows (se han quitado cientos de líneas <code>INFO</code> de PyInstaller). Si <code>uv</code> avisa de <em>Failed to hardlink files</em> al instalar, no pasa nada: la caché de uv está en otro disco y copia en vez de enlazar. Después, entra en <code>dist\Album_fotos_gemma2</code>, copia unas fotos en <code>fotos</code>, haz doble clic en el <code>.exe</code> y pulsa «Actualizar fotos».</p>
+<p>En Linux sale un ejecutable de Linux (una carpeta de unos 2,5 GB y un zip de 1,2 GB), que se prueba con <code>dist/Album_fotos_gemma2/Album_fotos_gemma2</code>.</p>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>El modelo ocupa 1,5 GB de los 2,2 GB. ¿Qué ganarías y qué perderías si el ejecutable lo descargara la primera vez? Piensa en un PC sin internet y en qué pasaría si Google publicara otra versión.</li>
+  <li>La comprobación se hace en el PC que genera el ejecutable, que puede tener cosas instaladas que el de la familia no tiene. ¿Qué fallos no detectaría? (Pista: bibliotecas de Windows como las de Visual C++.) ¿Cómo lo probarías de verdad?</li>
+  <li>El zip pesa más de 1 GB porque los pesos de un modelo casi no se comprimen. ¿Por qué un fichero de números en coma flotante se comprime tan mal y un fichero de texto tan bien?</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

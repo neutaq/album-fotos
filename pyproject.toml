@@ -26,3 +26,8 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "photosearch"
+
+[dependency-groups]
+exe = [
+    "pyinstaller>=6.11",
+]

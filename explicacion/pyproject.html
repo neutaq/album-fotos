@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">pyproject.toml · 28 líneas</p>
+<p class="crumb">pyproject.toml · 33 líneas</p>
 <h1><code>pyproject.toml</code></h1>
 <p class="lede">La ficha del proyecto: cómo se llama, qué versión de Python necesita, de qué bibliotecas depende y qué comando instala. Es el estándar moderno de Python y lo lee <code>uv</code>.</p>
 <ul class="tags"><li>TOML</li><li>dependencias</li><li>entry points</li><li>uv</li></ul>
@@ -88,6 +88,16 @@ build-backend = "uv_build"
 module-name = "photosearch"</code></pre>
 </figure>
 <p>El <code>[build-system]</code> dice qué herramienta empaqueta el proyecto; aquí, el backend propio de uv. <code>module-name</code> le indica que el código está en <code>src/photosearch/</code> (ver <a href="init.html"><code>__init__.py</code></a> sobre el <em>src layout</em>). Gracias a esto, <code>uv sync</code> instala el paquete en modo editable: los cambios que hagas en el código se ven al momento sin reinstalar.</p>
+
+<h3>Un grupo solo para hacer el ejecutable</h3>
+<figure class="code">
+<figcaption>líneas 30–33</figcaption>
+<pre data-start="30"><code>[dependency-groups]
+exe = [
+    "pyinstaller&gt;=6.11",
+]</code></pre>
+</figure>
+<p>Un <strong>grupo de dependencias</strong> (PEP 735) es una lista aparte que no forma parte del paquete: quien instala la aplicación no la recibe. PyInstaller solo hace falta para fabricar el ejecutable de Windows, así que va aquí. <code>uv sync</code> no lo instala; <code>uv run --group exe scripts/build_exe.py</code> sí (ver <a href="build-exe.html"><code>build_exe.py</code></a>). Sus versiones exactas también quedan en <a href="uv-lock.html"><code>uv.lock</code></a>.</p>
 
 <h2>Comandos útiles</h2>
 <pre class="shell">uv sync                   # crea .venv/ e instala todo según uv.lock

@@ -38,12 +38,12 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "annotated-doc"
-version = "0.0.5"
+name = "altgraph"
+version = "0.17.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/…/annotated_doc-0.0.5.tar.gz", hash = "sha256:c7e58c…", size = 10758 }
+sdist = { url = "https://files.pythonhosted.org/…/altgraph-0.17.5.tar.gz", hash = "sha256:c87b39…", size = 48428 }
 wheels = [
-    { url = "https://files.pythonhosted.org/…/annotated_doc-0.0.5-py3-none-any.whl", hash = "sha256:117bac…", size = 5302 },
+    { url = "https://files.pythonhosted.org/…/altgraph-0.17.5-py2.py3-none-any.whl", hash = "sha256:f3a224…", size = 21228 },
 ]</code></pre>
 </figure>
 <ul>
@@ -51,6 +51,7 @@ wheels = [
   <li><strong><code>source</code></strong>: de dónde se descarga (PyPI).</li>
   <li><strong><code>sdist</code> y <code>wheels</code></strong>: el código fuente y los paquetes precompilados para cada plataforma (Linux, Mac, Windows…).</li>
   <li><strong><code>hash</code></strong>: la huella SHA-256 de cada fichero. Si alguien manipulara un paquete en el servidor, el hash no coincidiría y la instalación fallaría. Es una defensa contra ataques a la cadena de suministro.</li>
+  <li>El primer paquete, <code>altgraph</code>, lo necesita PyInstaller, que solo se instala con el grupo <code>exe</code> (ver <a href="pyproject.html"><code>pyproject.toml</code></a>). El lockfile guarda también los grupos: <code>uv sync</code> instala lo normal y <code>uv run --group exe …</code> añade lo del grupo, siempre con estas mismas versiones.</li>
   <li><strong><code>resolution-markers</code></strong>: algunas dependencias se resuelven distinto según la versión de Python, y el lockfile guarda ambas variantes.</li>
 </ul>
 

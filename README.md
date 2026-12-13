@@ -76,6 +76,7 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 | Backend | [FastAPI](https://fastapi.tiangolo.com) servido con [Uvicorn](https://www.uvicorn.org); la actualización de fotos corre en un hilo aparte y la web consulta su progreso |
 | Frontend | HTML, CSS y **JavaScript puro, sin frameworks ni paso de compilación**: rejilla justificada solo con CSS, tema claro y oscuro con variables CSS, iconos SVG de [Lucide](https://lucide.dev) en línea y la fuente [Inter](https://rsms.me/inter/) servida en local (sin CDN) |
 | Proyecto | Python 3.11 o superior gestionado con [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`) |
+| Ejecutable | [PyInstaller](https://pyinstaller.org) en modo carpeta, con el modelo dentro, para Windows |
 
 ## Requisitos
 
@@ -111,6 +112,20 @@ En la terminal, Ctrl+C corta el indexado: lo que ya estaba guardado se queda, y 
 
 El servidor escucha solo en `127.0.0.1`, así que la web solo se abre desde el mismo ordenador. Además rechaza las peticiones que lleguen con otro nombre de servidor o desde otra web, para que una página abierta en tu navegador no pueda leer tus fotos.
 
+## Ejecutable para Windows
+
+Para usar el álbum en un PC con Windows sin instalar Python ni nada más, hay un ejecutable que lleva dentro Python, las bibliotecas, la web y el modelo, y funciona sin conexión. Se genera **en Windows**, desde la carpeta del proyecto y con [uv](https://docs.astral.sh/uv/) instalado:
+
+```powershell
+uv run --group exe scripts/build_exe.py
+```
+
+Tarda unos minutos (la primera vez descarga el modelo) y deja en `dist/` la carpeta `Album_fotos_gemma2` (unos 2,2 GB) y su zip. Antes de comprimir, el script ejecuta el programa con `--comprobar` para asegurarse de que carga el modelo, sqlite-vec y busca bien.
+
+Para usarlo, se descomprime el zip en una carpeta con permiso de escritura (por ejemplo, Documentos), se copian las fotos en `fotos` y se hace doble clic en `Album_fotos_gemma2.exe`: se abre una ventana negra y, al poco, el navegador. La primera vez hay que pulsar «Actualizar fotos». Para apagarlo, se cierra la ventana negra. El `LEEME.txt` de la carpeta lo explica para quien no conoce el proyecto, incluido el aviso «Windows protegió su PC» que sale por no estar firmado.
+
+En Windows, el PyTorch de PyPI es solo para el procesador: el ejecutable no usa la tarjeta gráfica, así que indexa a la velocidad de la columna «Solo con el procesador» de [Rendimiento medido](#rendimiento-medido). Buscar sigue siendo rápido, porque solo pasa por el modelo la frase que se escribe. El modelo va fijado a una versión (`MODEL_REVISION` en `embedder.py`), así que una carpeta `data/` calculada en otro PC con el proyecto sirve tal cual. `build/` y `dist/` no van a git.
+
 ## El manual del código
 
 En [`explicacion/`](explicacion) hay un manual en HTML que explica cada fichero y las ideas de IA que hay detrás. Se abre con doble clic en `explicacion/index.html`, sin servidor.
@@ -131,6 +146,7 @@ La primera vez quizá haga falta descargar el navegador que usa para imprimir: `
 | 2 | [`db.py`](src/photosearch/db.py) | Tabla `photos`, una tabla vectorial por cada número de tokens (`vectors_70`, `vectors_280`…) y la búsqueda de vecinos en SQL. Pruébalo con `uv run python -m photosearch.db` |
 | 3 | [`indexer.py`](src/photosearch/indexer.py) | Recorre `fotos/` y sus subcarpetas, calcula los vectores por lotes en cada índice, mide la velocidad y guarda miniaturas |
 | 4 | [`app.py`](src/photosearch/app.py) y [`static/`](src/photosearch/static) | La API con FastAPI y la web |
+| 5 | [`launcher.py`](src/photosearch/launcher.py) | El ejecutable de Windows: arranca la web con el modelo que lleva dentro y abre el navegador. Pruébalo con `uv run python -m photosearch.launcher --comprobar` |
 
 ## Ajustes que importan
 
@@ -181,7 +197,7 @@ Sin tarjeta gráfica todo va unas 65 veces más lento, y cada vez que se dobla e
 ## Créditos
 
 - **Proyecto original:** [local-photo-search](https://github.com/devexpert-io/local-photo-search), de Antonio Leiva / [DevExpert](https://devexpert.io), con su [vídeo explicativo](https://www.youtube.com/watch?v=ZLP-49T5gW4).
-- **Modelo:** [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), de Google (licencia Apache 2.0). No viene en el repositorio: se descarga al usarlo por primera vez.
+- **Modelo:** [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), de Google (licencia Apache 2.0). No viene en el repositorio: se descarga al usarlo por primera vez, siempre en la misma versión. El ejecutable de Windows sí lo lleva dentro.
 - **Búsqueda vectorial:** [sqlite-vec](https://github.com/asg017/sqlite-vec), de Alex Garcia (licencias MIT y Apache 2.0).
 - **Fotos de ejemplo:** [Unsplash](https://unsplash.com/license), descargadas desde [Lorem Picsum](https://picsum.photos).
 - **Web:** iconos de [Lucide](https://lucide.dev) (licencia ISC) y fuente [Inter](https://rsms.me/inter/) (SIL Open Font License; el texto está en `src/photosearch/static/fonts/OFL.txt`).

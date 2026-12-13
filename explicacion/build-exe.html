@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">scripts/build_exe.py · 131 líneas</p>
+<p class="crumb">scripts/build_exe.py · 133 líneas</p>
 <h1><code>build_exe.py</code></h1>
 <p class="lede">Fabrica el ejecutable de Windows: descarga la versión fijada del modelo, lo empaqueta todo con PyInstaller, añade las instrucciones, prueba el resultado y lo comprime en un zip listo para repartir.</p>
 <ul class="tags"><li>PyInstaller</li><li>empaquetar</li><li>modelo dentro</li><li>prueba de humo</li><li>Windows</li></ul>
@@ -79,7 +79,7 @@ LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)</code></p
 
 <h3>Las instrucciones para la familia</h3>
 <figure class="code">
-<figcaption>líneas 35–53</figcaption>
+<figcaption>líneas 35–55</figcaption>
 <pre data-start="35"><code>README = f"""ÁLBUM DE FOTOS · Probando EmbeddingGemma 2
 
 Busca en tus fotos escribiendo lo que quieres ver: «un perro en la playa», «la tarta de
@@ -90,6 +90,8 @@ cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
 3. La primera vez, pulsa «Actualizar fotos» para que el álbum mire tus fotos. Tarda un rato:
    en un ordenador normal, entre 10 y 20 minutos por cada 1.000 fotos. Solo hay que
    hacerlo una vez; después, solo mira las fotos nuevas.
+   Si luego añades fotos o carpetas, vuelve a pulsar «Actualizar fotos»: hasta entonces
+   no salen en el álbum ni en la lista de carpetas.
 4. Para apagar el álbum, cierra la ventana negra.
 
 La primera vez, Windows puede decir «Windows protegió su PC», porque el programa no está
@@ -100,17 +102,18 @@ Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
 Las licencias de los programas que lleva dentro están en la carpeta «licencias».
 """</code></pre>
 </figure>
-<p>Se escriben pensando en alguien que no sabe nada del proyecto: qué hace, dónde van las fotos, cuánto tarda la primera vez y cómo se apaga. Incluyen dos avisos que evitan sustos:</p>
+<p>Se escriben pensando en alguien que no sabe nada del proyecto: qué hace, dónde van las fotos, cuánto tarda la primera vez y cómo se apaga. Incluyen tres avisos que evitan sustos:</p>
 <ul>
   <li><strong>SmartScreen</strong>. Windows desconfía de los programas sin firma digital y enseña «Windows protegió su PC». Firmar cuesta dinero y trámites; para un programa familiar basta con explicar qué pulsar.</li>
   <li><strong><code>_internal</code></strong>. Si alguien saca el <code>.exe</code> al escritorio, no arranca: necesita la carpeta que tiene al lado. Para tenerlo a mano, lo correcto es un acceso directo, y <code>launcher.py</code> se encarga de que funcione desde ahí.</li>
+  <li><strong>Carpetas nuevas</strong>. El álbum no vigila la carpeta <code>fotos</code>: solo ve lo que se ha indexado. Si alguien copia una carpeta nueva y no la encuentra en la lista de la izquierda, el paso 3 le recuerda que hay que volver a pulsar «Actualizar fotos». La web dice lo mismo bajo el árbol de carpetas.</li>
 </ul>
 <p>El tiempo («entre 10 y 20 minutos por cada 1.000 fotos») sale de la velocidad medida en el procesador con 70 tokens: 1,5 fotos/s en un Ryzen 7 5700X da unos 11 minutos, y un portátil será más lento.</p>
 
 <h3>Lo que PyInstaller no encuentra solo</h3>
 <figure class="code">
-<figcaption>líneas 56–62</figcaption>
-<pre data-start="56"><code>def torchvision_libraries() -&gt; list[str]:
+<figcaption>líneas 58–64</figcaption>
+<pre data-start="58"><code>def torchvision_libraries() -&gt; list[str]:
     """Desde la 0.29, la parte compilada de torchvision se llama _C_stable y la receta de PyInstaller no la ve."""
     import torchvision
 
@@ -126,8 +129,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
 
 <h3>Llamar a PyInstaller</h3>
 <figure class="code">
-<figcaption>líneas 65–82</figcaption>
-<pre data-start="65"><code>def build(model: Path) -&gt; None:
+<figcaption>líneas 67–84</figcaption>
+<pre data-start="67"><code>def build(model: Path) -&gt; None:
     entry = BUILD / "album.py"  # PyInstaller necesita un script; el código está en el paquete
     entry.parent.mkdir(exist_ok=True)
     entry.write_text("from photosearch.launcher import main\n\nmain()\n", encoding="utf-8")
@@ -164,8 +167,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
 
 <h3>Las licencias de lo que va dentro</h3>
 <figure class="code">
-<figcaption>líneas 85–106</figcaption>
-<pre data-start="85"><code>def licenses() -&gt; None:
+<figcaption>líneas 87–108</figcaption>
+<pre data-start="87"><code>def licenses() -&gt; None:
     """MIT, BSD y Apache piden que cada copia lleve su aviso: se copian los de todo lo que va dentro."""
     folder = APP / "licencias"
     folder.mkdir(parents=True, exist_ok=True)
@@ -194,8 +197,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
 
 <h3>Rematar, probar y comprimir</h3>
 <figure class="code">
-<figcaption>líneas 109–117</figcaption>
-<pre data-start="109" data-hl="115"><code>def finish() -&gt; None:
+<figcaption>líneas 111–119</figcaption>
+<pre data-start="111" data-hl="117"><code>def finish() -&gt; None:
     (APP / "fotos").mkdir(exist_ok=True)
     (APP / "LEEME.txt").write_text(README, encoding="utf-8-sig")  # con BOM: el Bloc de notas antiguo lo lee bien
     shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
@@ -205,12 +208,12 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
     print("Comprimiendo (unos minutos)…", flush=True)
     shutil.make_archive(str(DIST / NAME), "zip", DIST, NAME)</code></pre>
 </figure>
-<p>El <code>LEEME.txt</code> se guarda en UTF-8 con BOM, una marca al principio del fichero que le dice al Bloc de notas que es UTF-8. Sin ella, las versiones antiguas enseñarían «Ã¡lbum» en lugar de «álbum». La línea 115 es la prueba de humo: si el ejecutable falla, <code>check=True</code> para el script con un error y no se llega a comprimir nada roto.</p>
+<p>El <code>LEEME.txt</code> se guarda en UTF-8 con BOM, una marca al principio del fichero que le dice al Bloc de notas que es UTF-8. Sin ella, las versiones antiguas enseñarían «Ã¡lbum» en lugar de «álbum». La línea 117 es la prueba de humo: si el ejecutable falla, <code>check=True</code> para el script con un error y no se llega a comprimir nada roto.</p>
 
 <h3>El programa principal</h3>
 <figure class="code">
-<figcaption>líneas 120–131</figcaption>
-<pre data-start="120"><code>def main() -&gt; None:
+<figcaption>líneas 122–133</figcaption>
+<pre data-start="122"><code>def main() -&gt; None:
     print(f"Modelo {MODEL_ID} (versión {MODEL_REVISION[:7]})…", flush=True)
     model = Path(snapshot_download(MODEL_ID, revision=MODEL_REVISION))  # la primera vez lo descarga, 1,5 GB
     build(model)

@@ -42,6 +42,8 @@ cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
 3. La primera vez, pulsa «Actualizar fotos» para que el álbum mire tus fotos. Tarda un rato:
    en un ordenador normal, entre 10 y 20 minutos por cada 1.000 fotos. Solo hay que
    hacerlo una vez; después, solo mira las fotos nuevas.
+   Si luego añades fotos o carpetas, vuelve a pulsar «Actualizar fotos»: hasta entonces
+   no salen en el álbum ni en la lista de carpetas.
 4. Para apagar el álbum, cierra la ventana negra.
 
 La primera vez, Windows puede decir «Windows protegió su PC», porque el programa no está

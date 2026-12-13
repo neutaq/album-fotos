@@ -173,6 +173,7 @@ button { font: inherit; color: inherit; }
 #tree details details { padding-left: 14px; }  /* cada nivel, un poco más a la derecha */
 #tree summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #tree summary small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+#side .hint { margin: 16px 12px 0; color: var(--muted); font-size: 12px; line-height: 1.4; }  /* el árbol sale de la base de datos, no del disco */
 
 /* Tokens por imagen: en la cabecera, debajo de los botones. Cada opción dice qué tiene su índice */
 .tokens-box { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; white-space: nowrap; }

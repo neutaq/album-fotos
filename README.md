@@ -97,7 +97,7 @@ Pon tus fotos dentro de `fotos/`, organizadas en las subcarpetas que quieras. En
 
 `fotos/` y `data/` (el índice y las miniaturas) están en `.gitignore`: tus fotos nunca se suben al repositorio.
 
-Si añades, borras o mueves fotos, pulsa **Actualizar fotos** en la web (verás una barra de progreso) o relanza `uv run photosearch index`. Solo se procesan las fotos nuevas, y se quitan del índice las que ya no están, con sus miniaturas.
+Si añades, borras o mueves fotos, pulsa **Actualizar fotos** en la web (verás una barra de progreso) o relanza `uv run photosearch index`. Solo se procesan las fotos nuevas, y se quitan del índice las que ya no están, con sus miniaturas. Hasta entonces, una carpeta nueva no sale en el árbol de carpetas de la web: el árbol se saca de la base de datos, no del disco.
 
 Opciones útiles:
 

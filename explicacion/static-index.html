@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/index.html · 147 líneas</p>
+<p class="crumb">src/photosearch/static/index.html · 148 líneas</p>
 <h1><code>static/index.html</code></h1>
 <p class="lede">El esqueleto de la web. Define la estructura: una barra superior con el buscador, los botones y el selector de tokens; la columna de carpetas, la rejilla de fotos, el visor, el diálogo para calcular un índice, el aviso del trabajo en marcha y la zona para soltar imágenes. Todo el comportamiento lo pone <code>app.js</code> y todo el aspecto, <code>style.css</code>.</p>
 <ul class="tags"><li>HTML semántico</li><li>iconos SVG con &lt;symbol&gt;</li><li>&lt;dialog&gt;</li><li>&lt;form method="dialog"&gt;</li><li>atributo hidden</li><li>ARIA</li><li>role="status"</li></ul>
@@ -175,12 +175,13 @@
 
 <h3>Carpetas y rejilla</h3>
 <figure class="code">
-<figcaption>líneas 83–92</figcaption>
-<pre data-start="83" data-hl="84-88,89,90,92"><code>  &lt;div class="layout"&gt;
+<figcaption>líneas 83–93</figcaption>
+<pre data-start="83" data-hl="84-89,90,91,93"><code>  &lt;div class="layout"&gt;
     &lt;aside id="side"&gt;
       &lt;button id="all" class="current" type="button"&gt;&lt;svg&gt;&lt;use href="#i-images"/&gt;&lt;/svg&gt;Todas las fotos&lt;/button&gt;
       &lt;h2&gt;Carpetas&lt;/h2&gt;
       &lt;nav id="tree" aria-label="Carpetas"&gt;&lt;/nav&gt;
+      &lt;p class="hint"&gt;¿Has añadido fotos o carpetas? Pulsa «Actualizar fotos» para que salgan aquí.&lt;/p&gt;
     &lt;/aside&gt;
     &lt;div id="scrim"&gt;&lt;/div&gt;
     &lt;main id="grid"&gt;&lt;/main&gt;
@@ -190,6 +191,7 @@
 <ul>
   <li><strong><code>.layout</code></strong> divide la pantalla en dos columnas (el CSS lo hace con una rejilla): a la izquierda, <code>#side</code>; a la derecha, las fotos.</li>
   <li><strong><code>&lt;aside id="side"&gt;</code></strong>: <code>&lt;aside&gt;</code> es la etiqueta de HTML para un contenido «al lado» del principal, como un menú lateral. Lleva el botón «Todas las fotos» (<code>#all</code>), que vuelve a las recientes y empieza marcado (<code>class="current"</code>), un título y <code>&lt;nav id="tree"&gt;</code>. Este empieza vacío: <code>app.js</code> pide el árbol a <code>/api/folders</code> y lo construye dentro. <code>&lt;nav&gt;</code> indica que es navegación, y <code>aria-label="Carpetas"</code> le da nombre para los lectores de pantalla.</li>
+  <li><strong><code>&lt;p class="hint"&gt;</code></strong>: una nota fija bajo el árbol. El árbol no mira el disco: sale de la base de datos (las rutas de las fotos indexadas), así que una carpeta que acabas de copiar en <code>fotos/</code> no aparece hasta que «Actualizar fotos» la indexa. La nota lo dice donde se nota la falta, para que nadie piense que el álbum se ha roto.</li>
   <li><strong><code>#scrim</code></strong>: un fondo oscuro que solo existe en el móvil, cuando el panel de carpetas está abierto. Tocarlo cierra el panel. En el PC el CSS lo oculta.</li>
   <li><strong><code>&lt;main id="grid"&gt;</code></strong> empieza vacío: <code>app.js</code> lo rellena con las fotos que devuelve la API, agrupadas por mes cuando van por fecha.</li>
   <li><strong><code>#sentinel</code></strong>: un <code>&lt;div&gt;</code> vacío justo debajo de la rejilla. No se ve, pero <code>app.js</code> lo vigila: cuando se acerca a la pantalla, pinta otro trozo de fotos (desplazamiento infinito).</li>
@@ -197,8 +199,8 @@
 
 <h3>El visor</h3>
 <figure class="code">
-<figcaption>líneas 94–106</figcaption>
-<pre data-start="94" data-hl="95-100,101-103,104-105"><code>  &lt;dialog id="viewer"&gt;
+<figcaption>líneas 95–107</figcaption>
+<pre data-start="95" data-hl="96-101,102-104,105-106"><code>  &lt;dialog id="viewer"&gt;
     &lt;div class="viewer-bar"&gt;
       &lt;button id="close" class="icon" type="button" aria-label="Cerrar" title="Cerrar"&gt;&lt;svg&gt;&lt;use href="#i-x"/&gt;&lt;/svg&gt;&lt;/button&gt;
       &lt;span id="viewer-date"&gt;&lt;/span&gt;
@@ -221,8 +223,8 @@
 
 <h3>El diálogo «Calcular el índice»</h3>
 <figure class="code">
-<figcaption>líneas 108–119</figcaption>
-<pre data-start="108" data-hl="108-109,112,115-116"><code>  &lt;dialog id="compute" class="ask"&gt;
+<figcaption>líneas 109–120</figcaption>
+<pre data-start="109" data-hl="109-110,113,116-117"><code>  &lt;dialog id="compute" class="ask"&gt;
     &lt;form method="dialog"&gt;
       &lt;h2&gt;&lt;/h2&gt;
       &lt;p id="compute-text"&gt;&lt;/p&gt;
@@ -246,8 +248,8 @@
 
 <h3>El aviso del modo avanzado</h3>
 <figure class="code">
-<figcaption>líneas 121–132</figcaption>
-<pre data-start="121" data-hl="122,124-126,128-129"><code>  &lt;!-- Al entrar en el modo avanzado: siempre se pregunta, y la web arranca siempre en el normal --&gt;
+<figcaption>líneas 122–133</figcaption>
+<pre data-start="122" data-hl="123,125-127,129-130"><code>  &lt;!-- Al entrar en el modo avanzado: siempre se pregunta, y la web arranca siempre en el normal --&gt;
   &lt;dialog id="advanced-ask" class="ask"&gt;
     &lt;form method="dialog"&gt;
       &lt;h2&gt;Modo avanzado&lt;/h2&gt;
@@ -269,8 +271,8 @@
 
 <h3>El aviso del trabajo en marcha, la zona de soltar y el script</h3>
 <figure class="code">
-<figcaption>líneas 134–147</figcaption>
-<pre data-start="134" data-hl="135,138,140,143,145"><code>  &lt;!-- Aviso mientras se actualizan las fotos o se calcula un índice: puede durar horas, así que se ve y se puede parar --&gt;
+<figcaption>líneas 135–148</figcaption>
+<pre data-start="135" data-hl="136,139,141,144,146"><code>  &lt;!-- Aviso mientras se actualizan las fotos o se calcula un índice: puede durar horas, así que se ve y se puede parar --&gt;
   &lt;section id="job" role="status" hidden&gt;
     &lt;strong id="job-title"&gt;&lt;/strong&gt;
     &lt;span id="job-device"&gt;&lt;/span&gt;

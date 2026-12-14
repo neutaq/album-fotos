@@ -120,6 +120,8 @@ Para usar el álbum en un PC con Windows sin instalar Python ni nada más, hay u
 uv run --group exe scripts/build_exe.py
 ```
 
+¿No has usado nunca Python ni la terminal? Sigue la [guía paso a paso para generar el ejecutable](docs/ejecutable-windows.md): cómo instalar uv, bajar el proyecto (en ZIP o con git), dónde escribir la orden y qué hacer si algo falla.
+
 Tarda unos minutos (la primera vez descarga el modelo) y deja en `dist/` la carpeta `Album_fotos_gemma2` (unos 2,2 GB) y su zip. Lleva también una carpeta `licencias` con los avisos de todas las bibliotecas que van dentro, de Python, del modelo, de los iconos y de la fuente. Antes de comprimir, el script ejecuta el programa con `--comprobar` para asegurarse de que carga el modelo, sqlite-vec y busca bien.
 
 Para usarlo, se descomprime el zip en una carpeta con permiso de escritura (por ejemplo, Documentos), se copian las fotos en `fotos` y se hace doble clic en `Album_fotos_gemma2.exe`: se abre una ventana negra y, al poco, el navegador. La primera vez hay que pulsar «Actualizar fotos». Para apagarlo, se cierra la ventana negra. El `LEEME.txt` de la carpeta lo explica para quien no conoce el proyecto, incluido el aviso «Windows protegió su PC» que sale por no estar firmado.

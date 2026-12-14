@@ -42,6 +42,7 @@ scripts/readme_capturas.py         rehace docs/capturas/ con las fotos de ejempl
 fotos/          fotos que se indexan, con subcarpetas; no está en git
 data/           photos.db y thumbs/<id>.jpg; se genera al indexar y no está en git
 docs/capturas/  capturas del README (claro y oscuro, visor y móvil), hechas solo con las fotos de ejemplo
+docs/ejecutable-windows.md   guía paso a paso para generar el ejecutable en Windows, para quien no sabe Python (enlazada desde el README)
 
 explicacion/
   estilo.css    estilos compartidos (claro/oscuro, bloques de código, cajas, tablas)

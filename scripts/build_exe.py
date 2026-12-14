@@ -49,6 +49,8 @@ cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
 La primera vez, Windows puede decir «Windows protegió su PC», porque el programa no está
 firmado. Pulsa «Más información» y luego «Ejecutar de todas formas».
 
+Deja esta carpeta en Documentos o en el Escritorio: en «Archivos de programa» no funciona,
+porque Windows no deja guardar nada ahí.
 No saques {NAME}.exe de esta carpeta: necesita la carpeta «_internal» que tiene al lado.
 Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
 Las licencias de los programas que lleva dentro están en la carpeta «licencias».

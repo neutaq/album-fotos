@@ -130,6 +130,7 @@ La carpeta trae un `LEEME.txt` que explica esto mismo a quien lo vaya a usar, in
 | Se corta la descarga o falla por la conexión | Vuelve a ejecutar la misma orden: lo ya descargado se aprovecha. |
 | `No space left on device` o un error de espacio | Libera espacio en el disco (hacen falta unos 10 GB) y vuelve a ejecutarla. |
 | El antivirus avisa o va muy lento | Es habitual con ejecutables recién creados que no están firmados. Puedes dejarlo terminar o añadir `C:\album` a sus excepciones. |
+| Al abrir el álbum: «esta carpeta no deja guardar archivos» | Lo has puesto en una carpeta protegida, como «Archivos de programa». Mueve la carpeta del álbum entera a **Documentos** o al **Escritorio** y vuelve a abrirlo. |
 | Otro error | Guarda todo lo que sale en un fichero para poder consultarlo: `uv run --group exe scripts/build_exe.py *> C:\album\error.txt` |
 
 ## Para volver a generarlo

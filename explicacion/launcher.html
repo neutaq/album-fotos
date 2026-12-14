@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/launcher.py · 106 líneas</p>
+<p class="crumb">src/photosearch/launcher.py · 114 líneas</p>
 <h1>Paso 5 · <code>launcher.py</code></h1>
 <p class="lede">Lo que pasa al hacer doble clic en <code>Album_fotos_gemma2.exe</code>: prepara la carpeta y el modelo, arranca la web, espera a que esté lista y abre el navegador. Si algo falla, lo dice y no cierra la ventana.</p>
 <ul class="tags"><li>ejecutable</li><li>PyInstaller</li><li>variables de entorno</li><li>sin conexión</li><li>hilos</li><li>prueba de humo</li></ul>
@@ -41,7 +41,7 @@
 
 <h3>Cabecera y constantes</h3>
 <figure class="code">
-<figcaption>líneas 1–20</figcaption>
+<figcaption>líneas 1–22</figcaption>
 <pre data-start="1" data-hl="18"><code>"""Paso 5 · El ejecutable: arranca la web y abre el navegador.
 
 Es lo que hace Album_fotos_gemma2.exe al darle doble clic. Trabaja en la carpeta del
@@ -61,21 +61,29 @@ from urllib.request import urlopen
 
 HOST = "127.0.0.1"  # no «localhost»: en Windows puede ir primero a ::1, donde el servidor no escucha
 PORT = 8000
-URL = f"http://{HOST}:{PORT}"</code></pre>
+URL = f"http://{HOST}:{PORT}"
+NO_WRITE = """esta carpeta no deja guardar archivos (pasa, por ejemplo, en «Archivos de programa»).
+Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""</code></pre>
 </figure>
 <p>Solo biblioteca estándar: <code>socket</code> para mirar el puerto, <code>threading</code> para esperar en paralelo, <code>webbrowser</code> para abrir el navegador predeterminado y <code>urlopen</code> para preguntar a un servidor que ya esté en marcha.</p>
 <p>La línea 18 usa <code>127.0.0.1</code> y no <code>localhost</code>. En Windows, <code>localhost</code> puede resolverse primero como <code>::1</code> (IPv6), donde el servidor no escucha, y el navegador tardaría en probar la otra dirección. Con la dirección escrita no hay nada que resolver. El puerto es el de siempre, 8000.</p>
 
 <h3><code>prepare()</code>: la carpeta y el modelo</h3>
 <figure class="code">
-<figcaption>líneas 23–29</figcaption>
-<pre data-start="23" data-hl="25-28"><code>def prepare() -&gt; None:
+<figcaption>líneas 25–37</figcaption>
+<pre data-start="25" data-hl="27-30"><code>def prepare() -&gt; None:
     """Antes de importar la aplicación, que lee estas variables al cargarse."""
     if getattr(sys, "frozen", False):  # dentro del ejecutable de PyInstaller
         os.chdir(Path(sys.executable).parent)  # con un acceso directo, la carpeta de trabajo podría ser otra
         os.environ["PHOTOSEARCH_MODEL"] = str(Path(sys._MEIPASS) / "modelo")
         os.environ["HF_HUB_OFFLINE"] = "1"  # nada de internet: el modelo va dentro
-    Path("fotos").mkdir(exist_ok=True)</code></pre>
+    try:  # el álbum guarda data/ junto al ejecutable: mejor saberlo antes de cargar nada
+        Path("fotos").mkdir(exist_ok=True)
+        probe = Path("prueba-escritura.tmp")
+        probe.touch()
+        probe.unlink()
+    except PermissionError:  # en Windows, «[WinError 5] Acceso denegado», que no dice qué hacer
+        raise RuntimeError(NO_WRITE) from None</code></pre>
 </figure>
 <p>PyInstaller marca el programa congelado con <code>sys.frozen</code>. Solo en ese caso se hacen tres cosas:</p>
 <ol class="steps">
@@ -84,7 +92,21 @@ URL = f"http://{HOST}:{PORT}"</code></pre>
   <li><strong>Prohibir internet</strong>. Con <code>HF_HUB_OFFLINE=1</code>, las bibliotecas de Hugging Face no intentan comprobar si hay versiones nuevas. Sin conexión no se quedan esperando, y con conexión no se envía nada.</li>
 </ol>
 <p>Las variables de entorno se leen <strong>al importar</strong> los módulos (<code>MODEL_DIR</code> en <code>embedder.py</code>), así que <code>prepare()</code> tiene que ejecutarse antes de importar la aplicación. Por eso las importaciones de <code>app.py</code>, <code>embedder.py</code> y <code>db.py</code> están dentro de las funciones y no arriba del todo.</p>
-<p>Por último, crea <code>fotos/</code> si no existe, para que la primera vez la persona sepa dónde dejar las fotos. Esto pasa también fuera del ejecutable.</p>
+<p>Por último, crea <code>fotos/</code> si no existe, para que la primera vez la persona sepa dónde dejar las fotos, y comprueba que en la carpeta se puede escribir. Esto pasa también fuera del ejecutable.</p>
+
+<h3>Una carpeta donde no se puede escribir</h3>
+<p>El álbum guarda <code>data/</code> (la base de datos y las miniaturas) junto al <code>.exe</code>. Si alguien descomprime el zip en «Archivos de programa», Windows no le deja escribir ahí sin ser administrador. Al probarlo en Windows, la ventana decía:</p>
+<pre class="shell">No se ha podido abrir el álbum: [WinError 5] Acceso denegado: 'data'
+Pulsa Intro para cerrar esta ventana.</pre>
+<p>Es cierto, pero no dice qué hacer. Las líneas 31–37 lo comprueban al principio, antes de cargar el modelo: crean un fichero de prueba (<code>prueba-escritura.tmp</code>) y lo borran al momento. Si Windows no deja (<code>PermissionError</code>), lanzan un error con el texto de <code>NO_WRITE</code> (líneas 21–22), que dice dónde mover la carpeta:</p>
+<pre class="shell">No se ha podido abrir el álbum: esta carpeta no deja guardar archivos (pasa, por ejemplo, en «Archivos de programa»).
+Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo.
+Pulsa Intro para cerrar esta ventana.</pre>
+<p>No basta con que <code>fotos/</code> se pueda crear: en el zip ya viene creada, así que <code>mkdir</code> no tiene nada que hacer y no falla. Por eso se prueba escribiendo un fichero. Se borra enseguida para no dejar nada en la carpeta, tampoco dentro del zip, porque <code>build_exe.py</code> ejecuta <code>--comprobar</code> antes de comprimirlo.</p>
+<div class="box tip">
+  <span class="label">Un error que la persona pueda arreglar</span>
+  <p>Un buen mensaje de error dice qué ha pasado <em>y qué hacer</em>, con palabras de quien lo va a leer. «Acceso denegado» es el punto de vista del sistema; «mueve la carpeta a Documentos» es el de la persona. Por eso se recoge solo <code>PermissionError</code> y se traduce: los demás errores siguen saliendo tal cual, porque no se sabe qué consejo dar.</p>
+</div>
 
 <div class="box ai">
   <span class="label">Concepto de IA · el modelo viaja con la aplicación</span>
@@ -93,8 +115,8 @@ URL = f"http://{HOST}:{PORT}"</code></pre>
 
 <h3>¿Ya está abierto? ¿El puerto está libre?</h3>
 <figure class="code">
-<figcaption>líneas 32–43</figcaption>
-<pre data-start="32"><code>def ours_running() -&gt; bool:
+<figcaption>líneas 40–51</figcaption>
+<pre data-start="40"><code>def ours_running() -&gt; bool:
     """¿Ya hay un álbum en marcha en el puerto? Pasa si se abre el ejecutable dos veces."""
     try:
         with urlopen(f"{URL}/api/tokens", timeout=2) as response:
@@ -115,8 +137,8 @@ def port_is_free() -&gt; bool:
 
 <h3>Abrir el navegador cuando esté listo</h3>
 <figure class="code">
-<figcaption>líneas 46–50</figcaption>
-<pre data-start="46"><code>def open_when_ready(server) -&gt; None:
+<figcaption>líneas 54–58</figcaption>
+<pre data-start="54"><code>def open_when_ready(server) -&gt; None:
     while not server.started:  # uvicorn lo pone a True cuando el modelo ya está cargado y escucha
         time.sleep(0.2)
     print(f"\nListo: {URL}\nPara apagar el álbum, cierra esta ventana.\n")
@@ -126,8 +148,8 @@ def port_is_free() -&gt; bool:
 
 <h3><code>serve()</code>: arrancar la web</h3>
 <figure class="code">
-<figcaption>líneas 53–71</figcaption>
-<pre data-start="53" data-hl="66-71"><code>def serve() -&gt; None:
+<figcaption>líneas 61–79</figcaption>
+<pre data-start="61" data-hl="74-79"><code>def serve() -&gt; None:
     if ours_running():
         print("El álbum ya estaba abierto: abro el navegador.")
         webbrowser.open(URL)
@@ -152,13 +174,13 @@ def port_is_free() -&gt; bool:
 
 <div class="box warn">
   <span class="label">Un fallo encontrado al escribir esta página</span>
-  <p>Si la web no consigue arrancar, por ejemplo porque falta el modelo o porque la carpeta no deja escribir (un zip descomprimido en <code>Archivos de programa</code>), uvicorn no lanza una excepción normal: llama a <code>sys.exit(3)</code>. Eso es <code>SystemExit</code>, que no hereda de <code>Exception</code>, así que el <code>except</code> de <code>main()</code> no lo recogía y la ventana se cerraba de golpe, sin dejar leer el error. Las líneas 68–71 lo convierten en un <code>RuntimeError</code> con un mensaje en español. Se reprodujo antes de arreglarlo, con <code>PHOTOSEARCH_MODEL</code> apuntando a una carpeta que no existe (salía con código 3 y sin «Pulsa Intro»), y se comprobó después (ver <a href="comprobaciones.html">Cómo se ha comprobado</a>).</p>
+  <p>Si la web no consigue arrancar, por ejemplo porque falta el modelo, uvicorn no lanza una excepción normal: llama a <code>sys.exit(3)</code>. Eso es <code>SystemExit</code>, que no hereda de <code>Exception</code>, así que el <code>except</code> de <code>main()</code> no lo recogía y la ventana se cerraba de golpe, sin dejar leer el error. Las líneas 76–79 lo convierten en un <code>RuntimeError</code> con un mensaje en español. Se reprodujo antes de arreglarlo, con <code>PHOTOSEARCH_MODEL</code> apuntando a una carpeta que no existe (salía con código 3 y sin «Pulsa Intro»), y se comprobó después (ver <a href="comprobaciones.html">Cómo se ha comprobado</a>).</p>
 </div>
 
 <h3><code>check()</code>: una prueba de humo</h3>
 <figure class="code">
-<figcaption>líneas 74–91</figcaption>
-<pre data-start="74"><code>def check() -&gt; None:
+<figcaption>líneas 82–99</figcaption>
+<pre data-start="82"><code>def check() -&gt; None:
     """Lo que hace el script de empaquetado con el ejecutable recién hecho: todo funciona sin la web."""
     import tempfile
 
@@ -184,14 +206,14 @@ def port_is_free() -&gt; bool:
   <li>guarda el vector y busca «una foto gris» (el texto y la búsqueda).</li>
 </ul>
 <p>Si PyInstaller se ha dejado algo, esto falla en el PC donde se genera, no en el de la familia. Así se encontró, en Linux, que faltaba la parte compilada de torchvision (ver <a href="build-exe.html"><code>build_exe.py</code></a>). La puntuación sale 0,723 con la GPU en Linux y en el procesador en Windows: el modelo da el mismo resultado en los dos.</p>
-<p>La línea 90 cierra la base de datos <em>antes</em> de salir del <code>with</code>: Windows no deja borrar un fichero abierto, y la carpeta temporal no se podría borrar.</p>
+<p>La línea 98 cierra la base de datos <em>antes</em> de salir del <code>with</code>: Windows no deja borrar un fichero abierto, y la carpeta temporal no se podría borrar.</p>
 
 <h3><code>main()</code>: que nunca se cierre sin avisar</h3>
 <figure class="code">
-<figcaption>líneas 94–106</figcaption>
-<pre data-start="94" data-hl="98-102"><code>def main() -&gt; None:
+<figcaption>líneas 102–114</figcaption>
+<pre data-start="102" data-hl="106-110"><code>def main() -&gt; None:
     try:
-        prepare()  # dentro: en una carpeta sin permiso de escritura, crear fotos/ ya falla
+        prepare()  # dentro: en una carpeta sin permiso de escritura, avisa con NO_WRITE
         check() if "--comprobar" in sys.argv else serve()
     except Exception as error:  # en Windows la ventana se cerraría sin dejar leer el error
         print(f"\nNo se ha podido abrir el álbum: {error}")
@@ -205,7 +227,7 @@ if __name__ == "__main__":
 </figure>
 <p>En una terminal, un error deja su mensaje en pantalla. En Windows, al abrir el programa con doble clic, la ventana se cierra en cuanto termina el programa, y con ella el mensaje. Por eso, ante cualquier error, se escribe el motivo y se espera a que la persona pulse Intro. Así puede leerlo o hacerle una foto con el móvil para quien le ayude.</p>
 <p>Con <code>--comprobar</code> el error se vuelve a lanzar (<code>raise</code>): nadie va a pulsar Intro, y <code>build_exe.py</code> necesita que el programa termine con un código de error para saber que algo ha ido mal.</p>
-<p><code>prepare()</code> está dentro del <code>try</code> por la misma razón: en una carpeta sin permiso de escritura, crear <code>fotos/</code> ya falla.</p>
+<p><code>prepare()</code> está dentro del <code>try</code> por la misma razón: en una carpeta sin permiso de escritura, su error (con el texto de <code>NO_WRITE</code>) tiene que verse.</p>
 
 <h2>Pruébalo</h2>
 <p>No hace falta Windows: el lanzador funciona igual desde el proyecto, solo que sin las partes de <code>sys.frozen</code>.</p>
@@ -219,6 +241,13 @@ PHOTOSEARCH_MODEL=/no/existe uv run python -m photosearch.launcher
 #
 # No se ha podido abrir el álbum: la web no ha arrancado (el motivo está escrito arriba)
 # Pulsa Intro para cerrar esta ventana.
+
+mkdir /tmp/solo-lectura &amp;&amp; chmod 555 /tmp/solo-lectura &amp;&amp; cd /tmp/solo-lectura
+uv run --project ~/ruta/al/proyecto python -m photosearch.launcher
+# No se ha podido abrir el álbum: esta carpeta no deja guardar archivos (pasa, por ejemplo, en «Archivos de programa»).
+# Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo.
+# Pulsa Intro para cerrar esta ventana.
+cd -
 
 uv run python -m photosearch.launcher     # el álbum de verdad: abre el navegador en http://127.0.0.1:8000
 uv run python -m photosearch.launcher     # en otra terminal, a la vez: «El álbum ya estaba abierto: abro el navegador.»</pre>

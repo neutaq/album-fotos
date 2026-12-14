@@ -18,6 +18,8 @@ from urllib.request import urlopen
 HOST = "127.0.0.1"  # no «localhost»: en Windows puede ir primero a ::1, donde el servidor no escucha
 PORT = 8000
 URL = f"http://{HOST}:{PORT}"
+NO_WRITE = """esta carpeta no deja guardar archivos (pasa, por ejemplo, en «Archivos de programa»).
+Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""
 
 
 def prepare() -> None:
@@ -26,7 +28,13 @@ def prepare() -> None:
         os.chdir(Path(sys.executable).parent)  # con un acceso directo, la carpeta de trabajo podría ser otra
         os.environ["PHOTOSEARCH_MODEL"] = str(Path(sys._MEIPASS) / "modelo")
         os.environ["HF_HUB_OFFLINE"] = "1"  # nada de internet: el modelo va dentro
-    Path("fotos").mkdir(exist_ok=True)
+    try:  # el álbum guarda data/ junto al ejecutable: mejor saberlo antes de cargar nada
+        Path("fotos").mkdir(exist_ok=True)
+        probe = Path("prueba-escritura.tmp")
+        probe.touch()
+        probe.unlink()
+    except PermissionError:  # en Windows, «[WinError 5] Acceso denegado», que no dice qué hacer
+        raise RuntimeError(NO_WRITE) from None
 
 
 def ours_running() -> bool:
@@ -93,7 +101,7 @@ def check() -> None:
 
 def main() -> None:
     try:
-        prepare()  # dentro: en una carpeta sin permiso de escritura, crear fotos/ ya falla
+        prepare()  # dentro: en una carpeta sin permiso de escritura, avisa con NO_WRITE
         check() if "--comprobar" in sys.argv else serve()
     except Exception as error:  # en Windows la ventana se cerraría sin dejar leer el error
         print(f"\nNo se ha podido abrir el álbum: {error}")

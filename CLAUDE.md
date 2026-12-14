@@ -33,7 +33,7 @@ src/photosearch/
   indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, rellena las proporciones que falten, pone al día todos los índices calculados (y uno nuevo con tokens=) por lotes de embedder.batch_size(), mide la velocidad y crea miniaturas; se puede parar con stop
   app.py        Paso 4: API FastAPI y ficheros estáticos, con defensas de Host, Origin y tamaño de subida; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…; tokens = GET /api/tokens, ?tokens= en las búsquedas, POST /api/refresh?tokens=N (calcula un índice nuevo), ?all_indexes=false (solo el de partida, lo usa el modo normal) y POST /api/refresh/stop
   cli.py        comandos photosearch try | index | serve (--tokens en try e index)
-  launcher.py   Paso 5: lo que ejecuta Album_fotos_gemma2.exe; prepare() (carpeta del .exe, modelo de _internal/modelo, sin internet), abre el navegador al arrancar; --comprobar = prueba de humo
+  launcher.py   Paso 5: lo que ejecuta Album_fotos_gemma2.exe; prepare() (carpeta del .exe, modelo de _internal/modelo, sin internet; si no se puede escribir en la carpeta, avisa con NO_WRITE), abre el navegador al arrancar; --comprobar = prueba de humo
   static/       index.html, app.js, style.css, LICENSE-lucide.txt (iconos, ISC) y fonts/ (Inter, con su licencia OFL)
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
 scripts/manual_pdf.py              genera explicacion/manual.pdf con Chromium (Playwright); el PDF no está en git

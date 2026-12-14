@@ -152,7 +152,7 @@ def ensure_vectors(db: sqlite3.Connection, tokens: int) -&gt; None:
   <dt>54</dt>
   <dd>
     <p><code>sqlite3.connect</code> abre el fichero, y lo crea si no existe. Acepta tanto <code>str</code> como <code>Path</code> (cualquier objeto «path-like»).</p>
-    <p><code>check_same_thread=False</code> desactiva una protección: por defecto, usar una conexión desde un hilo distinto al que la creó lanza <code>ProgrammingError</code>. FastAPI atiende peticiones en hilos distintos, así que hace falta. A cambio, la responsabilidad de no pisarse es nuestra.</p>
+    <p><code>check_same_thread=False</code> desactiva una protección: por defecto, usar una conexión desde un hilo distinto al que la creó lanza <code>ProgrammingError</code>. FastAPI atiende peticiones en hilos distintos, así que hace falta. A cambio, la responsabilidad de no pisarse es nuestra: <code>app.py</code> rodea cada consulta con <code>with db_lock:</code>. Sin ese cerrojo, dos consultas a la vez sobre la misma conexión daban <code>InterfaceError</code> o se quedaban con la fila de la otra (comprobado con 8 hilos y 2.000 consultas cada uno).</p>
   </dd>
   <dt>55</dt>
   <dd>

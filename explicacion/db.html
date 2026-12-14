@@ -120,7 +120,7 @@ def ensure_vectors(db: sqlite3.Connection, tokens: int) -&gt; None:
     return db</code></pre>
 </figure>
 <ul>
-  <li><code>check_same_thread=False</code>: por defecto Python no deja usar una conexión desde un hilo distinto al que la creó. FastAPI ejecuta las funciones <code>def</code> (no <code>async</code>) en un grupo de hilos, así que hay que permitirlo. Funciona porque aquí casi todo son lecturas.</li>
+  <li><code>check_same_thread=False</code>: por defecto Python no deja usar una conexión desde un hilo distinto al que la creó. FastAPI ejecuta las funciones <code>def</code> (no <code>async</code>) en un grupo de hilos, así que hay que permitirlo. Pero eso no hace segura la conexión para dos hilos <em>a la vez</em>, ni siquiera solo con lecturas: el servidor la usa por turnos, con el cerrojo <code>db_lock</code> de <a href="app.html"><code>app.py</code></a>. Sin él, el visor abría a veces una foto en negro u otra foto.</li>
   <li><code>row_factory = sqlite3.Row</code>: permite leer columnas por nombre (<code>row["path"]</code>) en vez de por posición.</li>
   <li><code>enable_load_extension(True)</code> → <code>sqlite_vec.load(db)</code> → <code>enable_load_extension(False)</code>: se habilita la carga de extensiones solo el instante necesario. Es una medida de seguridad: cargar extensiones es ejecutar código nativo.</li>
 </ul>

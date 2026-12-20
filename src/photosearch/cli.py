@@ -67,8 +67,8 @@ def main() -> None:
     index_cmd.add_argument("--tokens", type=int, help=f"{TOKENS_HELP}; además de poner al día los que ya hay")
     index_cmd.set_defaults(func=cmd_index)
 
-    serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8000")
-    serve_cmd.add_argument("--port", type=int, default=8000)
+    serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8001")
+    serve_cmd.add_argument("--port", type=int, default=8001)
     serve_cmd.set_defaults(func=cmd_serve)
 
     args = parser.parse_args()

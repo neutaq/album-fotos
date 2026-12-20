@@ -22,14 +22,14 @@
 <figure class="code">
 <figcaption>líneas 1–6</figcaption>
 <pre data-start="1"><code>[project]
-name = "probando-embeddinggemma-2"
-version = "0.2.0"
+name = "album-fotos"
+version = "0.3.0"
 description = "Busca en tus fotos con lenguaje natural, 100% en local, con EmbeddingGemma 2"
 readme = "README.md"
 requires-python = "&gt;=3.11"</code></pre>
 </figure>
-<p><code>version</code> sigue el versionado semántico, <code>MAYOR.MENOR.PARCHE</code>: el parche sube con arreglos, el menor con funciones nuevas que no rompen nada y el mayor con cambios que sí rompen (aquí, por ejemplo, cambiar de modelo y tener que reindexar). Mientras el primer número es 0, el proyecto se considera en desarrollo. El código original de Antonio Leiva ya decía <code>0.1.0</code> (el valor que pone <code>uv init</code>); esta versión empieza en <code>0.2.0</code> para distinguirse de él. Se cambia con <code>uv version 0.3.0</code> o <code>uv version --bump minor</code>, que también actualiza <code>uv.lock</code>, y cada versión publicada lleva en git una etiqueta con el mismo número (<code>v0.2.0</code>).</p>
-<p>El nombre del proyecto (<code>probando-embeddinggemma-2</code>) no tiene por qué coincidir con el del paquete que importas (<code>photosearch</code>). <code>requires-python</code> fija la versión mínima: el código usa sintaxis como <code>Path | str</code> en anotaciones, que necesita Python moderno.</p>
+<p><code>version</code> sigue el versionado semántico, <code>MAYOR.MENOR.PARCHE</code>: el parche sube con arreglos, el menor con funciones nuevas que no rompen nada y el mayor con cambios que sí rompen (aquí, por ejemplo, cambiar de modelo y tener que reindexar). Mientras el primer número es 0, el proyecto se considera en desarrollo. El código original de Antonio Leiva ya decía <code>0.1.0</code> (el valor que pone <code>uv init</code>); el álbum del que sale este proyecto, «Probando EmbeddingGemma 2», usó <code>0.2.0</code> para distinguirse de él. Se cambia con <code>uv version 0.3.0</code> o <code>uv version --bump minor</code>, que también actualiza <code>uv.lock</code>, y cada versión publicada lleva en git una etiqueta con el mismo número (<code>v0.2.0</code>).</p>
+<p>El nombre del proyecto (<code>album-fotos</code>) no tiene por qué coincidir con el del paquete que importas (<code>photosearch</code>). <code>requires-python</code> fija la versión mínima: el código usa sintaxis como <code>Path | str</code> en anotaciones, que necesita Python moderno.</p>
 
 <h3>Dependencias</h3>
 <figure class="code">

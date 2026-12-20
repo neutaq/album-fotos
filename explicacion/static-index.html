@@ -17,7 +17,7 @@
 <ul class="tags"><li>HTML semántico</li><li>iconos SVG con &lt;symbol&gt;</li><li>&lt;dialog&gt;</li><li>&lt;form method="dialog"&gt;</li><li>atributo hidden</li><li>ARIA</li><li>role="status"</li></ul>
 
 <h2>Dónde encaja</h2>
-<p>Lo sirve <a href="app.html"><code>app.py</code></a> en <code>http://127.0.0.1:8000/</code> gracias a <code>StaticFiles(..., html=True)</code>. Carga <a href="static-style.html"><code>style.css</code></a> y <a href="static-app.html"><code>app.js</code></a>, que buscan los elementos por su <code>id</code>.</p>
+<p>Lo sirve <a href="app.html"><code>app.py</code></a> en <code>http://127.0.0.1:8001/</code> gracias a <code>StaticFiles(..., html=True)</code>. Carga <a href="static-style.html"><code>style.css</code></a> y <a href="static-app.html"><code>app.js</code></a>, que buscan los elementos por su <code>id</code>.</p>
 <p>Así se reparte la pantalla en el PC, en el <strong>modo avanzado</strong>. En el modo normal, con el que arranca la web, no están «Puntuaciones», el deslizador ni los tokens. En el móvil, la columna de carpetas se convierte en un panel que se abre con el botón ☰ (aquí <code>=</code>) y la franja de abajo de la cabecera se parte en tres filas.</p>
 <pre class="shell">┌──────────────────────────────── #top: barra superior, fija ────────────────────────────────┐
 │ = Álbum de fotos  [ Busca: «un perro»…   ]  Actualizar  Puntuaciones  Avanzado  Claro…     │
@@ -39,7 +39,7 @@
 &lt;head&gt;
   &lt;meta charset="utf-8"&gt;
   &lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;
-  &lt;title&gt;Probando EmbeddingGemma 2 · Álbum de fotos&lt;/title&gt;
+  &lt;title&gt;Álbum de fotos&lt;/title&gt;
   &lt;script&gt;
     // El tema elegido se aplica antes de pintar nada: así no hay un destello del otro color
     try { document.documentElement.dataset.theme = localStorage.getItem("theme") || ""; } catch {}
@@ -92,7 +92,7 @@
     &lt;div class="brand"&gt;
       &lt;button id="menu" class="icon" type="button" aria-label="Carpetas" title="Carpetas"&gt;&lt;svg&gt;&lt;use href="#i-menu"/&gt;&lt;/svg&gt;&lt;/button&gt;
       &lt;span class="logo"&gt;&lt;svg&gt;&lt;use href="#i-images"/&gt;&lt;/svg&gt;&lt;/span&gt;
-      &lt;span class="name"&gt;Álbum de fotos&lt;small&gt;Probando EmbeddingGemma 2&lt;/small&gt;&lt;/span&gt;
+      &lt;span class="name"&gt;Álbum de fotos&lt;small&gt;Todo en tu ordenador&lt;/small&gt;&lt;/span&gt;
     &lt;/div&gt;
     &lt;form id="search" autocomplete="off"&gt;
       &lt;svg&gt;&lt;use href="#i-search"/&gt;&lt;/svg&gt;
@@ -117,7 +117,7 @@
 </figure>
 <ul>
   <li><strong><code>&lt;header id="top"&gt;</code></strong> es la barra que se queda fija arriba. El CSS la divide en una rejilla: marca a la izquierda, buscador en el centro y botones a la derecha; debajo, una franja con el estado, el deslizador y los tokens (el siguiente apartado).</li>
-  <li><strong><code>.brand</code></strong>: el botón ☰ (<code>#menu</code>), que esconde o enseña las carpetas, el logo y el nombre. El nombre son dos líneas: «Álbum de fotos», lo que es para quien lo usa, y debajo, en pequeño (<code>&lt;small&gt;</code>), «Probando EmbeddingGemma 2», de qué va el proyecto. <code>aria-label</code> y <code>title</code> dan nombre al botón ☰, porque el icono solo no dice nada a un lector de pantalla; <code>title</code> además lo enseña al dejar el ratón encima.</li>
+  <li><strong><code>.brand</code></strong>: el botón ☰ (<code>#menu</code>), que esconde o enseña las carpetas, el logo y el nombre. El nombre son dos líneas: «Álbum de fotos», lo que es para quien lo usa, y debajo, en pequeño (<code>&lt;small&gt;</code>), «Todo en tu ordenador», de qué va el proyecto. <code>aria-label</code> y <code>title</code> dan nombre al botón ☰, porque el icono solo no dice nada a un lector de pantalla; <code>title</code> además lo enseña al dejar el ratón encima.</li>
   <li><strong><code>&lt;form id="search"&gt;</code></strong>: usar un formulario hace que <kbd>Enter</kbd> lance la búsqueda sin código extra (<code>app.js</code> intercepta el evento <code>submit</code>). <code>autocomplete="off"</code> evita que el navegador sugiera búsquedas anteriores. Dentro van la lupa, la pastilla y el campo de texto.</li>
   <li><strong><code>#chip</code></strong>: la «pastilla» que aparece cuando buscas por imagen («Parecidas a esta» con una miniatura y una ×). Empieza con el atributo <code>hidden</code>; <code>app.js</code> lo quita cuando hace falta. La × lleva <code>type="button"</code>: dentro de un <code>&lt;form&gt;</code>, un botón sin tipo es <code>submit</code> y enviaría el formulario.</li>
   <li><strong><code>type="search"</code> y <code>autofocus</code></strong>: el campo de búsqueda recibe el foco al cargar, así puedes escribir directamente.</li>

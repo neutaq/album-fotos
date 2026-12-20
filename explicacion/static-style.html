@@ -150,7 +150,7 @@ button { font: inherit; color: inherit; }
 .logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff; }
 .logo svg { width: 17px; height: 17px; }
 .name { display: grid; line-height: 1.15; }
-.name small { color: var(--muted); font-size: 11.5px; font-weight: 500; white-space: nowrap; }  /* «Probando EmbeddingGemma 2», debajo */
+.name small { color: var(--muted); font-size: 11.5px; font-weight: 500; white-space: nowrap; }  /* «Todo en tu ordenador», debajo */
 
 #search {
   grid-area: search; display: flex; align-items: center; gap: 10px; max-width: 720px; height: 46px; padding: 0 6px 0 16px;
@@ -194,7 +194,7 @@ button { font: inherit; color: inherit; }
   <li>Líneas 70–77: <code>#top</code> se queda pegado arriba con <code>position: sticky; top: 0</code>. Es una <strong>rejilla con áreas</strong>: <code>grid-template-areas</code> dibuja con texto qué va en cada celda. Arriba, <code>"brand search actions"</code>; abajo, <code>". bar bar"</code>: el punto es una celda vacía bajo la marca, para que la franja de abajo empiece alineada con el buscador, y <code>bar bar</code> hace que ocupe las dos columnas restantes. Cada elemento dice en qué área va con <code>grid-area</code>.</li>
   <li>La primera columna mide <code>var(--side)</code>, lo mismo que la columna de carpetas: así el buscador empieza justo donde empiezan las fotos.</li>
   <li>Línea 75: el fondo es semitransparente (<code>--bar</code>) y <code>backdrop-filter: blur(16px)</code> desenfoca lo que pasa por debajo. Al bajar, las fotos se intuyen detrás de la barra.</li>
-  <li>Líneas 81–82: el nombre son dos líneas. <code>.name</code> es una rejilla de una columna (<code>display: grid</code>), así el texto y el <code>&lt;small&gt;</code> quedan uno encima del otro sin más; <code>line-height: 1.15</code> los junta. El subtítulo, «Probando EmbeddingGemma 2», va en gris y no se parte (<code>white-space: nowrap</code>).</li>
+  <li>Líneas 81–82: el nombre son dos líneas. <code>.name</code> es una rejilla de una columna (<code>display: grid</code>), así el texto y el <code>&lt;small&gt;</code> quedan uno encima del otro sin más; <code>line-height: 1.15</code> los junta. El subtítulo, «Todo en tu ordenador», va en gris y no se parte (<code>white-space: nowrap</code>).</li>
   <li>El buscador es una pastilla (<code>border-radius: 999px</code>: un radio enorme redondea los extremos del todo). Con <code>:focus-within</code>, que se cumple cuando algo de dentro tiene el foco, se vuelve blanco y gana un halo azul.</li>
   <li><code>.tool</code>: los botones de texto con icono. <code>.tool[aria-pressed="true"]</code> pinta «Puntuaciones» de azul cuando está activo: el mismo atributo que leen los lectores de pantalla sirve de selector. Así no hace falta una clase aparte que pueda desincronizarse.</li>
   <li>Línea 110: mientras se actualizan las fotos, <code>app.js</code> desactiva el botón y el icono gira con la animación <code>spin</code>. <code>@keyframes</code> define una animación por pasos; aquí basta con el final (<code>to</code>), girar 360°.</li>

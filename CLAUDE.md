@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-**Probando EmbeddingGemma 2 · Álbum de fotos**: buscador de fotos en local con lenguaje natural. En `pyproject.toml` el proyecto se llama `probando-embeddinggemma-2`, pero el paquete y el comando siguen siendo `photosearch`. Convierte fotos y textos en vectores con EmbeddingGemma 2 y busca los más cercanos en SQLite con sqlite-vec. En `explicacion/` hay un manual HTML del código para aprender ingeniería de IA.
+**Álbum de fotos**: buscador de fotos en local con lenguaje natural. En `pyproject.toml` el proyecto se llama `album-fotos`, pero el paquete y el comando siguen siendo `photosearch`. Convierte fotos y textos en vectores con EmbeddingGemma 2 y busca los más cercanos en SQLite con sqlite-vec. En `explicacion/` hay un manual HTML del código para aprender ingeniería de IA.
+
+Es la continuación de **Probando EmbeddingGemma 2** (`~/Documents/local-photo-search`, v0.2.0), que está terminado y **no se toca**: aquí se añade encontrar las caras, ponerles nombre y localizar a cada persona en todas las fotos. El plan, por fases, está en `MEMORY.md`. Este álbum usa el puerto **8001** y el otro el 8000, así que pueden estar abiertos a la vez.
 
 ## Memoria
 
@@ -9,6 +11,8 @@
 `MEMORY.md` recoge todo lo que ha pedido el usuario y lo que se le ha entregado. Léelo antes de empezar y añade una entrada cada vez que pida algo nuevo.
 
 `MEMORY.md` es **solo local**: está en `.gitignore` y no se sube a GitHub, porque cuenta detalles de la colección privada del usuario. No lo añadas a ningún commit.
+
+**Las caras y los nombres son datos biométricos**: solo en `data/`, nunca en git, en el manual, en las capturas ni en claude.ai. No abras con Read las fotos, los recortes de caras ni capturas con fotos del usuario (saldrían de su ordenador), y no escribas nombres de personas en `MEMORY.md`. Para probar, las fotos de ejemplo (`fotos/unsplash-*.jpg`).
 
 ## Stack
 
@@ -33,11 +37,11 @@ src/photosearch/
   indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, rellena las proporciones que falten, pone al día todos los índices calculados (y uno nuevo con tokens=) por lotes de embedder.batch_size(), mide la velocidad y crea miniaturas; se puede parar con stop
   app.py        Paso 4: API FastAPI y ficheros estáticos, con defensas de Host, Origin y tamaño de subida; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano) + GET /api/refresh (progreso); árbol = GET /api/folders + GET /api/photos?folder=…; tokens = GET /api/tokens, ?tokens= en las búsquedas, POST /api/refresh?tokens=N (calcula un índice nuevo), ?all_indexes=false (solo el de partida, lo usa el modo normal) y POST /api/refresh/stop
   cli.py        comandos photosearch try | index | serve (--tokens en try e index)
-  launcher.py   Paso 5: lo que ejecuta Album_fotos_gemma2.exe; prepare() (carpeta del .exe, modelo de _internal/modelo, sin internet; si no se puede escribir en la carpeta, avisa con NO_WRITE), abre el navegador al arrancar; --comprobar = prueba de humo
+  launcher.py   Paso 5: lo que ejecuta Album_fotos.exe; prepare() (carpeta del .exe, modelo de _internal/modelo, sin internet; si no se puede escribir en la carpeta, avisa con NO_WRITE), abre el navegador al arrancar; --comprobar = prueba de humo
   static/       index.html, app.js, style.css, LICENSE-lucide.txt (iconos, ISC) y fonts/ (Inter, con su licencia OFL)
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
 scripts/manual_pdf.py              genera explicacion/manual.pdf con Chromium (Playwright); el PDF no está en git
-scripts/build_exe.py               genera en Windows dist/Album_fotos_gemma2/ y su zip con PyInstaller (modelo dentro, LEEME.txt, licencias/ con los avisos de todas las bibliotecas sacados de importlib.metadata, --comprobar); build/ y dist/ no están en git
+scripts/build_exe.py               genera en Windows dist/Album_fotos/ y su zip con PyInstaller (modelo dentro, LEEME.txt, licencias/ con los avisos de todas las bibliotecas sacados de importlib.metadata, --comprobar); build/ y dist/ no están en git
 scripts/readme_capturas.py         rehace docs/capturas/ con las fotos de ejemplo, en una carpeta temporal con su propio índice y servidor (puerto 8765)
 fotos/          fotos que se indexan, con subcarpetas; no está en git
 data/           photos.db y thumbs/<id>.jpg; se genera al indexar y no está en git
@@ -62,7 +66,7 @@ uv run scripts/download_sample_photos.py      # fotos de prueba
 uv run photosearch try "un perro" foto1.jpg foto2.jpg
 uv run photosearch index                      # por defecto, fotos/ y sus subcarpetas; pone al día todos los índices calculados
 uv run photosearch index --tokens 280         # además, calcula el índice de 280 tokens (--tokens va después del comando)
-uv run photosearch serve                      # http://127.0.0.1:8000
+uv run photosearch serve                      # http://127.0.0.1:8001
 uv run python -m photosearch.db               # prueba de db.py sin modelo
 uv run scripts/manual_pdf.py                  # explicacion/manual.pdf: el manual entero, con enlaces internos e índice
 uv run --group exe scripts/build_exe.py      # en Windows: el ejecutable y su zip en dist/
@@ -79,7 +83,7 @@ uv run --with playwright scripts/readme_capturas.py   # docs/capturas/: las capt
 - Los identificadores del código están en inglés (`embed_query`, `photo_id`, `pending`).
 - Comillas angulares para citar: «un perro en la playa», «más como esta».
 - Coma decimal en la prosa («1,6 GB», «0,60 a 0,75»). En el código, punto.
-- La historia de git empieza en el commit «Código origen de Antonio Leiva», marcado con el tag `original`. `main` es la versión que se publica en GitHub: el trabajo nuevo va en ramas aparte (`feature/…`, `fix/…`, `docs/…`) y se lleva a `main` cuando está terminado.
+- La historia de git empieza en el commit «Código origen de Antonio Leiva», marcado con el tag `original`. El tag `v0.2.0` marca dónde acaba el álbum anterior; su carpeta es el remoto `album-original`, solo para traer arreglos (`git fetch album-original`), nunca para subir. `main` es la versión terminada (aún sin repositorio en GitHub): el trabajo nuevo va en ramas aparte (`feature/…`, `fix/…`, `docs/…`) y se lleva a `main` cuando está terminado.
 
 ### Código de la aplicación
 

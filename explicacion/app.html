@@ -115,7 +115,7 @@ async def same_origin(request: Request, call_next):
 <p>Un <strong>middleware</strong> es una función que envuelve <em>todas</em> las peticiones: la ve antes que los endpoints y puede dejarla pasar (<code>call_next</code>) o contestar ella misma. Aquí hay dos, y los dos protegen la misma idea: <strong>tus fotos solo las ve la web de tu ordenador</strong>.</p>
 <p>Que el servidor escuche solo en <code>127.0.0.1</code> (<a href="cli.html">cli.py</a>) impide entrar desde otra máquina, pero no basta. La web que lo visita es tu propio navegador, y en él puede haber abierta otra página, de cualquiera:</p>
 <ol class="steps">
-  <li><strong>Leer tus fotos (DNS rebinding).</strong> Una página de <code>atacante.example</code> no puede leer las respuestas de <code>127.0.0.1:8000</code>, porque el navegador separa los orígenes. Pero si su dueño hace que el nombre <code>atacante.example</code> pase a apuntar a <code>127.0.0.1</code>, para el navegador las peticiones son ahora del mismo origen y podría descargar todas tus fotos. Lo que la delata es la cabecera <code>Host</code>, que sigue diciendo <code>atacante.example</code>. <code>TrustedHostMiddleware</code> (línea 44) responde <strong>400</strong> a cualquier <code>Host</code> que no sea <code>127.0.0.1</code> o <code>localhost</code>, con el puerto que sea.</li>
+  <li><strong>Leer tus fotos (DNS rebinding).</strong> Una página de <code>atacante.example</code> no puede leer las respuestas de <code>127.0.0.1:8001</code>, porque el navegador separa los orígenes. Pero si su dueño hace que el nombre <code>atacante.example</code> pase a apuntar a <code>127.0.0.1</code>, para el navegador las peticiones son ahora del mismo origen y podría descargar todas tus fotos. Lo que la delata es la cabecera <code>Host</code>, que sigue diciendo <code>atacante.example</code>. <code>TrustedHostMiddleware</code> (línea 44) responde <strong>400</strong> a cualquier <code>Host</code> que no sea <code>127.0.0.1</code> o <code>localhost</code>, con el puerto que sea.</li>
   <li><strong>Darle a los botones (CSRF).</strong> Aunque no pueda leer la respuesta, otra web sí puede <em>enviar</em> un <code>POST</code> a tu servidor: lanzar «Actualizar fotos», empezar a calcular el índice de 1120 (horas de trabajo en un PC sin tarjeta gráfica) o subir imágenes. El navegador añade a esas peticiones la cabecera <code>Origin</code> con la web que las envía. <code>same_origin</code> (línea 50) compara su parte <code>servidor:puerto</code> (<code>urlsplit(origin).netloc</code>) con el <code>Host</code> y, si no coinciden, responde <strong>403 Forbidden</strong>. Las peticiones sin <code>Origin</code>, como las de <code>curl</code>, pasan: no vienen de una página web.</li>
 </ol>
 <div class="box warn">
@@ -394,41 +394,41 @@ app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code><
 <h2>Pruébalo</h2>
 <p>Con el servidor arrancado (<code>uv run photosearch serve</code>), FastAPI genera documentación interactiva:</p>
 <ul>
-  <li><a href="http://127.0.0.1:8000/docs">http://127.0.0.1:8000/docs</a>: prueba cada endpoint desde el navegador.</li>
+  <li><a href="http://127.0.0.1:8001/docs">http://127.0.0.1:8001/docs</a>: prueba cada endpoint desde el navegador.</li>
 </ul>
 <p>O desde la terminal. Las respuestas de ejemplo son de una colección de 48 fotos de ejemplo con una RTX 5070 Ti:</p>
-<pre class="shell">curl "http://127.0.0.1:8000/api/search?q=montañas&amp;k=3"
-curl "http://127.0.0.1:8000/api/similar/1?k=3"
-curl -F "file=@fotos/unsplash-10.jpg" "http://127.0.0.1:8000/api/search-by-image?k=3"
-curl "http://127.0.0.1:8000/api/tokens"
-curl "http://127.0.0.1:8000/api/folders"
+<pre class="shell">curl "http://127.0.0.1:8001/api/search?q=montañas&amp;k=3"
+curl "http://127.0.0.1:8001/api/similar/1?k=3"
+curl -F "file=@fotos/unsplash-10.jpg" "http://127.0.0.1:8001/api/search-by-image?k=3"
+curl "http://127.0.0.1:8001/api/tokens"
+curl "http://127.0.0.1:8001/api/folders"
 # {"name":"fotos","path":"fotos","count":48,"children":[]}
-curl -G "http://127.0.0.1:8000/api/photos" --data-urlencode "folder=fotos/viajes"</pre>
+curl -G "http://127.0.0.1:8001/api/photos" --data-urlencode "folder=fotos/viajes"</pre>
 <p><code>--data-urlencode</code> codifica la carpeta para la URL; hace falta si el nombre tiene espacios o tildes.</p>
 <p>Los índices: calcula el de 140, mira cómo va, y busca en él y en uno que no existe:</p>
-<pre class="shell">curl -X POST "http://127.0.0.1:8000/api/refresh?tokens=140"
+<pre class="shell">curl -X POST "http://127.0.0.1:8001/api/refresh?tokens=140"
 # {"running":true,"stopping":false,"computing":140,"done":0,"total":null,"result":null,"error":null}
-curl "http://127.0.0.1:8000/api/refresh"
+curl "http://127.0.0.1:8001/api/refresh"
 # {"running":false,…,"result":{"added":0,"removed":0,"skipped":0,"total":48,"vectors":{"70":0,"140":48},"stopped":false,"ms":1303},"error":null}
-curl "http://127.0.0.1:8000/api/search?q=un+perro&amp;k=2&amp;tokens=140"
-curl "http://127.0.0.1:8000/api/search?q=un+perro&amp;k=2&amp;tokens=560"
+curl "http://127.0.0.1:8001/api/search?q=un+perro&amp;k=2&amp;tokens=140"
+curl "http://127.0.0.1:8001/api/search?q=un+perro&amp;k=2&amp;tokens=560"
 # {"results":[],"ms":33}   (el de 560 no está calculado)
-curl "http://127.0.0.1:8000/api/search?q=un+perro&amp;tokens=100"
+curl "http://127.0.0.1:8001/api/search?q=un+perro&amp;tokens=100"
 # {"detail":"El modelo solo admite 70, 140, 280, 560, 1120 tokens por imagen"}   (400)</pre>
 <p>Y «Detener»: lanza el de 280 y páralo antes de que acabe (con pocas fotos y tarjeta gráfica, tienes que ser rápido):</p>
-<pre class="shell">curl -X POST "http://127.0.0.1:8000/api/refresh?tokens=280"
-curl -X POST "http://127.0.0.1:8000/api/refresh/stop"
+<pre class="shell">curl -X POST "http://127.0.0.1:8001/api/refresh?tokens=280"
+curl -X POST "http://127.0.0.1:8001/api/refresh/stop"
 # {"running":true,"stopping":true,"computing":280,"done":16,"total":48,"result":null,"error":null}
-curl "http://127.0.0.1:8000/api/refresh"
+curl "http://127.0.0.1:8001/api/refresh"
 # {"running":false,"stopping":true,"computing":280,…,"result":{…,"vectors":{"70":0},"stopped":true,"ms":937},"error":null}
-curl -X POST "http://127.0.0.1:8000/api/refresh/stop"
+curl -X POST "http://127.0.0.1:8001/api/refresh/stop"
 # {"detail":"No hay ninguna actualización en marcha"}   (409)</pre>
 <p>Por último, las defensas, haciéndote pasar por otra web:</p>
-<pre class="shell">curl -H "Host: atacante.example" "http://127.0.0.1:8000/api/folders"
+<pre class="shell">curl -H "Host: atacante.example" "http://127.0.0.1:8001/api/folders"
 # Invalid host header   (400: el DNS rebinding no llega a los endpoints)
-curl -X POST -H "Origin: https://atacante.example" "http://127.0.0.1:8000/api/refresh"
+curl -X POST -H "Origin: https://atacante.example" "http://127.0.0.1:8001/api/refresh"
 # Solo se aceptan peticiones de esta misma web   (403)
-curl -F "file=@README.md" "http://127.0.0.1:8000/api/search-by-image"
+curl -F "file=@README.md" "http://127.0.0.1:8001/api/search-by-image"
 # {"detail":"No es una foto que se pueda abrir"}   (400)</pre>
 
 <h2>Para pensar</h2>

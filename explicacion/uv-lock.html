@@ -28,7 +28,7 @@
 
 <h3>Qué contiene cada entrada</h3>
 <figure class="code">
-<figcaption>fragmento del principio del fichero (URLs y hashes recortados)</figcaption>
+<figcaption>fragmentos del fichero: la cabecera y un paquete (URLs y hashes recortados)</figcaption>
 <pre data-start="1"><code>version = 1
 revision = 5
 requires-python = "&gt;=3.11"
@@ -36,7 +36,7 @@ resolution-markers = [
     "python_full_version &gt;= '3.12'",
     "python_full_version &lt; '3.12'",
 ]
-
+…
 [[package]]
 name = "altgraph"
 version = "0.17.5"
@@ -51,7 +51,7 @@ wheels = [
   <li><strong><code>source</code></strong>: de dónde se descarga (PyPI).</li>
   <li><strong><code>sdist</code> y <code>wheels</code></strong>: el código fuente y los paquetes precompilados para cada plataforma (Linux, Mac, Windows…).</li>
   <li><strong><code>hash</code></strong>: la huella SHA-256 de cada fichero. Si alguien manipulara un paquete en el servidor, el hash no coincidiría y la instalación fallaría. Es una defensa contra ataques a la cadena de suministro.</li>
-  <li>El primer paquete, <code>altgraph</code>, lo necesita PyInstaller, que solo se instala con el grupo <code>exe</code> (ver <a href="pyproject.html"><code>pyproject.toml</code></a>). El lockfile guarda también los grupos: <code>uv sync</code> instala lo normal y <code>uv run --group exe …</code> añade lo del grupo, siempre con estas mismas versiones.</li>
+  <li>Los paquetes van por orden alfabético; el primero es el propio proyecto, <code>album-fotos</code>, con <code>source = { editable = "." }</code> porque no se descarga. El del ejemplo, <code>altgraph</code>, lo necesita PyInstaller, que solo se instala con el grupo <code>exe</code> (ver <a href="pyproject.html"><code>pyproject.toml</code></a>). El lockfile guarda también los grupos: <code>uv sync</code> instala lo normal y <code>uv run --group exe …</code> añade lo del grupo, siempre con estas mismas versiones.</li>
   <li><strong><code>resolution-markers</code></strong>: algunas dependencias se resuelven distinto según la versión de Python, y el lockfile guarda ambas variantes.</li>
 </ul>
 

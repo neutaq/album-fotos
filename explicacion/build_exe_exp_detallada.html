@@ -21,7 +21,7 @@
 <h2>1. Docstring, importaciones y rutas</h2>
 <figure class="code">
 <figcaption>líneas 1–33</figcaption>
-<pre data-start="1"><code>"""Genera el ejecutable de Windows: dist/Album_fotos_gemma2/ y dist/Album_fotos_gemma2.zip.
+<pre data-start="1"><code>"""Genera el ejecutable de Windows: dist/Album_fotos/ y dist/Album_fotos.zip.
 
 En Windows, en la carpeta del proyecto:
 
@@ -45,7 +45,7 @@ from huggingface_hub import snapshot_download
 
 from photosearch.embedder import MODEL_ID, MODEL_REVISION
 
-NAME = "Album_fotos_gemma2"
+NAME = "Album_fotos"
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
@@ -82,7 +82,7 @@ LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)</code></p
 <h2>2. Una plantilla de texto</h2>
 <figure class="code">
 <figcaption>líneas 35–57</figcaption>
-<pre data-start="35"><code>README = f"""ÁLBUM DE FOTOS · Probando EmbeddingGemma 2
+<pre data-start="35"><code>README = f"""ÁLBUM DE FOTOS
 
 Busca en tus fotos escribiendo lo que quieres ver: «un perro en la playa», «la tarta de
 cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
@@ -192,7 +192,7 @@ for f in found:
     index = ["Licencias de lo que lleva el álbum. El propio álbum: LICENSE.txt, en la carpeta de arriba.", ""]
     for dist in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
         name = dist.metadata["Name"]
-        if name.lower() in BUILD_ONLY or name == "probando-embeddinggemma-2":  # PyInstaller no va dentro; el álbum ya está en LICENSE.txt
+        if name.lower() in BUILD_ONLY or name == "album-fotos":  # PyInstaller no va dentro; el álbum ya está en LICENSE.txt
             continue
         kind = dist.metadata.get("License-Expression") or dist.metadata.get("License") or "ver sus ficheros"
         index.append(f"{name} {dist.version}: {kind.splitlines()[0]}")
@@ -273,7 +273,7 @@ for f in found:
   <dt>119</dt>
   <dd><p>Aquí la orden es <code>[str(EXE), "--comprobar"]</code>: el propio ejecutable, que llama a <code>check()</code> de <code>launcher.py</code>. Con <code>check=True</code>, una comprobación fallida para el script antes de comprimir.</p></dd>
   <dt>121</dt>
-  <dd><p><code>shutil.make_archive(nombre, "zip", raíz, carpeta)</code> crea <code>nombre.zip</code> (añade la extensión solo) con <code>carpeta</code> dentro, tomando las rutas desde <code>raíz</code>. Así, al descomprimir, sale la carpeta <code>Album_fotos_gemma2/</code> entera, y no sus ficheros sueltos.</p></dd>
+  <dd><p><code>shutil.make_archive(nombre, "zip", raíz, carpeta)</code> crea <code>nombre.zip</code> (añade la extensión solo) con <code>carpeta</code> dentro, tomando las rutas desde <code>raíz</code>. Así, al descomprimir, sale la carpeta <code>Album_fotos/</code> entera, y no sus ficheros sueltos.</p></dd>
 </dl>
 
 <h2>7. <code>main()</code>: el orden de todo</h2>
@@ -309,7 +309,7 @@ if __name__ == "__main__":
   <li><strong>…se pone <code>":"</code> en vez de <code>os.pathsep</code></strong>: con PyInstaller 6 seguiría funcionando en Windows. Su código busca el único <code>:</code> que no va detrás de una letra de unidad, así que en <code>D:\…\modelo:modelo</code> se salta el de <code>D:</code>. Con PyInstaller 5 o anterior fallaría.</li>
   <li><strong>…se quita <code>check=True</code> de la línea 119</strong>: un ejecutable roto se comprimiría igual, y el script terminaría con «Hecho».</li>
   <li><strong>…se ejecuta dos veces seguidas</strong>: la segunda no descarga el modelo (ya está en la caché), y <code>--noconfirm --clean</code> rehace <code>dist/</code> y <code>build/</code> desde cero. <code>make_archive</code> sobrescribe el zip.</li>
-  <li><strong>…se ejecuta en Linux</strong>: todo funciona y sale <code>dist/Album_fotos_gemma2/Album_fotos_gemma2</code>, sin <code>.exe</code> (línea 30), un ejecutable de Linux.</li>
+  <li><strong>…se ejecuta en Linux</strong>: todo funciona y sale <code>dist/Album_fotos/Album_fotos</code>, sin <code>.exe</code> (línea 30), un ejecutable de Linux.</li>
 </ul>
 
 <h2>Resumen de Python en este fichero</h2>

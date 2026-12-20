@@ -1,6 +1,6 @@
 """Paso 5 · El ejecutable: arranca la web y abre el navegador.
 
-Es lo que hace Album_fotos_gemma2.exe al darle doble clic. Trabaja en la carpeta del
+Es lo que hace Album_fotos.exe al darle doble clic. Trabaja en la carpeta del
 ejecutable, donde están fotos/ y data/, y usa el modelo que lleva dentro, sin conexión.
 Cerrar la ventana apaga el servidor. Con --comprobar, carga todo, hace una búsqueda y sale.
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 HOST = "127.0.0.1"  # no «localhost»: en Windows puede ir primero a ::1, donde el servidor no escucha
-PORT = 8000
+PORT = 8001
 URL = f"http://{HOST}:{PORT}"
 NO_WRITE = """esta carpeta no deja guardar archivos (pasa, por ejemplo, en «Archivos de programa»).
 Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""

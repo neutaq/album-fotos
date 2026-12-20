@@ -40,7 +40,7 @@ const page = PAGES.find((p) => p.file === here);
 // Menú lateral
 const nav = document.querySelector("nav.side");
 if (nav) {
-  let html = `<a class="brand" href="index.html">Álbum de fotos<small>Probando EmbeddingGemma 2</small><small>Manual del código</small></a><div class="groups">`;
+  let html = `<a class="brand" href="index.html">Álbum de fotos<small>Todo en tu ordenador</small><small>Manual del código</small></a><div class="groups">`;
   let group = null;
   for (const p of PAGES) {
     if (p.group !== group) {

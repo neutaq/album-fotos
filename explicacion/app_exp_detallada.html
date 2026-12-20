@@ -170,7 +170,7 @@ async def same_origin(request: Request, call_next):
   <dt>44</dt>
   <dd>
     <p><code>add_middleware</code> recibe <strong>la clase</strong>, no un objeto ya creado, y los argumentos con los que FastAPI la creará: <code>TrustedHostMiddleware(app, allowed_hosts=LOCAL_HOSTS)</code>. Lo hace así porque cada middleware tiene que envolver al siguiente, y es FastAPI quien decide el orden al arrancar.</p>
-    <p>El middleware lee la cabecera <code>Host</code> (por ejemplo, <code>127.0.0.1:8000</code>), le quita el puerto y, si el nombre no está en la lista, responde <code>400 Invalid host header</code> sin llegar a ningún endpoint ni fichero estático.</p>
+    <p>El middleware lee la cabecera <code>Host</code> (por ejemplo, <code>127.0.0.1:8001</code>), le quita el puerto y, si el nombre no está en la lista, responde <code>400 Invalid host header</code> sin llegar a ningún endpoint ni fichero estático.</p>
   </dd>
   <dt>47–48</dt>
   <dd><p>Un middleware escrito a mano, con la misma forma que <code>no_cache</code> (más abajo): recibe la petición y <code>call_next</code>.</p></dd>
@@ -179,7 +179,7 @@ async def same_origin(request: Request, call_next):
   <dt>50</dt>
   <dd>
     <p>Tres condiciones con <code>and</code>, que Python evalúa de izquierda a derecha y <strong>deja de evaluar</strong> en cuanto una es falsa. Si <code>origin</code> es <code>None</code>, nunca se llega a <code>urlsplit(None)</code>, que fallaría.</p>
-    <p><code>urlsplit("http://127.0.0.1:8000")</code> devuelve una tupla con nombre; su campo <code>.netloc</code> es <code>"127.0.0.1:8000"</code>, con la misma forma que la cabecera <code>Host</code>. Si se compara con <code>!=</code> y no coinciden, la petición viene de otra web (u otro puerto). Un <code>Origin: null</code>, el que envían las páginas aisladas, da <code>netloc</code> vacío y también se rechaza.</p>
+    <p><code>urlsplit("http://127.0.0.1:8001")</code> devuelve una tupla con nombre; su campo <code>.netloc</code> es <code>"127.0.0.1:8001"</code>, con la misma forma que la cabecera <code>Host</code>. Si se compara con <code>!=</code> y no coinciden, la petición viene de otra web (u otro puerto). Un <code>Origin: null</code>, el que envían las páginas aisladas, da <code>netloc</code> vacío y también se rechaza.</p>
   </dd>
   <dt>51</dt>
   <dd><p>Devolver una respuesta <strong>sin llamar a <code>call_next</code></strong> corta la petición: el endpoint no llega a ejecutarse. El 403 significa «te he entendido, pero no te dejo».</p></dd>
@@ -630,7 +630,7 @@ app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code><
   <li><strong>…escribes <code>if folder:</code> en vez de <code>if folder is not None:</code></strong>: <code>/api/photos?folder=</code> devolvería las 60 más recientes en vez de una lista vacía. Parece inofensivo, pero la web mostraría fotos que no son de ninguna carpeta con el título de una.</li>
   <li><strong>…escribes <code>if vector == None:</code></strong> en <code>similar</code>: con un array de numpy obtendrías un <code>ValueError</code> en cada petición válida.</li>
   <li><strong>…quitas <code>TrustedHostMiddleware</code></strong>: todo sigue funcionando igual para ti, y por eso es fácil no darse cuenta. Pero una página maliciosa que use DNS rebinding podría descargar todas tus fotos mientras el servidor esté en marcha.</li>
-  <li><strong>…escribes <code>urlsplit(origin).netloc != request.url.netloc</code></strong>: sería lo mismo, porque Starlette construye <code>request.url</code> a partir del <code>Host</code>. Lo que no sirve es comparar con <code>"127.0.0.1:8000"</code> fijo: con <code>--port 8765</code> el botón «Actualizar fotos» dejaría de funcionar.</li>
+  <li><strong>…escribes <code>urlsplit(origin).netloc != request.url.netloc</code></strong>: sería lo mismo, porque Starlette construye <code>request.url</code> a partir del <code>Host</code>. Lo que no sirve es comparar con <code>"127.0.0.1:8001"</code> fijo: con <code>--port 8765</code> el botón «Actualizar fotos» dejaría de funcionar.</li>
   <li><strong>…vuelves a <code>file.file.read()</code></strong> sin límite: alguien podría subir un fichero de varios gigas y el servidor intentaría tenerlo entero en memoria.</li>
   <li><strong>…quitas el <code>try</code></strong> de <code>search_by_image</code>: al arrastrar un PDF a la web, el servidor respondería 500 Internal Server Error y la web no podría decir qué ha pasado.</li>
 </ul>

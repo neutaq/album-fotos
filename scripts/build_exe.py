@@ -1,4 +1,4 @@
-"""Genera el ejecutable de Windows: dist/Album_fotos_gemma2/ y dist/Album_fotos_gemma2.zip.
+"""Genera el ejecutable de Windows: dist/Album_fotos/ y dist/Album_fotos.zip.
 
 En Windows, en la carpeta del proyecto:
 
@@ -22,7 +22,7 @@ from huggingface_hub import snapshot_download
 
 from photosearch.embedder import MODEL_ID, MODEL_REVISION
 
-NAME = "Album_fotos_gemma2"
+NAME = "Album_fotos"
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
@@ -32,7 +32,7 @@ STATIC = ROOT / "src" / "photosearch" / "static"
 BUILD_ONLY = {"pyinstaller", "pyinstaller-hooks-contrib", "altgraph", "pefile", "pywin32-ctypes", "macholib"}
 LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)
 
-README = f"""ÁLBUM DE FOTOS · Probando EmbeddingGemma 2
+README = f"""ÁLBUM DE FOTOS
 
 Busca en tus fotos escribiendo lo que quieres ver: «un perro en la playa», «la tarta de
 cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
@@ -93,7 +93,7 @@ def licenses() -> None:
     index = ["Licencias de lo que lleva el álbum. El propio álbum: LICENSE.txt, en la carpeta de arriba.", ""]
     for dist in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
         name = dist.metadata["Name"]
-        if name.lower() in BUILD_ONLY or name == "probando-embeddinggemma-2":  # PyInstaller no va dentro; el álbum ya está en LICENSE.txt
+        if name.lower() in BUILD_ONLY or name == "album-fotos":  # PyInstaller no va dentro; el álbum ya está en LICENSE.txt
             continue
         kind = dist.metadata.get("License-Expression") or dist.metadata.get("License") or "ver sus ficheros"
         index.append(f"{name} {dist.version}: {kind.splitlines()[0]}")

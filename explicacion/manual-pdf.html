@@ -125,7 +125,7 @@ def internal_links(html: str, anchors: dict[str, str]) -&gt; str:
 <ul>
   <li><code>pages_in_order()</code> no repite la lista de páginas: la saca con una expresión regular del array <code>PAGES</code> de <code>manual.js</code>. Si mañana se añade una página al menú, aparece también en el PDF, en el mismo orden y grupo. Cada página recibe un ancla: <code>db.html</code> → <code>p-db</code>.</li>
   <li><code>page_content()</code> abre el fichero con una URL <code>file://</code>, espera al evento <code>load</code> (cuando <code>manual.js</code> ya ha numerado las líneas) y quita la caja «anterior / siguiente», que en un documento continuo no tiene sentido.</li>
-  <li><code>internal_links()</code> reescribe los enlaces entre páginas. Solo toca los que apuntan a una página del manual; el enlace a <code>http://127.0.0.1:8000/docs</code> se queda igual y en el PDF abre el navegador.</li>
+  <li><code>internal_links()</code> reescribe los enlaces entre páginas. Solo toca los que apuntan a una página del manual; el enlace a <code>http://127.0.0.1:8001/docs</code> se queda igual y en el PDF abre el navegador.</li>
 </ul>
 
 <h3>Montar el documento</h3>
@@ -140,10 +140,10 @@ def internal_links(html: str, anchors: dict[str, str]) -&gt; str:
         number = numbers.get(p["anchor"], "")
         toc.append(f'&lt;li&gt;&lt;a href="#{p["anchor"]}"&gt;&lt;span&gt;{p["label"]}&lt;/span&gt;&lt;span class="dots"&gt;&lt;/span&gt;&lt;span&gt;{number}&lt;/span&gt;&lt;/a&gt;&lt;/li&gt;')
     sections = "".join(f'&lt;section class="page" id="{p["anchor"]}"&gt;{body}&lt;/section&gt;' for p, body in zip(pages, bodies))
-    return f"""&lt;!doctype html&gt;&lt;html lang="es"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;title&gt;Manual · Probando EmbeddingGemma 2 · Álbum de fotos&lt;/title&gt;
+    return f"""&lt;!doctype html&gt;&lt;html lang="es"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;title&gt;Manual · Álbum de fotos&lt;/title&gt;
 &lt;style&gt;{(MANUAL / "estilo.css").read_text()}{PRINT_CSS}&lt;/style&gt;&lt;/head&gt;
 &lt;body&gt;&lt;div class="layout"&gt;&lt;main class="content"&gt;
-&lt;div class="cover"&gt;&lt;p class="crumb"&gt;Manual del código&lt;/p&gt;&lt;p class="cover-title"&gt;Probando EmbeddingGemma 2 · Álbum de fotos&lt;/p&gt;
+&lt;div class="cover"&gt;&lt;p class="crumb"&gt;Manual del código&lt;/p&gt;&lt;p class="cover-title"&gt;Álbum de fotos&lt;/p&gt;
 &lt;p class="lede"&gt;Buscador de fotos en local con lenguaje natural. Todo el manual en un solo documento: los enlaces llevan a su página y el índice de marcadores del lector permite saltar a cualquier apartado.&lt;/p&gt;&lt;/div&gt;
 &lt;nav class="toc"&gt;&lt;h2&gt;Índice&lt;/h2&gt;&lt;ol&gt;{"".join(toc)}&lt;/ol&gt;&lt;/nav&gt;
 {sections}

@@ -7,6 +7,45 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "album-fotos"
+version = "0.3.0"
+source = { editable = "." }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pillow" },
+    { name = "pillow-heif" },
+    { name = "python-multipart" },
+    { name = "sentence-transformers" },
+    { name = "sqlite-vec" },
+    { name = "torch" },
+    { name = "torchvision" },
+    { name = "transformers" },
+    { name = "uvicorn" },
+]
+
+[package.dev-dependencies]
+exe = [
+    { name = "pyinstaller" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.142.2" },
+    { name = "pillow", specifier = ">=13" },
+    { name = "pillow-heif", specifier = ">=1.8.0" },
+    { name = "python-multipart", specifier = ">=0.0.32" },
+    { name = "sentence-transformers", specifier = ">=6.1" },
+    { name = "sqlite-vec", specifier = ">=0.1.9" },
+    { name = "torch", specifier = ">=2.9" },
+    { name = "torchvision", specifier = ">=0.24" },
+    { name = "transformers", specifier = ">=5.19" },
+    { name = "uvicorn", specifier = ">=0.54.0" },
+]
+
+[package.metadata.requires-dev]
+exe = [{ name = "pyinstaller", specifier = ">=6.11" }]
+
+[[package]]
 name = "altgraph"
 version = "0.17.5"
 source = { registry = "https://pypi.org/simple" }
@@ -1012,45 +1051,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/3d/c8/0b44106c76c5aa9bf11e142dfc83ca34771d9f5d7d6d7f56e83c21e3cf10/pillow_heif-1.8.0-pp311-pypy311_pp73-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9795724a63ccff65d43bc108beb797ee4c7eb7f5f470be83836dd198a78059f7", size = 5597916, upload-time = "2026-09-22T10:04:14.336Z" },
     { url = "https://files.pythonhosted.org/packages/ad/bb/62c2472624989c029da8d5eae2a8098119c2aa423d6995a7d54cd2c2f539/pillow_heif-1.8.0-pp311-pypy311_pp73-win_amd64.whl", hash = "sha256:fec91ca160e4f393e56a7fa1b63ee14ea6ded82d86bfe6d2ecb2b7bc04bb1af5", size = 6604603, upload-time = "2026-09-22T10:04:16.032Z" },
 ]
-
-[[package]]
-name = "probando-embeddinggemma-2"
-version = "0.2.0"
-source = { editable = "." }
-dependencies = [
-    { name = "fastapi" },
-    { name = "pillow" },
-    { name = "pillow-heif" },
-    { name = "python-multipart" },
-    { name = "sentence-transformers" },
-    { name = "sqlite-vec" },
-    { name = "torch" },
-    { name = "torchvision" },
-    { name = "transformers" },
-    { name = "uvicorn" },
-]
-
-[package.dev-dependencies]
-exe = [
-    { name = "pyinstaller" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = ">=0.142.2" },
-    { name = "pillow", specifier = ">=13" },
-    { name = "pillow-heif", specifier = ">=1.8.0" },
-    { name = "python-multipart", specifier = ">=0.0.32" },
-    { name = "sentence-transformers", specifier = ">=6.1" },
-    { name = "sqlite-vec", specifier = ">=0.1.9" },
-    { name = "torch", specifier = ">=2.9" },
-    { name = "torchvision", specifier = ">=0.24" },
-    { name = "transformers", specifier = ">=5.19" },
-    { name = "uvicorn", specifier = ">=0.54.0" },
-]
-
-[package.metadata.requires-dev]
-exe = [{ name = "pyinstaller", specifier = ">=6.11" }]
 
 [[package]]
 name = "pydantic"

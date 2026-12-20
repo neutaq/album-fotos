@@ -1,6 +1,6 @@
 <div align="center">
 
-# Probando EmbeddingGemma 2 · Álbum de fotos
+# Álbum de fotos
 
 **Busca en tus fotos con lenguaje natural, sin subir nada a la nube.**
 
@@ -13,7 +13,7 @@ Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que 
 ![JavaScript sin frameworks](https://img.shields.io/badge/JavaScript-sin_frameworks-F7DF1E?logo=javascript&logoColor=black)
 ![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-green)
 
-**[⬇ Descargar para Windows](https://github.com/neutaq/probando-embeddinggemma-2/releases/latest)** · sin instalar nada ([cómo se usa](#ejecutable-para-windows))
+**En construcción:** encontrar las caras de las fotos y ponerles nombre. La versión terminada, solo con la búsqueda por texto, es [probando-embeddinggemma-2](https://github.com/neutaq/probando-embeddinggemma-2).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/busqueda-oscuro.jpg">
@@ -92,7 +92,7 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 uv sync
 uv run scripts/download_sample_photos.py   # 400 fotos de Unsplash en fotos/
 uv run photosearch index                    # indexa fotos/ y todas sus subcarpetas
-uv run photosearch serve                    # http://127.0.0.1:8000
+uv run photosearch serve                    # http://127.0.0.1:8001
 ```
 
 Pon tus fotos dentro de `fotos/`, organizadas en las subcarpetas que quieras. En la base de datos se guardan rutas relativas con `/` (`fotos/viajes/playa.jpg`), que valen igual en Linux, macOS y Windows. Por eso hay que lanzar `index` y `serve` desde la carpeta que contiene `fotos/` y `data/`.
@@ -116,9 +116,7 @@ El servidor escucha solo en `127.0.0.1`, así que la web solo se abre desde el m
 
 ## Ejecutable para Windows
 
-Para usar el álbum en un PC con Windows sin instalar Python ni nada más, hay un ejecutable que lleva dentro Python, las bibliotecas, la web y el modelo, y funciona sin conexión. **[Descárgalo de la última Release](https://github.com/neutaq/probando-embeddinggemma-2/releases/latest)**: es el fichero `Album_fotos_gemma2.zip` (1,1 GB), no «Source code».
-
-También puedes generarlo tú. Se hace **en Windows**, desde la carpeta del proyecto y con [uv](https://docs.astral.sh/uv/) instalado:
+Para usar el álbum en un PC con Windows sin instalar Python ni nada más, hay un ejecutable que lleva dentro Python, las bibliotecas, la web y el modelo, y funciona sin conexión. Se genera **en Windows**, desde la carpeta del proyecto y con [uv](https://docs.astral.sh/uv/) instalado:
 
 ```powershell
 uv run --group exe scripts/build_exe.py
@@ -126,9 +124,9 @@ uv run --group exe scripts/build_exe.py
 
 ¿No has usado nunca Python ni la terminal? Sigue la [guía paso a paso para generar el ejecutable](docs/ejecutable-windows.md): cómo instalar uv, bajar el proyecto (en ZIP o con git), dónde escribir la orden y qué hacer si algo falla.
 
-Tarda unos minutos (la primera vez descarga el modelo) y deja en `dist/` la carpeta `Album_fotos_gemma2` (unos 2,2 GB) y su zip. Lleva también una carpeta `licencias` con los avisos de todas las bibliotecas que van dentro, de Python, del modelo, de los iconos y de la fuente. Antes de comprimir, el script ejecuta el programa con `--comprobar` para asegurarse de que carga el modelo, sqlite-vec y busca bien.
+Tarda unos minutos (la primera vez descarga el modelo) y deja en `dist/` la carpeta `Album_fotos` (unos 2,2 GB) y su zip. Lleva también una carpeta `licencias` con los avisos de todas las bibliotecas que van dentro, de Python, del modelo, de los iconos y de la fuente. Antes de comprimir, el script ejecuta el programa con `--comprobar` para asegurarse de que carga el modelo, sqlite-vec y busca bien.
 
-Para usarlo, se descomprime el zip en una carpeta con permiso de escritura (por ejemplo, Documentos), se copian las fotos en `fotos` y se hace doble clic en `Album_fotos_gemma2.exe`: se abre una ventana negra y, al poco, el navegador. La primera vez hay que pulsar «Actualizar fotos». Para apagarlo, se cierra la ventana negra. El `LEEME.txt` de la carpeta lo explica para quien no conoce el proyecto, incluido el aviso «Windows protegió su PC» que sale por no estar firmado.
+Para usarlo, se descomprime el zip en una carpeta con permiso de escritura (por ejemplo, Documentos), se copian las fotos en `fotos` y se hace doble clic en `Album_fotos.exe`: se abre una ventana negra y, al poco, el navegador. La primera vez hay que pulsar «Actualizar fotos». Para apagarlo, se cierra la ventana negra. El `LEEME.txt` de la carpeta lo explica para quien no conoce el proyecto, incluido el aviso «Windows protegió su PC» que sale por no estar firmado.
 
 En Windows, el PyTorch de PyPI es solo para el procesador: el ejecutable no usa la tarjeta gráfica, así que indexa a la velocidad de la columna «Solo con el procesador» de [Rendimiento medido](#rendimiento-medido). Buscar sigue siendo rápido, porque solo pasa por el modelo la frase que se escribe. El modelo va fijado a una versión (`MODEL_REVISION` en `embedder.py`), así que una carpeta `data/` calculada en otro PC con el proyecto sirve tal cual. `build/` y `dist/` no van a git.
 
@@ -202,6 +200,7 @@ Sin tarjeta gráfica todo va unas 65 veces más lento, y cada vez que se dobla e
 
 ## Créditos
 
+- **Versión anterior:** [probando-embeddinggemma-2](https://github.com/neutaq/probando-embeddinggemma-2), el álbum del que sale este proyecto, con toda su historia de git.
 - **Proyecto original:** [local-photo-search](https://github.com/devexpert-io/local-photo-search), de Antonio Leiva / [DevExpert](https://devexpert.io), con su [vídeo explicativo](https://www.youtube.com/watch?v=ZLP-49T5gW4).
 - **Modelo:** [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), de Google (licencia Apache 2.0). No viene en el repositorio: se descarga al usarlo por primera vez, siempre en la misma versión. El ejecutable de Windows sí lo lleva dentro.
 - **Búsqueda vectorial:** [sqlite-vec](https://github.com/asg017/sqlite-vec), de Alex Garcia (licencias MIT y Apache 2.0).

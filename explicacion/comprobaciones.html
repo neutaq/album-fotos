@@ -88,7 +88,7 @@ with sync_playwright() as p:
 from photosearch.app import app
 
 # El Host por defecto de TestClient, «testserver», también se rechazaría
-client = TestClient(app, base_url="http://127.0.0.1:8000")
+client = TestClient(app, base_url="http://127.0.0.1:8001")
 
 # DNS rebinding: una web que se hace pasar por este ordenador
 assert client.get("/api/photos", headers={"Host": "atacante.example"}).status_code == 400
@@ -243,7 +243,7 @@ git bundle create ../copia.bundle --all      # copia de seguridad antes de reesc
 
 <h2>Pruébalo</h2>
 <ol>
-  <li>Ejecuta el ejemplo de <code>TestClient</code> del apartado 2 con <code>uv run python</code>, desde la carpeta del proyecto. Añade una línea con <code>Origin: null</code>, que es lo que envía una página abierta con doble clic desde el disco. ¿Qué código esperas? Compruébalo. Después prueba un <code>GET</code> con <code>Host: 127.0.0.1:8000</code> y explica el error.</li>
+  <li>Ejecuta el ejemplo de <code>TestClient</code> del apartado 2 con <code>uv run python</code>, desde la carpeta del proyecto. Añade una línea con <code>Origin: null</code>, que es lo que envía una página abierta con doble clic desde el disco. ¿Qué código esperas? Compruébalo. Después prueba un <code>GET</code> con <code>Host: 127.0.0.1:8001</code> y explica el error.</li>
   <li>Ejecuta el ejemplo del apartado 4 con 20.000 y luego con 100.000 vectores. ¿Crece el tiempo en proporción?</li>
   <li>Ejecuta los dos comandos de <code>pip-audit</code> del apartado 6. ¿Han salido vulnerabilidades nuevas desde la última revisión?</li>
 </ol>

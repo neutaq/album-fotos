@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Manual · Probando EmbeddingGemma 2 · Álbum de fotos</title>
+  <title>Manual · Álbum de fotos</title>
   <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
 <main class="content">
 
 <p class="crumb">explicacion / index.html</p>
-<h1>Probando EmbeddingGemma 2 · Álbum de fotos</h1>
+<h1>Álbum de fotos</h1>
 <p class="lede">Cómo funciona por dentro un buscador de fotos que entiende frases como «un perro en la playa» y funciona entero en tu ordenador. Este manual recorre el proyecto fichero a fichero y explica las ideas de ingeniería de IA que hay detrás.</p>
 <ul class="tags">
   <li>embeddings multimodales</li><li>búsqueda vectorial</li><li>SQLite + sqlite-vec</li><li>FastAPI</li><li>HTML/JS sin frameworks</li>
@@ -28,7 +28,7 @@
   <li><strong>Ver las fotos a pantalla completa</strong>: al pulsar una miniatura se abre en grande y pasas a la anterior o la siguiente con las flechas, el teclado, la rueda del ratón o deslizando el dedo. Para ampliar: <kbd>Ctrl</kbd> + rueda, pellizcar o doble clic.</li>
   <li><strong>Modo normal y modo avanzado</strong>: la web arranca siempre en el normal, pensado para cualquiera: buscar, mirar, «Actualizar fotos» y el tema. El botón «Avanzado» enseña, tras un aviso, lo que sirve para hacer pruebas con el modelo: los tokens por imagen, las puntuaciones y el parecido mínimo.</li>
   <li><strong>Elegir cuánto detalle mira el modelo</strong> (modo avanzado): arriba a la derecha eliges los tokens por imagen (70, 140, 280, 560 o 1120). Cada número tiene su propio índice; uno sin calcular se calcula al elegirlo, con una estimación de cuánto tardará en tu ordenador y un aviso abajo a la derecha que se puede detener.</li>
-  <li><strong>Usarlo en Windows sin instalar nada</strong>: un zip con <code>Album_fotos_gemma2.exe</code>, que lleva dentro Python, la web y el modelo. Se copian las fotos en su carpeta <code>fotos</code>, se le da doble clic y se abre el navegador.</li>
+  <li><strong>Usarlo en Windows sin instalar nada</strong>: un zip con <code>Album_fotos.exe</code>, que lleva dentro Python, la web y el modelo. Se copian las fotos en su carpeta <code>fotos</code>, se le da doble clic y se abre el navegador.</li>
 </ul>
 <p>Nada sale de tu máquina: el modelo (EmbeddingGemma 2, de Google) se descarga una vez y se ejecuta en local. Los datos viven en un único fichero SQLite.</p>
 
@@ -71,7 +71,7 @@
   <path class="a" d="M260,98 V130 H655 V102" stroke-dasharray="4 3"/>
   <text class="tm" x="460" y="146" text-anchor="middle">miniaturas → data/thumbs/&lt;id&gt;.jpg</text>
 
-  <text class="tm" x="10" y="196">BUSCAR · photosearch serve → http://127.0.0.1:8000</text>
+  <text class="tm" x="10" y="196">BUSCAR · photosearch serve → http://127.0.0.1:8001</text>
   <rect class="n" x="10" y="210" width="140" height="70" rx="8"/>
   <text class="tb" x="80" y="236" text-anchor="middle">Navegador</text>
   <text class="tm" x="80" y="256" text-anchor="middle">static/ (HTML+JS)</text>
@@ -155,7 +155,7 @@
 </div>
 
 <h3>Estructura de carpetas</h3>
-<pre class="shell">probando-embeddinggemma-2/
+<pre class="shell">album-fotos/
 ├── pyproject.toml              ← dependencias y comando «photosearch»
 ├── uv.lock                     ← versiones exactas (lo genera uv)
 ├── .python-version             ← Python 3.13
@@ -208,7 +208,7 @@ build/ y dist/                  ← los crea build_exe.py (no están en git)</pr
 <pre class="shell">uv sync                                     # instala dependencias en .venv/
 uv run scripts/download_sample_photos.py    # 400 fotos de prueba en fotos/
 uv run photosearch index                    # indexa fotos/ y subcarpetas; calcula los vectores (la 1.ª vez descarga el modelo)
-uv run photosearch serve                    # abre http://127.0.0.1:8000; «Actualizar fotos» añade las nuevas</pre>
+uv run photosearch serve                    # abre http://127.0.0.1:8001; «Actualizar fotos» añade las nuevas</pre>
 
 <div class="box tip">
   <span class="label">Para aprender</span>

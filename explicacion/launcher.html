@@ -13,19 +13,19 @@
 
 <p class="crumb">src/photosearch/launcher.py · 114 líneas</p>
 <h1>Paso 5 · <code>launcher.py</code></h1>
-<p class="lede">Lo que pasa al hacer doble clic en <code>Album_fotos_gemma2.exe</code>: prepara la carpeta y el modelo, arranca la web, espera a que esté lista y abre el navegador. Si algo falla, lo dice y no cierra la ventana.</p>
+<p class="lede">Lo que pasa al hacer doble clic en <code>Album_fotos.exe</code>: prepara la carpeta y el modelo, arranca la web, espera a que esté lista y abre el navegador. Si algo falla, lo dice y no cierra la ventana.</p>
 <ul class="tags"><li>ejecutable</li><li>PyInstaller</li><li>variables de entorno</li><li>sin conexión</li><li>hilos</li><li>prueba de humo</li></ul>
 
 <h2>Dónde encaja</h2>
 <p>Los pasos 1 a 4 forman la aplicación: el modelo (<a href="embedder.html"><code>embedder.py</code></a>), la base de datos (<a href="db.html"><code>db.py</code></a>), el indexador (<a href="indexer.html"><code>indexer.py</code></a>) y el servidor (<a href="app.html"><code>app.py</code></a>). Para usarla hace falta saber abrir una terminal y escribir <code>uv run photosearch serve</code>. El paso 5 es para quien no sabe ni quiere saberlo: una carpeta con un programa al que se le da doble clic.</p>
 <ul>
-  <li><strong>Lo usa</strong> el ejecutable de Windows. <a href="build-exe.html"><code>build_exe.py</code></a> escribe un script de una línea que llama a <code>main()</code> y PyInstaller lo convierte en <code>Album_fotos_gemma2.exe</code>.</li>
+  <li><strong>Lo usa</strong> el ejecutable de Windows. <a href="build-exe.html"><code>build_exe.py</code></a> escribe un script de una línea que llama a <code>main()</code> y PyInstaller lo convierte en <code>Album_fotos.exe</code>.</li>
   <li><strong>Usa</strong> <code>app.py</code> (el servidor), y en la comprobación <code>embedder.py</code> y <code>db.py</code>. Los importa <em>dentro</em> de las funciones, por un motivo que se verá en <code>prepare()</code>.</li>
   <li><strong>No lo usa</strong> el comando <code>photosearch</code>: <code>serve</code> sigue en <a href="cli.html"><code>cli.py</code></a>, con sus opciones <code>--port</code> y <code>--data</code>.</li>
 </ul>
 <p>Así queda la carpeta que se reparte, dentro del zip:</p>
-<pre class="shell">Album_fotos_gemma2/
-  Album_fotos_gemma2.exe   el programa: un lanzador pequeño
+<pre class="shell">Album_fotos/
+  Album_fotos.exe   el programa: un lanzador pequeño
   _internal/               Python, PyTorch y las demás bibliotecas, la web (static/) y el modelo (modelo/)
   fotos/                   aquí se copian las fotos (vacía)
   data/                    la base de datos y las miniaturas (se crea la primera vez)
@@ -44,7 +44,7 @@
 <figcaption>líneas 1–22</figcaption>
 <pre data-start="1" data-hl="18"><code>"""Paso 5 · El ejecutable: arranca la web y abre el navegador.
 
-Es lo que hace Album_fotos_gemma2.exe al darle doble clic. Trabaja en la carpeta del
+Es lo que hace Album_fotos.exe al darle doble clic. Trabaja en la carpeta del
 ejecutable, donde están fotos/ y data/, y usa el modelo que lleva dentro, sin conexión.
 Cerrar la ventana apaga el servidor. Con --comprobar, carga todo, hace una búsqueda y sale.
 """
@@ -60,13 +60,13 @@ from pathlib import Path
 from urllib.request import urlopen
 
 HOST = "127.0.0.1"  # no «localhost»: en Windows puede ir primero a ::1, donde el servidor no escucha
-PORT = 8000
+PORT = 8001
 URL = f"http://{HOST}:{PORT}"
 NO_WRITE = """esta carpeta no deja guardar archivos (pasa, por ejemplo, en «Archivos de programa»).
 Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""</code></pre>
 </figure>
 <p>Solo biblioteca estándar: <code>socket</code> para mirar el puerto, <code>threading</code> para esperar en paralelo, <code>webbrowser</code> para abrir el navegador predeterminado y <code>urlopen</code> para preguntar a un servidor que ya esté en marcha.</p>
-<p>La línea 18 usa <code>127.0.0.1</code> y no <code>localhost</code>. En Windows, <code>localhost</code> puede resolverse primero como <code>::1</code> (IPv6), donde el servidor no escucha, y el navegador tardaría en probar la otra dirección. Con la dirección escrita no hay nada que resolver. El puerto es el de siempre, 8000.</p>
+<p>La línea 18 usa <code>127.0.0.1</code> y no <code>localhost</code>. En Windows, <code>localhost</code> puede resolverse primero como <code>::1</code> (IPv6), donde el servidor no escucha, y el navegador tardaría en probar la otra dirección. Con la dirección escrita no hay nada que resolver. El puerto es el de siempre, 8001.</p>
 
 <h3><code>prepare()</code>: la carpeta y el modelo</h3>
 <figure class="code">
@@ -129,7 +129,7 @@ def port_is_free() -&gt; bool:
     with socket.socket() as sock:
         return sock.connect_ex((HOST, PORT)) != 0  # nadie contesta: libre</code></pre>
 </figure>
-<p>Es fácil dar dos veces al doble clic, o abrir el álbum sin acordarse de que ya estaba abierto. El segundo programa no podría escuchar en el puerto 8000 porque ya está ocupado. Por eso se distinguen dos casos:</p>
+<p>Es fácil dar dos veces al doble clic, o abrir el álbum sin acordarse de que ya estaba abierto. El segundo programa no podría escuchar en el puerto 8001 porque ya está ocupado. Por eso se distinguen dos casos:</p>
 <ul>
   <li><code>ours_running()</code> pide <code>/api/tokens</code>. Si contesta un JSON con <code>"options"</code>, es nuestro álbum: no hace falta arrancar otro, basta con abrir el navegador.</li>
   <li><code>port_is_free()</code> intenta conectarse al puerto. Si alguien contesta y no es el álbum, es <strong>otro programa</strong>: no se puede arrancar, y hay que decirlo con claridad.</li>
@@ -249,7 +249,7 @@ uv run --project ~/ruta/al/proyecto python -m photosearch.launcher
 # Pulsa Intro para cerrar esta ventana.
 cd -
 
-uv run python -m photosearch.launcher     # el álbum de verdad: abre el navegador en http://127.0.0.1:8000
+uv run python -m photosearch.launcher     # el álbum de verdad: abre el navegador en http://127.0.0.1:8001
 uv run python -m photosearch.launcher     # en otra terminal, a la vez: «El álbum ya estaba abierto: abro el navegador.»</pre>
 <p>Sin GPU, la comprobación dice «modelo en cpu», como en Windows.</p>
 
@@ -257,7 +257,7 @@ uv run python -m photosearch.launcher     # en otra terminal, a la vez: «El ál
 <ul>
   <li>Si <code>prepare()</code> se llamara después de <code>from .app import app</code>, ¿qué modelo cargaría el ejecutable? ¿Qué pasaría en un PC sin internet?</li>
   <li><code>ours_running()</code> reconoce el álbum porque su respuesta tiene <code>"options"</code>. ¿Qué pasaría si otro programa del ordenador también contestara en <code>/api/tokens</code> con ese campo? ¿Cómo lo harías más seguro?</li>
-  <li>El puerto 8000 es fijo. ¿Qué cambiarías para que, si está ocupado, el álbum probara el 8001? Mira qué otras partes tendrían que saberlo (<code>LOCAL_HOSTS</code> en <code>app.py</code> no, porque no lleva puerto, pero ¿y el <code>Origin</code>?).</li>
+  <li>El puerto 8001 es fijo. ¿Qué cambiarías para que, si está ocupado, el álbum probara el 8002? Mira qué otras partes tendrían que saberlo (<code>LOCAL_HOSTS</code> en <code>app.py</code> no, porque no lleva puerto, pero ¿y el <code>Origin</code>?).</li>
   <li>La prueba de humo usa una imagen gris de 64×48. ¿Por qué basta con eso y no hace falta una foto de verdad?</li>
 </ul>
 

@@ -79,7 +79,7 @@ button { font: inherit; color: inherit; }
 .logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff; }
 .logo svg { width: 17px; height: 17px; }
 .name { display: grid; line-height: 1.15; }
-.name small { color: var(--muted); font-size: 11.5px; font-weight: 500; white-space: nowrap; }  /* «Probando EmbeddingGemma 2», debajo */
+.name small { color: var(--muted); font-size: 11.5px; font-weight: 500; white-space: nowrap; }  /* «Todo en tu ordenador», debajo */
 
 #search {
   grid-area: search; display: flex; align-items: center; gap: 10px; max-width: 720px; height: 46px; padding: 0 6px 0 16px;

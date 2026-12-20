@@ -1,6 +1,6 @@
 # Generar el ejecutable de Windows, paso a paso
 
-Esta guía es para quien no ha usado nunca Python ni la terminal. Al final tendrás un fichero `Album_fotos_gemma2.zip` con el álbum de fotos listo para usar en cualquier PC con Windows, sin instalar nada más y sin conexión a internet.
+Esta guía es para quien no ha usado nunca Python ni la terminal. Al final tendrás un fichero `Album_fotos.zip` con el álbum de fotos listo para usar en cualquier PC con Windows, sin instalar nada más y sin conexión a internet.
 
 Solo hay que generarlo **una vez**. Después, el zip se puede copiar a otros ordenadores (por ejemplo, el de tu familia) y allí basta con descomprimirlo.
 
@@ -45,10 +45,10 @@ Elige una de las dos opciones. En las dos, el proyecto acaba en `C:\album`. Conv
 
 ### Opción A · Descargar el ZIP (no hace falta saber nada de git)
 
-1. Abre la página del proyecto en GitHub: <https://github.com/neutaq/probando-embeddinggemma-2>.
+1. Abre la página del proyecto en GitHub: <https://github.com/neutaq/album-fotos>.
 2. Pulsa el botón verde **Code** y después **Download ZIP**.
-3. Ve a la carpeta Descargas, haz clic derecho en `probando-embeddinggemma-2-main.zip` y elige **Extraer todo…**.
-4. Dentro de lo extraído hay una carpeta `probando-embeddinggemma-2-main`. Ábrela hasta ver los ficheros `README.md` y `pyproject.toml`, y la carpeta `scripts`. **Esa** es la carpeta del proyecto (a veces Windows la mete dentro de otra con el mismo nombre).
+3. Ve a la carpeta Descargas, haz clic derecho en `album-fotos-main.zip` y elige **Extraer todo…**.
+4. Dentro de lo extraído hay una carpeta `album-fotos-main`. Ábrela hasta ver los ficheros `README.md` y `pyproject.toml`, y la carpeta `scripts`. **Esa** es la carpeta del proyecto (a veces Windows la mete dentro de otra con el mismo nombre).
 5. Mueve esa carpeta a `C:\` y cámbiale el nombre a `album`. Al final, el fichero `C:\album\pyproject.toml` debe existir.
 
 ### Opción B · Con git
@@ -56,7 +56,7 @@ Elige una de las dos opciones. En las dos, el proyecto acaba en `C:\album`. Conv
 Si tienes [git](https://git-scm.com/download/win) instalado, en PowerShell:
 
 ```powershell
-git clone https://github.com/neutaq/probando-embeddinggemma-2.git C:\album
+git clone https://github.com/neutaq/album-fotos.git C:\album
 ```
 
 Con git, más adelante podrás traer los cambios nuevos del proyecto con `git pull` (dentro de `C:\album`) en vez de volver a descargarlo todo.
@@ -101,21 +101,21 @@ Comprobando el ejecutable…
 Comprobación correcta: modelo en cpu, sqlite-vec y búsqueda (0.723)
 Comprimiendo (unos minutos)…
 
-Hecho: C:\album\dist\Album_fotos_gemma2 (2,2 GB) y C:\album\dist\Album_fotos_gemma2.zip
+Hecho: C:\album\dist\Album_fotos (2,2 GB) y C:\album\dist\Album_fotos.zip
 ```
 
 ## Paso 5 · Probarlo y repartirlo
 
 En `C:\album\dist` tienes:
 
-- `Album_fotos_gemma2.zip`: lo que se copia a otros ordenadores (un pendrive, un disco externo…);
-- `Album_fotos_gemma2`: la misma carpeta sin comprimir, para probarla aquí mismo.
+- `Album_fotos.zip`: lo que se copia a otros ordenadores (un pendrive, un disco externo…);
+- `Album_fotos`: la misma carpeta sin comprimir, para probarla aquí mismo.
 
 Para usarlo en cualquier PC:
 
 1. Descomprime el zip en una carpeta en la que se pueda escribir, por ejemplo **Documentos** (no en «Archivos de programa»).
 2. Copia tus fotos dentro de la carpeta `fotos` (puedes usar subcarpetas).
-3. Haz doble clic en `Album_fotos_gemma2.exe`. Se abre una ventana negra y, al poco, el navegador con el álbum.
+3. Haz doble clic en `Album_fotos.exe`. Se abre una ventana negra y, al poco, el navegador con el álbum.
 4. La primera vez, pulsa **Actualizar fotos** para que lea todas las fotos. Con muchas fotos tarda un rato, porque va solo con el procesador.
 5. Para apagarlo, cierra la ventana negra.
 

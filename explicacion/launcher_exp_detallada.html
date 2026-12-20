@@ -23,7 +23,7 @@
 <figcaption>líneas 1–22</figcaption>
 <pre data-start="1"><code>"""Paso 5 · El ejecutable: arranca la web y abre el navegador.
 
-Es lo que hace Album_fotos_gemma2.exe al darle doble clic. Trabaja en la carpeta del
+Es lo que hace Album_fotos.exe al darle doble clic. Trabaja en la carpeta del
 ejecutable, donde están fotos/ y data/, y usa el modelo que lleva dentro, sin conexión.
 Cerrar la ventana apaga el servidor. Con --comprobar, carga todo, hace una búsqueda y sale.
 """
@@ -39,7 +39,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 HOST = "127.0.0.1"  # no «localhost»: en Windows puede ir primero a ::1, donde el servidor no escucha
-PORT = 8000
+PORT = 8001
 URL = f"http://{HOST}:{PORT}"
 NO_WRITE = """esta carpeta no deja guardar archivos (pasa, por ejemplo, en «Archivos de programa»).
 Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""</code></pre>
@@ -83,7 +83,7 @@ Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""<
     <p>Es la forma de preguntar «¿estoy congelado?» que recomienda la documentación de PyInstaller.</p>
   </dd>
   <dt>28</dt>
-  <dd><p><code>sys.executable</code> es la ruta del programa que se está ejecutando: normalmente, el intérprete de Python; en el congelado, el propio <code>Album_fotos_gemma2.exe</code>. <code>.parent</code> es su carpeta, y <code>os.chdir</code> cambia la carpeta de trabajo de todo el proceso. A partir de aquí, <code>Path("fotos")</code> es la de al lado del <code>.exe</code>.</p></dd>
+  <dd><p><code>sys.executable</code> es la ruta del programa que se está ejecutando: normalmente, el intérprete de Python; en el congelado, el propio <code>Album_fotos.exe</code>. <code>.parent</code> es su carpeta, y <code>os.chdir</code> cambia la carpeta de trabajo de todo el proceso. A partir de aquí, <code>Path("fotos")</code> es la de al lado del <code>.exe</code>.</p></dd>
   <dt>29</dt>
   <dd>
     <p><code>sys._MEIPASS</code> es otro atributo de PyInstaller: la carpeta donde están los ficheros de datos (<code>_internal/</code>). El guion bajo inicial dice que es «privado», pero es la forma documentada de encontrarla.</p>
@@ -292,7 +292,7 @@ if __name__ == "__main__":
   <dt>105</dt>
   <dd>
     <p>Una expresión condicional usada como instrucción: llama a una función o a la otra. Su resultado (<code>None</code>) se descarta. Es más corto que un <code>if</code>/<code>else</code> de cuatro líneas, aunque mucha gente prefiere el <code>if</code> cuando lo que se hace son acciones y no valores.</p>
-    <p><code>sys.argv</code> es la lista de argumentos del programa (<code>["Album_fotos_gemma2.exe", "--comprobar"]</code>). Para una sola opción, <code>in</code> basta; con más opciones, mejor <code>argparse</code>, como en <code>cli.py</code>.</p>
+    <p><code>sys.argv</code> es la lista de argumentos del programa (<code>["Album_fotos.exe", "--comprobar"]</code>). Para una sola opción, <code>in</code> basta; con más opciones, mejor <code>argparse</code>, como en <code>cli.py</code>.</p>
   </dd>
   <dt>106</dt>
   <dd><p><code>except Exception as error</code> guarda la excepción en <code>error</code>. <code>f"{error}"</code> da solo su mensaje, sin el tipo ni la traza: lo que necesita leer alguien que no programa.</p></dd>

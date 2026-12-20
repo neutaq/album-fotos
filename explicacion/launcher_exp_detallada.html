@@ -54,17 +54,18 @@ Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""<
   <dt>20</dt>
   <dd><p>Una f-string en una constante: se evalúa una vez, al importar el módulo, con los valores de <code>HOST</code> y <code>PORT</code> de ese momento.</p></dd>
   <dt>21–22</dt>
-  <dd><p>Una cadena entre triples comillas (<code>"""…"""</code>) puede ocupar varias líneas: el salto de línea queda dentro del texto, y en la ventana negra el mensaje sale en dos líneas. Empieza en minúscula porque se escribe detrás de «No se ha podido abrir el álbum:» (línea 107).</p></dd>
+  <dd><p>Una cadena entre triples comillas (<code>"""…"""</code>) puede ocupar varias líneas: el salto de línea queda dentro del texto, y en la ventana negra el mensaje sale en dos líneas. Empieza en minúscula porque se escribe detrás de «No se ha podido abrir el álbum:» (línea 113).</p></dd>
 </dl>
 
 <h2>2. <code>prepare()</code>: atributos que solo existen a veces</h2>
 <figure class="code">
-<figcaption>líneas 25–37</figcaption>
+<figcaption>líneas 25–38</figcaption>
 <pre data-start="25"><code>def prepare() -&gt; None:
     """Antes de importar la aplicación, que lee estas variables al cargarse."""
     if getattr(sys, "frozen", False):  # dentro del ejecutable de PyInstaller
         os.chdir(Path(sys.executable).parent)  # con un acceso directo, la carpeta de trabajo podría ser otra
         os.environ["PHOTOSEARCH_MODEL"] = str(Path(sys._MEIPASS) / "modelo")
+        os.environ["PHOTOSEARCH_FACES"] = str(Path(sys._MEIPASS) / "modelo-caras")
         os.environ["HF_HUB_OFFLINE"] = "1"  # nada de internet: el modelo va dentro
     try:  # el álbum guarda data/ junto al ejecutable: mejor saberlo antes de cargar nada
         Path("fotos").mkdir(exist_ok=True)
@@ -89,18 +90,18 @@ Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""<
     <p><code>sys._MEIPASS</code> es otro atributo de PyInstaller: la carpeta donde están los ficheros de datos (<code>_internal/</code>). El guion bajo inicial dice que es «privado», pero es la forma documentada de encontrarla.</p>
     <p>Asignar a <code>os.environ["…"]</code> cambia la variable de entorno <strong>de este proceso</strong> y de los que lance. No toca las variables de Windows ni las de otros programas. Los valores tienen que ser cadenas, por eso el <code>str(…)</code> alrededor del <code>Path</code>: sin él, Python lanzaría <code>TypeError: str expected, not WindowsPath</code>.</p>
   </dd>
-  <dt>30</dt>
+  <dt>31</dt>
   <dd><p>Otra variable de entorno, esta vez para <code>huggingface_hub</code>. Como <code>MODEL_DIR</code>, la lee al importarse.</p></dd>
-  <dt>31–37</dt>
+  <dt>32–38</dt>
   <dd>
     <p>Va fuera del <code>if</code>: también se hace al probar el lanzador desde el proyecto.</p>
     <p><code>mkdir(exist_ok=True)</code> crea la carpeta y no se queja si ya existe. Sin <code>exist_ok</code>, la segunda vez daría <code>FileExistsError</code>.</p>
-    <p>Que <code>fotos/</code> exista no prueba nada: en el zip ya viene creada, y si se descomprime en «Archivos de programa» (con permiso de administrador), <code>mkdir</code> no falla porque no tiene nada que hacer. Por eso las líneas 33–35 crean un fichero de prueba y lo borran al momento: es la forma segura de saber si se puede escribir. Preguntarlo antes con <code>os.access(".", os.W_OK)</code> no sirve en Windows: allí esa función solo mira el atributo «solo lectura», no los permisos de la carpeta, y diría que sí se puede.</p>
+    <p>Que <code>fotos/</code> exista no prueba nada: en el zip ya viene creada, y si se descomprime en «Archivos de programa» (con permiso de administrador), <code>mkdir</code> no falla porque no tiene nada que hacer. Por eso las líneas 34–36 crean un fichero de prueba y lo borran al momento: es la forma segura de saber si se puede escribir. Preguntarlo antes con <code>os.access(".", os.W_OK)</code> no sirve en Windows: allí esa función solo mira el atributo «solo lectura», no los permisos de la carpeta, y diría que sí se puede.</p>
     <p><code>Path.touch()</code> crea un fichero vacío (como el comando <code>touch</code> de Linux) y <code>Path.unlink()</code> lo borra.</p>
   </dd>
-  <dt>36</dt>
-  <dd><p>En Windows, «Acceso denegado» llega como <code>OSError</code> con <code>winerror</code> 5, y Python lo convierte en <code>PermissionError</code>, una de sus subclases. Se recoge solo esa: cualquier otro fallo (un disco lleno, por ejemplo) sigue saliendo con su propio mensaje.</p></dd>
   <dt>37</dt>
+  <dd><p>En Windows, «Acceso denegado» llega como <code>OSError</code> con <code>winerror</code> 5, y Python lo convierte en <code>PermissionError</code>, una de sus subclases. Se recoge solo esa: cualquier otro fallo (un disco lleno, por ejemplo) sigue saliendo con su propio mensaje.</p></dd>
+  <dt>38</dt>
   <dd>
     <p><code>raise … from None</code> lanza la excepción nueva sin encadenar la original. Sin <code>from None</code>, Python recordaría que pasó «durante el manejo de otra excepción», algo útil para quien programa pero que aquí no se ve, porque <code>main()</code> solo escribe el texto. Es más bien una declaración de intenciones: este error sustituye al otro.</p>
     <p>El <code>RuntimeError</code> lo recoge el <code>except</code> de <code>main()</code>, que escribe el mensaje y espera a Intro, como con cualquier otro error.</p>
@@ -123,8 +124,8 @@ os.environ["PHOTOSEARCH_MODEL"] = "C:/album/_internal/modelo"
 
 <h2>3. <code>ours_running()</code> y <code>port_is_free()</code>: preguntar sin romperse</h2>
 <figure class="code">
-<figcaption>líneas 40–51</figcaption>
-<pre data-start="40"><code>def ours_running() -&gt; bool:
+<figcaption>líneas 41–52</figcaption>
+<pre data-start="41"><code>def ours_running() -&gt; bool:
     """¿Ya hay un álbum en marcha en el puerto? Pasa si se abre el ejecutable dos veces."""
     try:
         with urlopen(f"{URL}/api/tokens", timeout=2) as response:
@@ -138,11 +139,11 @@ def port_is_free() -&gt; bool:
         return sock.connect_ex((HOST, PORT)) != 0  # nadie contesta: libre</code></pre>
 </figure>
 <dl class="lines">
-  <dt>43</dt>
-  <dd><p><code>urlopen</code> devuelve una respuesta que hay que cerrar; con <code>with</code> se cierra sola. <code>timeout=2</code> evita quedarse esperando para siempre si algo raro escucha en el puerto y no contesta.</p></dd>
   <dt>44</dt>
-  <dd><p><code>json.load(response)</code> lee la respuesta como JSON: la respuesta se comporta como un fichero abierto. <code>"options" in …</code> mira si el diccionario tiene esa clave. Si el JSON fuera una lista, <code>in</code> buscaría entre sus elementos, y tampoco fallaría.</p></dd>
+  <dd><p><code>urlopen</code> devuelve una respuesta que hay que cerrar; con <code>with</code> se cierra sola. <code>timeout=2</code> evita quedarse esperando para siempre si algo raro escucha en el puerto y no contesta.</p></dd>
   <dt>45</dt>
+  <dd><p><code>json.load(response)</code> lee la respuesta como JSON: la respuesta se comporta como un fichero abierto. <code>"options" in …</code> mira si el diccionario tiene esa clave. Si el JSON fuera una lista, <code>in</code> buscaría entre sus elementos, y tampoco fallaría.</p></dd>
+  <dt>46</dt>
   <dd>
     <p><code>except (OSError, ValueError)</code> recoge dos tipos de error con una tupla:</p>
     <ul>
@@ -151,36 +152,36 @@ def port_is_free() -&gt; bool:
     </ul>
     <p>Cualquier otra cosa sería un fallo de programación y se dejaría ver.</p>
   </dd>
-  <dt>50</dt>
-  <dd><p><code>socket.socket()</code> sin argumentos crea un socket TCP sobre IPv4, justo lo que hace falta para <code>127.0.0.1</code>. También es un gestor de contexto: el <code>with</code> lo cierra.</p></dd>
   <dt>51</dt>
+  <dd><p><code>socket.socket()</code> sin argumentos crea un socket TCP sobre IPv4, justo lo que hace falta para <code>127.0.0.1</code>. También es un gestor de contexto: el <code>with</code> lo cierra.</p></dd>
+  <dt>52</dt>
   <dd><p><code>connect_ex</code> es como <code>connect</code>, pero en vez de lanzar una excepción devuelve un código: <code>0</code> si ha podido conectar (alguien escucha) y otro número si no. Para una pregunta de sí o no es más cómodo que un <code>try</code>.</p></dd>
 </dl>
 
 <h2>4. <code>open_when_ready()</code>: esperar en otro hilo</h2>
 <figure class="code">
-<figcaption>líneas 54–58</figcaption>
-<pre data-start="54"><code>def open_when_ready(server) -&gt; None:
+<figcaption>líneas 55–59</figcaption>
+<pre data-start="55"><code>def open_when_ready(server) -&gt; None:
     while not server.started:  # uvicorn lo pone a True cuando el modelo ya está cargado y escucha
         time.sleep(0.2)
     print(f"\nListo: {URL}\nPara apagar el álbum, cierra esta ventana.\n")
     webbrowser.open(URL)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>54</dt>
+  <dt>55</dt>
   <dd><p><code>server</code> no lleva anotación de tipo: anotarlo como <code>uvicorn.Server</code> obligaría a importar uvicorn arriba, y uvicorn se importa dentro de <code>serve()</code> (apartado 5).</p></dd>
-  <dt>55–56</dt>
+  <dt>56–57</dt>
   <dd><p>Un <strong>sondeo</strong> (<em>polling</em>): mirar una condición cada poco tiempo. <code>time.sleep(0.2)</code> deja dormir al hilo para no gastar procesador. Lo correcto sería que uvicorn avisara con un <code>threading.Event</code>, pero no lo ofrece; el atributo <code>started</code> sí, y 0,2 s de retraso no se notan.</p></dd>
-  <dt>57</dt>
-  <dd><p>El <code>\n</code> al principio y al final deja líneas en blanco alrededor, para que el mensaje se distinga en la ventana negra.</p></dd>
   <dt>58</dt>
+  <dd><p>El <code>\n</code> al principio y al final deja líneas en blanco alrededor, para que el mensaje se distinga en la ventana negra.</p></dd>
+  <dt>59</dt>
   <dd><p><code>webbrowser.open</code> abre la dirección con el navegador predeterminado del sistema (en Windows, el que se haya elegido en Configuración). En Linux respeta la variable <code>BROWSER</code>; con <code>BROWSER=true</code> no abre nada, útil para probar.</p></dd>
 </dl>
 
 <h2>5. <code>serve()</code>: importaciones tardías y <code>SystemExit</code></h2>
 <figure class="code">
-<figcaption>líneas 61–79</figcaption>
-<pre data-start="61"><code>def serve() -&gt; None:
+<figcaption>líneas 62–80</figcaption>
+<pre data-start="62"><code>def serve() -&gt; None:
     if ours_running():
         print("El álbum ya estaba abierto: abro el navegador.")
         webbrowser.open(URL)
@@ -201,23 +202,23 @@ def port_is_free() -&gt; bool:
         raise RuntimeError("la web no ha arrancado (el motivo está escrito arriba)") from None</code></pre>
 </figure>
 <dl class="lines">
-  <dt>62–65</dt>
+  <dt>63–66</dt>
   <dd><p>Un <strong>retorno temprano</strong>: si el álbum ya está abierto, se hace lo único que falta y se sale. El resto de la función no necesita un <code>else</code>.</p></dd>
-  <dt>67</dt>
+  <dt>68</dt>
   <dd><p>Se lanza <code>RuntimeError</code> en vez de escribir el mensaje y salir: así el único sitio que decide cómo enseñar los errores es <code>main()</code>.</p></dd>
-  <dt>70–72</dt>
+  <dt>71–73</dt>
   <dd>
     <p>Importaciones dentro de la función. <code>from .app import app</code> es una <strong>importación relativa</strong>: el punto significa «este mismo paquete» (<code>photosearch</code>). Equivale a <code>from photosearch.app import app</code>.</p>
     <p>Importar <code>app</code> importa <code>embedder</code>, <code>db</code> e <code>indexer</code>, y con ellos PyTorch: varios segundos. Hacerlo aquí, tras <code>prepare()</code> y las comprobaciones, tiene dos ventajas: las variables de entorno ya están puestas, y si el álbum ya estaba abierto no se pierde ese tiempo.</p>
   </dd>
-  <dt>74</dt>
-  <dd><p><code>uvicorn.Config</code> guarda la configuración y <code>uvicorn.Server</code> es el servidor. <code>uvicorn.run(app, …)</code> hace esas dos cosas y la siguiente en una sola llamada, pero no devuelve el objeto, y aquí hace falta para leer <code>server.started</code>.</p></dd>
   <dt>75</dt>
+  <dd><p><code>uvicorn.Config</code> guarda la configuración y <code>uvicorn.Server</code> es el servidor. <code>uvicorn.run(app, …)</code> hace esas dos cosas y la siguiente en una sola llamada, pero no devuelve el objeto, y aquí hace falta para leer <code>server.started</code>.</p></dd>
+  <dt>76</dt>
   <dd>
     <p><code>threading.Thread(target=…, args=(server,))</code> prepara un hilo que llamará a <code>open_when_ready(server)</code>, y <code>.start()</code> lo lanza. <code>args</code> tiene que ser una tupla: <code>(server,)</code>, con la coma. <code>(server)</code> sería solo <code>server</code> entre paréntesis.</p>
     <p><code>daemon=True</code>: un hilo <em>demonio</em> no impide que el programa termine. Si el servidor no llega a arrancar, este hilo se quedaría esperando para siempre, y sin <code>daemon</code> el proceso no acabaría nunca.</p>
   </dd>
-  <dt>76–79</dt>
+  <dt>77–80</dt>
   <dd>
     <p><code>server.run()</code> bloquea: no vuelve hasta que el servidor se para. Si la web no consigue arrancar, uvicorn escribe el error y llama a <code>sys.exit(3)</code>, que lanza <code>SystemExit</code>. Aquí se captura y se cambia por un <code>RuntimeError</code>, que sí recogerá <code>main()</code>.</p>
     <p><code>raise … from None</code> quita del mensaje la excepción anterior. Sin <code>from None</code>, Python escribiría «During handling of the above exception, another exception occurred» y las dos trazas, que no le dicen nada a quien usa el álbum. El motivo real ya lo ha escrito uvicorn más arriba.</p>
@@ -231,50 +232,57 @@ def port_is_free() -&gt; bool:
  ├── SystemExit          ← sys.exit()
  ├── KeyboardInterrupt   ← Ctrl+C
  └── Exception           ← casi todo lo demás: ValueError, OSError, RuntimeError…</code></pre></figure>
-  <p>Es a propósito: <code>except Exception</code> sirve para recoger fallos sin impedir que el programa se pueda cerrar con <code>sys.exit()</code> o Ctrl+C. El problema es que uvicorn usa <code>sys.exit()</code> para avisar de un fallo. Lo comprobado antes del arreglo: sin las líneas 76–79, el lanzador terminaba con código 3 y sin «Pulsa Intro».</p>
+  <p>Es a propósito: <code>except Exception</code> sirve para recoger fallos sin impedir que el programa se pueda cerrar con <code>sys.exit()</code> o Ctrl+C. El problema es que uvicorn usa <code>sys.exit()</code> para avisar de un fallo. Lo comprobado antes del arreglo: sin las líneas 77–80, el lanzador terminaba con código 3 y sin «Pulsa Intro».</p>
 </div>
 
 <h2>6. <code>check()</code>: una prueba que se limpia sola</h2>
 <figure class="code">
-<figcaption>líneas 82–99</figcaption>
-<pre data-start="82"><code>def check() -&gt; None:
+<figcaption>líneas 83–105</figcaption>
+<pre data-start="83"><code>def check() -&gt; None:
     """Lo que hace el script de empaquetado con el ejecutable recién hecho: todo funciona sin la web."""
     import tempfile
 
+    import numpy as np
     from PIL import Image
 
     from . import db as store
     from .embedder import VISION_TOKENS, Embedder
+    from .faces import CROP, TEMPLATE, FaceFinder
 
     embedder = Embedder()
     vector = embedder.embed_images([Image.new("RGB", (64, 48), "gray")])[0]
+    finder, gray = FaceFinder(), Image.new("RGB", (640, 480), "gray")
+    finder.find(gray)  # aquí no hay caras, así que AuraFace se prueba aparte, con un recorte gris
+    face = finder.embed(np.full((CROP, CROP, 3), 128, np.uint8), TEMPLATE)
     with tempfile.TemporaryDirectory() as folder:
         db = store.connect(Path(folder) / "prueba.db")  # carga sqlite-vec
         store.ensure_vectors(db, VISION_TOKENS)
         store.add_vector(db, VISION_TOKENS, store.add_photo(db, "fotos/gris.jpg", None, 4 / 3), vector)
         found = store.search(db, embedder.embed_query("una foto gris"), k=1)
         db.close()  # antes de borrar la carpeta: en Windows no se borra un fichero abierto
-    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec y búsqueda ({found[0]['score']:.3f})")</code></pre>
+    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec, búsqueda ({found[0]['score']:.3f}) y caras ({len(face)} números)")</code></pre>
 </figure>
 <dl class="lines">
-  <dt>84–89</dt>
+  <dt>85–91</dt>
   <dd><p>Más importaciones tardías. <code>from . import db as store</code> importa el módulo hermano <code>db.py</code> con otro nombre, como hacen <code>indexer.py</code> y <code>app.py</code>: así la variable local <code>db</code> puede ser la conexión.</p></dd>
-  <dt>92</dt>
+  <dt>95</dt>
   <dd><p><code>Image.new("RGB", (64, 48), "gray")</code> crea una imagen en memoria, sin fichero. <code>embed_images</code> recibe una lista y devuelve una fila por imagen; <code>[0]</code> se queda con la única.</p></dd>
-  <dt>93</dt>
-  <dd><p><code>tempfile.TemporaryDirectory()</code> crea una carpeta con un nombre único en la carpeta temporal del sistema. Usada con <code>with</code>, la borra al salir del bloque, con todo lo que tenga, también si hay una excepción.</p></dd>
-  <dt>96</dt>
-  <dd><p>Llamadas anidadas: <code>add_photo</code> devuelve el <code>id</code> de la foto nueva y se pasa directamente a <code>add_vector</code>. <code>4 / 3</code> es la proporción (ancho/alto); en Python 3, <code>/</code> siempre da un <code>float</code>.</p></dd>
-  <dt>98</dt>
-  <dd><p>Cerrar la conexión <em>dentro</em> del <code>with</code>. En Linux se puede borrar un fichero abierto; en Windows no (<code>PermissionError</code>), y el borrado de la carpeta temporal fallaría.</p></dd>
+  <dt>96–98</dt>
+  <dd><p>Se prueban los dos modelos de caras. En una imagen gris YuNet no encuentra nada, así que AuraFace no llegaría a ejecutarse: se llama aparte a <code>embed()</code>, con un recorte gris hecho con <code>np.full</code> y la plantilla como puntos. Solo se comprueba que funciona, no que reconozca.</p></dd>
   <dt>99</dt>
+  <dd><p><code>tempfile.TemporaryDirectory()</code> crea una carpeta con un nombre único en la carpeta temporal del sistema. Usada con <code>with</code>, la borra al salir del bloque, con todo lo que tenga, también si hay una excepción.</p></dd>
+  <dt>102</dt>
+  <dd><p>Llamadas anidadas: <code>add_photo</code> devuelve el <code>id</code> de la foto nueva y se pasa directamente a <code>add_vector</code>. <code>4 / 3</code> es la proporción (ancho/alto); en Python 3, <code>/</code> siempre da un <code>float</code>.</p></dd>
+  <dt>104</dt>
+  <dd><p>Cerrar la conexión <em>dentro</em> del <code>with</code>. En Linux se puede borrar un fichero abierto; en Windows no (<code>PermissionError</code>), y el borrado de la carpeta temporal fallaría.</p></dd>
+  <dt>105</dt>
   <dd><p><code>{…:.3f}</code> da formato a un número con tres decimales. Aquí se deja el punto decimal: es una salida técnica para quien genera el ejecutable.</p></dd>
 </dl>
 
 <h2>7. <code>main()</code> y el arranque del módulo</h2>
 <figure class="code">
-<figcaption>líneas 102–114</figcaption>
-<pre data-start="102"><code>def main() -&gt; None:
+<figcaption>líneas 108–120</figcaption>
+<pre data-start="108"><code>def main() -&gt; None:
     try:
         prepare()  # dentro: en una carpeta sin permiso de escritura, avisa con NO_WRITE
         check() if "--comprobar" in sys.argv else serve()
@@ -289,28 +297,28 @@ if __name__ == "__main__":
     main()</code></pre>
 </figure>
 <dl class="lines">
-  <dt>105</dt>
+  <dt>111</dt>
   <dd>
     <p>Una expresión condicional usada como instrucción: llama a una función o a la otra. Su resultado (<code>None</code>) se descarta. Es más corto que un <code>if</code>/<code>else</code> de cuatro líneas, aunque mucha gente prefiere el <code>if</code> cuando lo que se hace son acciones y no valores.</p>
     <p><code>sys.argv</code> es la lista de argumentos del programa (<code>["Album_fotos.exe", "--comprobar"]</code>). Para una sola opción, <code>in</code> basta; con más opciones, mejor <code>argparse</code>, como en <code>cli.py</code>.</p>
   </dd>
-  <dt>106</dt>
+  <dt>112</dt>
   <dd><p><code>except Exception as error</code> guarda la excepción en <code>error</code>. <code>f"{error}"</code> da solo su mensaje, sin el tipo ni la traza: lo que necesita leer alguien que no programa.</p></dd>
-  <dt>109</dt>
+  <dt>115</dt>
   <dd><p>Un <code>raise</code> sin nada vuelve a lanzar la excepción que se está tratando, con su traza original. Al no recogerla nadie, el programa termina con código 1, que es lo que mira <code>subprocess.run(…, check=True)</code> en <code>build_exe.py</code>.</p></dd>
-  <dt>110</dt>
+  <dt>116</dt>
   <dd><p><code>input()</code> escribe el texto y espera a que se pulse Intro. Lo que se escriba da igual: solo sirve para que la ventana no se cierre.</p></dd>
-  <dt>113–114</dt>
+  <dt>119–120</dt>
   <dd><p>Permite ejecutarlo con <code>python -m photosearch.launcher</code>. El ejecutable no pasa por aquí: <code>build_exe.py</code> le da un script que importa <code>main</code> y la llama.</p></dd>
 </dl>
 
 <h2>Qué pasaría si…</h2>
 <ul>
   <li><strong>…se quita el <code>str()</code> de la línea 29</strong>: <code>TypeError: str expected, not WindowsPath</code> (o <code>PosixPath</code> en Linux). Las variables de entorno solo guardan texto.</li>
-  <li><strong>…se quitan las líneas 33–35</strong> y el álbum está en «Archivos de programa»: <code>fotos/</code> ya existe, así que no falla nada hasta que <code>app.py</code>, al importarse, intenta crear <code>data/</code>. Sale «No se ha podido abrir el álbum: [WinError 5] Acceso denegado: 'data'», que es cierto pero no dice qué hacer. Es justo lo que vio el autor al probarlo en Windows.</li>
+  <li><strong>…se quitan las líneas 34–36</strong> y el álbum está en «Archivos de programa»: <code>fotos/</code> ya existe, así que no falla nada hasta que <code>app.py</code>, al importarse, intenta crear <code>data/</code>. Sale «No se ha podido abrir el álbum: [WinError 5] Acceso denegado: 'data'», que es cierto pero no dice qué hacer. Es justo lo que vio el autor al probarlo en Windows.</li>
   <li><strong>…se escribe <code>sys.frozen</code> en vez del <code>getattr</code></strong>: el ejecutable funcionaría, pero <code>python -m photosearch.launcher</code> daría <code>AttributeError: module 'sys' has no attribute 'frozen'</code>.</li>
   <li><strong>…se quita <code>daemon=True</code></strong> y la web no arranca: <code>main()</code> enseña el error y espera a Intro, pero después el proceso no termina, porque el hilo sigue esperando a <code>server.started</code>. La ventana no se cerraría nunca sola.</li>
-  <li><strong>…se cambia <code>except Exception</code> por <code>except BaseException</code></strong> en <code>main()</code>: también recogería el <code>SystemExit</code> de uvicorn sin las líneas 76–79, pero además Ctrl+C acabaría en «No se ha podido abrir el álbum» y esperaría a Intro. Mejor recoger el caso concreto donde ocurre.</li>
+  <li><strong>…se cambia <code>except Exception</code> por <code>except BaseException</code></strong> en <code>main()</code>: también recogería el <code>SystemExit</code> de uvicorn sin las líneas 77–80, pero además Ctrl+C acabaría en «No se ha podido abrir el álbum» y esperaría a Intro. Mejor recoger el caso concreto donde ocurre.</li>
   <li><strong>…se cierra la ventana negra mientras se está indexando</strong>: Windows termina el proceso. Es como un Ctrl+C a mitad: el lote en curso no se guarda y la siguiente «Actualizar fotos» completa lo que falte (ver <a href="indexer.html"><code>indexer.py</code></a>).</li>
 </ul>
 
@@ -318,23 +326,23 @@ if __name__ == "__main__":
 <div class="table-wrap">
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
-  <tr><td>Docstring de módulo y de función</td><td>1–6, 26, 41, 83</td></tr>
+  <tr><td>Docstring de módulo y de función</td><td>1–6, 26, 42, 84</td></tr>
   <tr><td><code>getattr</code> con valor por defecto</td><td>27</td></tr>
-  <tr><td><code>sys.executable</code>, <code>sys.argv</code> y atributos de PyInstaller</td><td>27–29, 105</td></tr>
-  <tr><td>Variables de entorno (<code>os.environ</code>)</td><td>29–30</td></tr>
-  <tr><td><code>Path.mkdir(exist_ok=True)</code>, <code>touch()</code> y <code>unlink()</code></td><td>32–35</td></tr>
-  <tr><td>Gestores de contexto (<code>with</code>)</td><td>43, 50, 93</td></tr>
-  <tr><td>Recoger varias excepciones con una tupla</td><td>45</td></tr>
-  <tr><td>Sockets y <code>connect_ex</code></td><td>50–51</td></tr>
-  <tr><td>Sondeo con <code>time.sleep</code></td><td>55–56</td></tr>
-  <tr><td>Retorno temprano</td><td>62–65</td></tr>
-  <tr><td>Importaciones dentro de funciones e importaciones relativas</td><td>70–72, 84–89</td></tr>
-  <tr><td>Hilos (<code>threading.Thread</code>, <code>daemon</code>, tupla de un elemento)</td><td>75</td></tr>
-  <tr><td><code>SystemExit</code> y <code>raise … from None</code></td><td>36–37, 76–79</td></tr>
-  <tr><td>Carpeta temporal con <code>tempfile</code></td><td>93</td></tr>
-  <tr><td>Expresión condicional como instrucción</td><td>105</td></tr>
-  <tr><td><code>except … as</code>, <code>raise</code> sin argumentos e <code>input()</code></td><td>106–110</td></tr>
-  <tr><td><code>if __name__ == "__main__"</code></td><td>113–114</td></tr>
+  <tr><td><code>sys.executable</code>, <code>sys.argv</code> y atributos de PyInstaller</td><td>27–29, 111</td></tr>
+  <tr><td>Variables de entorno (<code>os.environ</code>)</td><td>29–31</td></tr>
+  <tr><td><code>Path.mkdir(exist_ok=True)</code>, <code>touch()</code> y <code>unlink()</code></td><td>33–36</td></tr>
+  <tr><td>Gestores de contexto (<code>with</code>)</td><td>44, 51, 99</td></tr>
+  <tr><td>Recoger varias excepciones con una tupla</td><td>46</td></tr>
+  <tr><td>Sockets y <code>connect_ex</code></td><td>51–52</td></tr>
+  <tr><td>Sondeo con <code>time.sleep</code></td><td>56–57</td></tr>
+  <tr><td>Retorno temprano</td><td>63–66</td></tr>
+  <tr><td>Importaciones dentro de funciones e importaciones relativas</td><td>71–73, 85–91</td></tr>
+  <tr><td>Hilos (<code>threading.Thread</code>, <code>daemon</code>, tupla de un elemento)</td><td>76</td></tr>
+  <tr><td><code>SystemExit</code> y <code>raise … from None</code></td><td>37–38, 77–80</td></tr>
+  <tr><td>Carpeta temporal con <code>tempfile</code></td><td>99</td></tr>
+  <tr><td>Expresión condicional como instrucción</td><td>111</td></tr>
+  <tr><td><code>except … as</code>, <code>raise</code> sin argumentos e <code>input()</code></td><td>112–116</td></tr>
+  <tr><td><code>if __name__ == "__main__"</code></td><td>119–120</td></tr>
 </table>
 </div>
 

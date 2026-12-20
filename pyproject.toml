@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.142.2",
+    "huggingface-hub>=1.0",
+    "opencv-python-headless>=5.0",  # headless: sin ventanas, que aquí no hacen falta
     "pillow>=13",  # las anteriores tienen vulnerabilidades conocidas
     "pillow-heif>=1.8.0",
     "python-multipart>=0.0.32",

@@ -1,5 +1,6 @@
-"""Paso 3 · Indexar: recorrer una carpeta, calcular los vectores de cada foto y guardarlos."""
+"""Paso 3 · Indexar: recorrer una carpeta, calcular los vectores de cada foto y guardarlos. Después, buscar sus caras."""
 
+import hashlib
 import math
 import os
 import sqlite3
@@ -8,13 +9,16 @@ import time
 from collections.abc import Callable
 from contextlib import closing, nullcontext
 from pathlib import Path
-from typing import BinaryIO
+from typing import TYPE_CHECKING, BinaryIO
 
 from PIL import Image, ImageFile, ImageOps
 from pillow_heif import register_heif_opener
 
 from . import db as store
 from .embedder import VISION_TOKENS, Embedder
+
+if TYPE_CHECKING:
+    from .faces import FaceFinder  # solo para la anotación: OpenCV se carga al buscar caras
 
 register_heif_opener()  # para abrir .heic (iPhone y algunas descargas de Google Fotos)
 ImageFile.LOAD_TRUNCATED_IMAGES = True  # fotos cortadas (una copia a medias): mejor con una franja gris que fuera del álbum
@@ -24,6 +28,7 @@ BATCH_SIZE = 16
 THUMB_SIZE = 512
 EXIF_IFD = 0x8769
 DATE_TAKEN = 36867  # DateTimeOriginal
+FINGERPRINT_BYTES = 64 * 1024  # del principio y del final: leer las fotos enteras tardaría mucho en un disco lento
 
 
 class Stopped(Exception):
@@ -50,8 +55,49 @@ def load_photo(source: Path | BinaryIO, tokens: int = VISION_TOKENS) -> tuple[Im
     return image, taken_at
 
 
+def fingerprint(path: Path) -> str | None:
+    """Una huella del contenido: no cambia al mover la foto o cambiarle el nombre."""
+    try:
+        with path.open("rb") as file:
+            size = file.seek(0, os.SEEK_END)
+            digest = hashlib.blake2b(str(size).encode(), digest_size=16)
+            for start in (0, max(0, size - FINGERPRINT_BYTES)):
+                file.seek(start)
+                digest.update(file.read(FINGERPRINT_BYTES))
+    except OSError:  # no se puede leer: se queda sin huella
+        return None
+    return digest.hexdigest()
+
+
+def fill_fingerprints(db: sqlite3.Connection) -> None:
+    """Calcula la huella de las fotos indexadas antes de que existiera."""
+    for row in store.missing_fingerprints(db):
+        if value := fingerprint(Path(row["path"])):
+            store.set_fingerprint(db, row["id"], value)
+    db.commit()
+
+
+def follow_moved(db: sqlite3.Connection, folder: Path) -> int:
+    """Las fotos que han cambiado de carpeta o de nombre conservan su id, y con él sus vectores, sus caras y sus nombres."""
+    indexed = store.indexed_paths(db)
+    inside = relative_path(folder)
+    lost = {  # huella → id de las fotos que ya no están donde estaban
+        store.get_photo(db, photo_id)["fingerprint"]: photo_id
+        for path, photo_id in indexed.items()
+        if Path(path).is_relative_to(inside) and not Path(path).is_file()
+    }
+    lost.pop(None, None)
+    moved = 0
+    for path in find_photos(folder) if lost else []:
+        if relative_path(path) not in indexed and (photo_id := lost.pop(fingerprint(path), None)):
+            store.set_path(db, photo_id, relative_path(path))
+            moved += 1
+    db.commit()
+    return moved
+
+
 def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -> int:
-    """Quita del índice las fotos de la carpeta que ya no están en disco (borradas o movidas)."""
+    """Quita del índice las fotos de la carpeta que ya no están en disco."""
     inside = relative_path(folder)
     missing = [
         photo_id
@@ -103,6 +149,8 @@ def index_folder(
     thumbs = data_dir / "thumbs"
     thumbs.mkdir(parents=True, exist_ok=True)
     with closing(store.connect(data_dir / "photos.db")) as db:  # la cierra al salir, pase lo que pase: lo no guardado se descarta
+        fill_fingerprints(db)
+        moved = follow_moved(db, folder)  # antes de quitar nada: una foto movida no es una foto borrada
         removed = remove_missing(db, folder, thumbs)
         fill_ratios(db, thumbs)
         targets = (store.computed_tokens(db) if all_indexes else []) or [VISION_TOKENS]  # los índices que ya existen (o el de partida)
@@ -125,8 +173,8 @@ def index_folder(
                 work.setdefault(row["path"], (Path(row["path"]), row["id"], []))[2].append(target)
         pending = list(work.values())
         total = sum(len(wanted) for _, _, wanted in pending)
-        print(f"{removed} fotos quitadas, {new} nuevas y {total} vectores por calcular ({', '.join(map(str, targets))} tokens)")
-        summary = {"added": 0, "removed": removed, "skipped": 0, "total": len(already_indexed),
+        print(f"{removed} fotos quitadas, {moved} movidas, {new} nuevas y {total} vectores por calcular ({', '.join(map(str, targets))} tokens)")
+        summary = {"added": 0, "removed": removed, "moved": moved, "skipped": 0, "total": len(already_indexed),
                    "vectors": dict.fromkeys(targets, 0), "stopped": False}
         if not pending:
             return summary
@@ -140,7 +188,7 @@ def index_folder(
         done = 0
         try:
             for i in range(0, len(pending), BATCH_SIZE):
-                photos, added, vectors_done = [], 0, dict.fromkeys(targets, 0)
+                photos, vectors, vectors_done = [], {}, dict.fromkeys(targets, 0)
                 for path, photo_id, wanted in pending[i : i + BATCH_SIZE]:
                     try:
                         image, taken_at = load_photo(path, max(wanted))  # una sola vez, con la resolución del índice mayor
@@ -149,14 +197,11 @@ def index_folder(
                         summary["skipped"] += 1
                         done += len(wanted)
                         continue
-                    if photo_id is None:  # foto nueva: se da de alta una sola vez, aunque vaya a varios índices
-                        ratio = round(image.width / image.height, 4)  # ancho / alto, ya enderezada: la web monta las filas con esto
-                        photo_id = store.add_photo(db, relative_path(path), taken_at, ratio)
-                        added += 1
-                    photos.append((photo_id, image, wanted))
+                    photos.append((path, photo_id, taken_at, image, wanted))
 
+                # Primero se calcula todo el lote, sin tocar la base de datos: así no se queda bloqueada mientras tanto
                 for target in targets:
-                    group = [(photo_id, image) for photo_id, image, wanted in photos if target in wanted]
+                    group = [(path, image) for path, _, _, image, wanted in photos if target in wanted]
                     size = embedder.batch_size(target)
                     for j in range(0, len(group), size):  # a trozos: entre uno y otro se puede parar o buscar
                         if stop and stop.is_set():
@@ -164,21 +209,30 @@ def index_folder(
                         chunk = group[j : j + size]
                         start = time.perf_counter()
                         with lock or nullcontext():  # sin lock (CLI), un contexto que no hace nada
-                            vectors = embedder.embed_images([image for _, image in chunk], target)
+                            rows = embedder.embed_images([image for _, image in chunk], target)
                         if target in warm:  # el primero incluye preparar la GPU para ese tamaño: falsearía la velocidad
                             seconds[target] += time.perf_counter() - start
                             timed[target] += len(chunk)
                         warm.add(target)
-                        for (photo_id, _), vector in zip(chunk, vectors):
-                            store.add_vector(db, target, photo_id, vector)
+                        for (path, _), vector in zip(chunk, rows):
+                            vectors[path, target] = vector
                         vectors_done[target] += len(chunk)
                         done += len(chunk)
                         if progress:
                             progress(done, total)  # la web lo enseña como barra de progreso
                         print(f"\r  {done}/{total} vectores", end="", flush=True)
+                marks = {path: fingerprint(path) for path, photo_id, *_ in photos if photo_id is None}
 
-                for photo_id, image, wanted in photos:
-                    if not (thumbs / f"{photo_id}.jpg").exists():  # las nuevas: su miniatura, al final para no tocar la imagen antes
+                # Y después se guarda de una vez, en una transacción corta
+                added = 0
+                for path, photo_id, taken_at, image, wanted in photos:
+                    if photo_id is None:  # foto nueva: se da de alta una sola vez, aunque vaya a varios índices
+                        ratio = round(image.width / image.height, 4)  # ancho / alto, ya enderezada: la web monta las filas con esto
+                        photo_id = store.add_photo(db, relative_path(path), taken_at, ratio, marks[path])
+                        added += 1
+                    for target in wanted:
+                        store.add_vector(db, target, photo_id, vectors[path, target])
+                    if not (thumbs / f"{photo_id}.jpg").exists():
                         image.thumbnail((THUMB_SIZE, THUMB_SIZE))
                         image.save(thumbs / f"{photo_id}.jpg", quality=85)
                 db.commit()  # lote a lote: si se para, lo anterior queda guardado
@@ -186,8 +240,7 @@ def index_folder(
                 for target, count in vectors_done.items():
                     summary["vectors"][target] += count
         except Stopped:
-            db.rollback()  # el lote a medias, fuera: ni fotos sin miniatura ni vectores sueltos
-            summary["stopped"] = True
+            summary["stopped"] = True  # del lote a medias no se ha guardado nada
             if first_time:
                 store.drop_vectors(db, tokens)
                 del summary["vectors"][tokens]
@@ -200,4 +253,45 @@ def index_folder(
                 print(f"  {target} tokens: {count / seconds[target]:.1f} fotos/s")
         db.commit()
         summary["total"] = store.count_photos(db)
+        return summary
+
+
+def scan_faces(
+    data_dir: Path,
+    finder: "FaceFinder | None" = None,
+    progress: Callable[[int, int], None] | None = None,
+    stop: threading.Event | None = None,
+) -> dict:
+    """Busca las caras de las fotos indexadas que aún no se han mirado.
+
+    Guarda foto a foto: si se para o se corta, la próxima vez sigue donde estaba.
+    """
+    from .faces import FACES_MODEL, FaceFinder
+
+    with closing(store.connect(data_dir / "photos.db")) as db:
+        pending = store.missing_faces(db, FACES_MODEL)
+        summary = {"photos": 0, "faces": 0, "skipped": 0, "total": store.count_faces(db), "stopped": False}
+        if not pending:
+            return summary
+        print(f"Buscando caras en {len(pending)} fotos")
+        finder = finder or FaceFinder()  # la primera vez descarga AuraFace
+        for done, row in enumerate(pending):
+            if progress:
+                progress(done, len(pending))
+            if stop and stop.is_set():
+                summary["stopped"] = True
+                break
+            try:
+                faces = finder.find(load_photo(Path(row["path"]), 1120)[0])
+            except Exception as error:  # dañada o borrada hace un momento: se intentará la próxima vez
+                print(f"\n  Me salto {row['path']}: {error}")
+                summary["skipped"] += 1
+                continue
+            store.save_faces(db, row["id"], faces, FACES_MODEL)
+            db.commit()
+            summary["photos"] += 1
+            summary["faces"] += len(faces)
+            print(f"\r  {done + 1}/{len(pending)} fotos, {summary['faces']} caras", end="", flush=True)
+        print()
+        summary["total"] = store.count_faces(db)
         return summary

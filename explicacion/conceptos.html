@@ -245,6 +245,15 @@ con 70 medido a 97 fotos/s:
 </ul>
 <p>En sistemas grandes esto se llama <strong>versionar los embeddings</strong>: guardar junto a cada vector con qué modelo y ajustes se hizo.</p>
 
+<h2 id="caras">15. Reconocer caras</h2>
+<p>Son dos problemas distintos, con un modelo para cada uno. <strong>Detectar</strong> es decir dónde hay una cara; <strong>reconocer</strong>, decir de quién es. El segundo no responde con un nombre: da un embedding, como Gemma, pero entrenado para que dos caras de la misma persona caigan cerca y las de personas distintas, lejos, sin que importen la luz, el gesto o el peinado. El nombre lo pone quien conoce a la persona, y el programa compara.</p>
+<p>Al comparar hay que elegir un <strong>umbral</strong>: a partir de qué parecido se dice «es la misma». Si es bajo, reconoce a casi todos y se confunde mucho; si es alto, se confunde poco y deja a muchos sin nombre. Por eso dos modelos solo se pueden comparar <strong>con el mismo porcentaje de confusiones</strong>. Con un 1 % de confusiones, 142 caras de 6 personas y 380 de desconocidos, SFace reconoció el 62 % (umbral 0,52) y AuraFace el 78 % (umbral 0,38). Son pocas personas: sirve para elegir, no para prometer esos números con otras fotos.</p>
+<div class="box warn">
+  <span class="label">Las etiquetas también se equivocan</span>
+  <p>En la primera medida, SFace reconocía el 8 % y AuraFace el 10 %: demasiado malo para ser verdad. La causa era una sola cara con el nombre de otra persona. Como el umbral tiene que dejar fuera las confusiones, un error de etiquetado con un parecido altísimo lo sube para todos. Antes de culpar al modelo, mira los datos. Y cuidado al corregirlos: si se quitan sin mirar las caras que el modelo falla, el resultado mejora solo; aquí las revisó una persona, una a una.</p>
+</div>
+<p>Las caras y los nombres son <strong>datos biométricos</strong>, de los más delicados que hay. En este proyecto no salen del ordenador: se guardan en <code>data/</code>, que no se sube a ningún sitio.</p>
+
 <h2>Glosario rápido</h2>
 <dl class="glossary">
   <dt>Vector / embedding</dt><dd>Lista de números que representa el significado de un texto o una imagen.</dd>

@@ -27,6 +27,7 @@ def prepare() -> None:
     if getattr(sys, "frozen", False):  # dentro del ejecutable de PyInstaller
         os.chdir(Path(sys.executable).parent)  # con un acceso directo, la carpeta de trabajo podría ser otra
         os.environ["PHOTOSEARCH_MODEL"] = str(Path(sys._MEIPASS) / "modelo")
+        os.environ["PHOTOSEARCH_FACES"] = str(Path(sys._MEIPASS) / "modelo-caras")
         os.environ["HF_HUB_OFFLINE"] = "1"  # nada de internet: el modelo va dentro
     try:  # el álbum guarda data/ junto al ejecutable: mejor saberlo antes de cargar nada
         Path("fotos").mkdir(exist_ok=True)
@@ -83,20 +84,25 @@ def check() -> None:
     """Lo que hace el script de empaquetado con el ejecutable recién hecho: todo funciona sin la web."""
     import tempfile
 
+    import numpy as np
     from PIL import Image
 
     from . import db as store
     from .embedder import VISION_TOKENS, Embedder
+    from .faces import CROP, TEMPLATE, FaceFinder
 
     embedder = Embedder()
     vector = embedder.embed_images([Image.new("RGB", (64, 48), "gray")])[0]
+    finder, gray = FaceFinder(), Image.new("RGB", (640, 480), "gray")
+    finder.find(gray)  # aquí no hay caras, así que AuraFace se prueba aparte, con un recorte gris
+    face = finder.embed(np.full((CROP, CROP, 3), 128, np.uint8), TEMPLATE)
     with tempfile.TemporaryDirectory() as folder:
         db = store.connect(Path(folder) / "prueba.db")  # carga sqlite-vec
         store.ensure_vectors(db, VISION_TOKENS)
         store.add_vector(db, VISION_TOKENS, store.add_photo(db, "fotos/gris.jpg", None, 4 / 3), vector)
         found = store.search(db, embedder.embed_query("una foto gris"), k=1)
         db.close()  # antes de borrar la carpeta: en Windows no se borra un fichero abierto
-    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec y búsqueda ({found[0]['score']:.3f})")
+    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec, búsqueda ({found[0]['score']:.3f}) y caras ({len(face)} números)")
 
 
 def main() -> None:

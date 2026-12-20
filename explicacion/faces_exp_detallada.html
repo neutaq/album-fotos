@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>faces.py en detalle · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/faces.py · explicación línea a línea</p>
+<h1><code>faces.py</code></h1>
+<p class="lede">Arrays de numpy, mínimos cuadrados y una clase que guarda dos modelos cargados.</p>
+<ul class="tags">
+  <li>numpy</li><li>mínimos cuadrados</li><li>desempaquetado</li><li>slices</li><li>bytes</li>
+</ul>
+
+<h2>1. Docstring, importaciones y constantes</h2>
+<figure class="code">
+<figcaption>líneas 1–32</figcaption>
+<pre data-start="1"><code>"""Paso 6 · Las caras: encontrarlas en una foto y convertir cada una en un vector.
+
+Dos modelos pequeños, los dos en el procesador con OpenCV. YuNet (MIT) dice dónde hay caras y va
+dentro del paquete. AuraFace (Apache 2.0) convierte cada cara en 512 números: dos fotos de la misma
+persona dan vectores parecidos. Se descarga de Hugging Face la primera vez (260 MB).
+
+Van en el procesador aunque haya tarjeta gráfica: el álbum es también para ordenadores familiares
+que no la tienen, son bastante rápidos así y la tarjeta queda libre para Gemma.
+"""
+
+import os
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+
+cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)  # solo errores: los avisos de OpenCV no le dicen nada a quien usa el álbum
+YUNET = Path(__file__).parent / "models" / "face_detection_yunet_2026may.onnx"
+AURAFACE_ID = "fal/AuraFace-v1"
+AURAFACE_FILE = "glintr100.onnx"
+AURAFACE_REVISION = "af6d057c9b0ec4071d4c49c80e3539258798b609"  # fijada, como la de Gemma
+FACES_DIR = os.environ.get("PHOTOSEARCH_FACES")  # una carpeta con AuraFace ya descargado (la del ejecutable)
+
+FACES_MODEL = "yunet-2026may+auraface-v1"  # se guarda con cada foto mirada: si cambia, hay que volver a mirarlas todas
+PHOTO_SIDE = 1600  # a 1024 píxeles se escapa una de cada diez caras (medido)
+MIN_SCORE = 0.7  # confianza de YuNet a partir de la cual es una cara
+MIN_SIZE = 30  # píxeles: en una cara más pequeña no se distingue a nadie
+
+# Dónde tienen que caer ojos, nariz y comisuras en el recorte de 112×112: así se entrenó AuraFace
+CROP = 112
+TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]])</code></pre>
+</figure>
+<dl class="lines">
+  <dt>11–16</dt>
+  <dd><p>De fuera de la biblioteca estándar: <code>cv2</code> (el nombre con el que se importa OpenCV), <code>numpy</code> y Pillow.</p></dd>
+  <dt>18</dt>
+  <dd><p>Se ejecuta al importar el módulo. Cambia el nivel de avisos de OpenCV para todo el programa.</p></dd>
+  <dt>19</dt>
+  <dd><p><code>Path(__file__).parent</code> es la carpeta de este fichero, esté donde esté instalado. El operador <code>/</code> une rutas.</p></dd>
+  <dt>23</dt>
+  <dd><p><code>os.environ.get()</code> devuelve <code>None</code> si la variable no existe. Se lee al importar, y por eso <code>launcher.py</code> la pone antes.</p></dd>
+  <dt>32</dt>
+  <dd><p>Una matriz de 5 filas (puntos) y 2 columnas (x, y).</p></dd>
+</dl>
+<h2>2. <code>alignment()</code>: un sistema de ecuaciones con numpy</h2>
+<figure class="code">
+<figcaption>líneas 35–42</figcaption>
+<pre data-start="35"><code>def alignment(points: np.ndarray) -&gt; np.ndarray:
+    """El giro, la escala y el desplazamiento que mejor llevan los 5 puntos de la cara a la plantilla."""
+    x, y = points.T
+    one, zero = np.ones(5), np.zeros(5)
+    # u = a·x − b·y + tx ; v = b·x + a·y + ty : diez ecuaciones y cuatro incógnitas, por mínimos cuadrados
+    system = np.vstack([np.column_stack([x, -y, one, zero]), np.column_stack([y, x, zero, one])])
+    a, b, tx, ty = np.linalg.lstsq(system, TEMPLATE.T.ravel(), rcond=None)[0]
+    return np.array([[a, -b, tx], [b, a, ty]])</code></pre>
+</figure>
+<dl class="lines">
+  <dt>37</dt>
+  <dd><p><code>points.T</code> traspone: de 5×2 a 2×5. Al desempaquetarla salen dos filas, todas las <code>x</code> y todas las <code>y</code>.</p></dd>
+  <dt>38</dt>
+  <dd><p>Dos arrays de cinco unos y cinco ceros, para montar las columnas del sistema.</p></dd>
+  <dt>40</dt>
+  <dd><p><code>column_stack</code> pone arrays como columnas y <code>vstack</code> coloca una matriz debajo de otra. Resultado: 10 filas (dos ecuaciones por punto) y 4 columnas (<code>a</code>, <code>b</code>, <code>tx</code>, <code>ty</code>).</p></dd>
+  <dt>41</dt>
+  <dd><p><code>lstsq</code> resuelve por <strong>mínimos cuadrados</strong>: con diez ecuaciones y cuatro incógnitas no hay solución exacta, y da la que menos se equivoca en conjunto. Devuelve una tupla de cuatro cosas; <code>[0]</code> es la solución. <code>TEMPLATE.T.ravel()</code> pone primero las cinco x y después las cinco y, en el mismo orden que las filas.</p></dd>
+  <dt>42</dt>
+  <dd><p>La matriz 2×3 que espera <code>warpAffine</code>: giro y escala a la izquierda, desplazamiento en la última columna. Que <code>a</code> y <code>b</code> se repitan es lo que impide estirar.</p></dd>
+</dl>
+<h2>3. <code>auraface_path()</code></h2>
+<figure class="code">
+<figcaption>líneas 45–50</figcaption>
+<pre data-start="45"><code>def auraface_path() -&gt; str:
+    if FACES_DIR:
+        return str(Path(FACES_DIR) / AURAFACE_FILE)
+    from huggingface_hub import hf_hub_download
+
+    return hf_hub_download(AURAFACE_ID, AURAFACE_FILE, revision=AURAFACE_REVISION)  # si ya está, no descarga nada</code></pre>
+</figure>
+<dl class="lines">
+  <dt>46–47</dt>
+  <dd><p>Con la variable definida se sale ya, sin importar nada más. OpenCV y numpy quieren texto, de ahí <code>str()</code>.</p></dd>
+  <dt>48–50</dt>
+  <dd><p>Importación perezosa. <code>hf_hub_download</code> devuelve la ruta del fichero en la caché; con una <code>revision</code> que es un commit concreto y el fichero ya descargado, ni siquiera se conecta.</p></dd>
+</dl>
+<h2>4. <code>FaceFinder</code>: cargar una vez, usar muchas</h2>
+<figure class="code">
+<figcaption>líneas 53–81</figcaption>
+<pre data-start="53"><code>class FaceFinder:
+    def __init__(self) -&gt; None:
+        # Se leen con Python y se pasan como bytes: en Windows, OpenCV no abre rutas con tildes o eñes
+        self.detector = cv2.FaceDetectorYN.create("onnx", np.fromfile(YUNET, np.uint8), np.empty(0, np.uint8), (320, 320), MIN_SCORE)
+        self.recognizer = cv2.dnn.readNetFromONNX(np.fromfile(auraface_path(), np.uint8))
+
+    def find(self, image: Image.Image) -&gt; list[dict]:
+        """Las caras de la foto: recuadro en proporción (de 0 a 1), confianza, tamaño en píxeles y vector."""
+        image = image.copy()
+        image.thumbnail((PHOTO_SIDE, PHOTO_SIDE))
+        pixels = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)  # OpenCV trabaja en azul, verde, rojo
+        height, width = pixels.shape[:2]
+        self.detector.setInputSize((width, height))
+        _, found = self.detector.detect(pixels)
+        faces = []
+        for row in found if found is not None else []:  # 4 números del recuadro, 10 de los puntos y la confianza
+            x, y, w, h = (float(value) for value in row[:4])
+            if min(w, h) &lt; MIN_SIZE:
+                continue
+            left, top = max(0.0, x), max(0.0, y)  # una cara cortada por el borde da un recuadro que se sale
+            right, bottom = min(float(width), x + w), min(float(height), y + h)
+            faces.append(
+                {
+                    "x": left / width, "y": top / height, "w": (right - left) / width, "h": (bottom - top) / height,
+                    "score": float(row[14]), "size": min(w, h),
+                    "vector": self.embed(pixels, row[4:14].reshape(5, 2)),
+                }
+            )
+        return faces</code></pre>
+</figure>
+<dl class="lines">
+  <dt>56</dt>
+  <dd><p><code>np.fromfile(ruta, np.uint8)</code> lee un fichero como array de bytes. El array vacío es el de configuración, que el formato ONNX no tiene. <code>(320, 320)</code> es un tamaño provisional: se cambia en cada foto.</p></dd>
+  <dt>61–62</dt>
+  <dd><p><code>thumbnail</code> modifica la imagen en el sitio, así que se trabaja sobre una copia para no cambiar la de quien llama.</p></dd>
+  <dt>64</dt>
+  <dd><p>La forma de una imagen en numpy es <code>(alto, ancho, colores)</code>: primero las filas. <code>[:2]</code> se queda con las dos primeras.</p></dd>
+  <dt>65</dt>
+  <dd><p>OpenCV, en cambio, pide <code>(ancho, alto)</code>. Es una confusión muy habitual.</p></dd>
+  <dt>66</dt>
+  <dd><p><code>_</code> recibe un código de resultado que no interesa.</p></dd>
+  <dt>68</dt>
+  <dd><p>Sin caras, <code>detect</code> devuelve <code>None</code> y no una lista vacía. <code>found or []</code> no valdría: numpy no sabe si un array de varios números es «verdadero» y lanza <code>ValueError</code>.</p></dd>
+  <dt>69</dt>
+  <dd><p>Expresión generadora desempaquetada en cuatro variables. <code>float()</code> convierte los <code>np.float32</code> en números de Python, que <code>sqlite3</code> sí sabe guardar.</p></dd>
+  <dt>72–73</dt>
+  <dd><p>Recorta el recuadro a los bordes de la foto: <code>max(0.0, …)</code> por un lado y <code>min(ancho, …)</code> por el otro.</p></dd>
+  <dt>78</dt>
+  <dd><p><code>row[4:14]</code> son diez números seguidos y <code>reshape(5, 2)</code> los convierte en cinco puntos.</p></dd>
+</dl>
+<h2>5. <code>embed()</code>: del recorte al vector</h2>
+<figure class="code">
+<figcaption>líneas 83–88</figcaption>
+<pre data-start="83"><code>    def embed(self, pixels: np.ndarray, points: np.ndarray) -&gt; np.ndarray:
+        crop = cv2.warpAffine(pixels, alignment(points), (CROP, CROP))  # la cara, derecha y centrada
+        blob = cv2.dnn.blobFromImage(crop, 1 / 127.5, (CROP, CROP), (127.5,) * 3, swapRB=True)  # de 0…255 a −1…1, en RGB
+        self.recognizer.setInput(blob)
+        vector = self.recognizer.forward().ravel()
+        return vector / np.linalg.norm(vector)  # de longitud 1, como los de Gemma</code></pre>
+</figure>
+<dl class="lines">
+  <dt>84</dt>
+  <dd><p><code>warpAffine</code> aplica la matriz y devuelve un recorte de 112×112.</p></dd>
+  <dt>85</dt>
+  <dd><p><code>blobFromImage</code> resta 127,5, multiplica por 1/127,5 y cambia el orden de colores. <code>(127.5,) * 3</code> repite la tupla: <code>(127.5, 127.5, 127.5)</code>. Los nombres de los argumentos engañan: primero se resta la media y después se escala.</p></dd>
+  <dt>87</dt>
+  <dd><p><code>ravel()</code> aplana el resultado, de 1×512 a 512.</p></dd>
+  <dt>88</dt>
+  <dd><p><code>np.linalg.norm</code> es la longitud del vector; al dividir queda con longitud 1.</p></dd>
+</dl>
+<h2>6. La prueba</h2>
+<figure class="code">
+<figcaption>líneas 91–102</figcaption>
+<pre data-start="91"><code>if __name__ == "__main__":
+    import sys
+
+    from .indexer import load_photo
+
+    # Prueba: parecido entre todas las caras de las fotos que se pasen
+    finder = FaceFinder()
+    faces = [face for path in sys.argv[1:] for face in finder.find(load_photo(Path(path), 1120)[0])]
+    print(f"{len(faces)} caras")
+    if faces:
+        vectors = np.array([face["vector"] for face in faces])
+        print(np.round(vectors @ vectors.T, 2))</code></pre>
+</figure>
+<dl class="lines">
+  <dt>94</dt>
+  <dd><p><code>indexer.py</code> importa <code>faces.py</code> y al revés. No hay importación circular porque las dos están dentro de una función o de este bloque.</p></dd>
+  <dt>98</dt>
+  <dd><p>Comprensión con dos <code>for</code>: se leen de izquierda a derecha, como dos bucles anidados.</p></dd>
+  <dt>102</dt>
+  <dd><p><code>vectors @ vectors.T</code> multiplica la matriz por su traspuesta: todas las parejas de una vez.</p></dd>
+</dl>
+<h2>Qué pasaría si…</h2>
+<ul>
+  <li><strong>…quitas <code>swapRB=True</code></strong>: no hay ningún error, pero AuraFace recibe las caras con el rojo y el azul cambiados y reconoce peor.</li>
+  <li><strong>…pasas la ruta en vez de los bytes</strong>: funciona en Linux y en muchos Windows, hasta que alguien tiene una eñe en su nombre de usuario.</li>
+  <li><strong>…quitas el <code>image.copy()</code></strong>: aquí no se notaría, pero quien reutilizara su imagen después la encontraría reducida.</li>
+</ul>
+<h2>Resumen de Python en este fichero</h2>
+<div class="table-wrap"><table>
+  <tr><th>Concepto</th><th>Ejemplo</th><th>Dónde</th></tr>
+  <tr><td>Trasponer y desempaquetar</td><td><code>x, y = points.T</code></td><td>37</td></tr>
+  <tr><td>Mínimos cuadrados</td><td><code>np.linalg.lstsq(…)[0]</code></td><td>41</td></tr>
+  <tr><td>Importación perezosa</td><td><code>from huggingface_hub import …</code></td><td>48</td></tr>
+  <tr><td>Expresión condicional en un <code>for</code></td><td><code>found if found is not None else []</code></td><td>68</td></tr>
+  <tr><td>Slice y <code>reshape</code></td><td><code>row[4:14].reshape(5, 2)</code></td><td>78</td></tr>
+  <tr><td>Repetir una tupla</td><td><code>(127.5,) * 3</code></td><td>85</td></tr>
+</table></div>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

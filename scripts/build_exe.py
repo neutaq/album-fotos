@@ -18,9 +18,10 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
-from huggingface_hub import snapshot_download
+from huggingface_hub import hf_hub_download, snapshot_download
 
 from photosearch.embedder import MODEL_ID, MODEL_REVISION
+from photosearch.faces import AURAFACE_FILE, AURAFACE_ID, AURAFACE_REVISION
 
 NAME = "Album_fotos"
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +30,7 @@ DIST = ROOT / "dist"
 APP = DIST / NAME
 EXE = APP / (NAME + (".exe" if sys.platform == "win32" else ""))
 STATIC = ROOT / "src" / "photosearch" / "static"
+MODELS = ROOT / "src" / "photosearch" / "models"
 BUILD_ONLY = {"pyinstaller", "pyinstaller-hooks-contrib", "altgraph", "pefile", "pywin32-ctypes", "macholib"}
 LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)
 
@@ -66,7 +68,7 @@ def torchvision_libraries() -> list[str]:
     return [arg for f in found for arg in ("--add-binary", f"{f}{os.pathsep}torchvision")]  # sin ella, falla torchvision::nms
 
 
-def build(model: Path) -> None:
+def build(model: Path, faces: Path) -> None:
     entry = BUILD / "album.py"  # PyInstaller necesita un script; el código está en el paquete
     entry.parent.mkdir(exist_ok=True)
     entry.write_text("from photosearch.launcher import main\n\nmain()\n", encoding="utf-8")
@@ -77,7 +79,8 @@ def build(model: Path) -> None:
             "--noconfirm", "--clean",
             "--distpath", str(DIST), "--workpath", str(BUILD / "pyinstaller"), "--specpath", str(BUILD),
             "--add-data", f"{model}{os.pathsep}modelo",  # dentro de _internal/modelo
-            "--collect-data", "photosearch",  # static/: la web
+            "--add-data", f"{faces}{os.pathsep}modelo-caras",  # AuraFace y su licencia
+            "--collect-data", "photosearch",  # static/: la web; models/: YuNet
             "--collect-all", "sqlite_vec",  # la extensión vec0 (.dll en Windows, .so en Linux)
             "--exclude-module", "triton",  # compilador para GPU NVIDIA (casi 1 GB); en Windows ni se instala
             *torchvision_libraries(),
@@ -103,10 +106,12 @@ def licenses() -> None:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(file.locate(), target)
     python = sorted((p for p in Path(sys.base_prefix).rglob("LICENSE.txt") if "site-packages" not in p.parts), key=lambda p: len(p.parts))
-    for source, target in [(STATIC / "LICENSE-lucide.txt", "Lucide.txt"), (STATIC / "fonts" / "OFL.txt", "Inter.txt"), *[(p, "Python.txt") for p in python[:1]]]:
+    for source, target in [(STATIC / "LICENSE-lucide.txt", "Lucide.txt"), (STATIC / "fonts" / "OFL.txt", "Inter.txt"), (MODELS / "LICENSE-yunet.txt", "YuNet.txt"), *[(p, "Python.txt") for p in python[:1]]]:
         shutil.copy(source, folder / target)
     index += ["", "Python: Python.txt (o https://docs.python.org/3/license.html) · Lucide: Lucide.txt · Inter: Inter.txt",
-              f"Modelo {MODEL_ID}: Apache-2.0; su ficha está en _internal/modelo/README.md"]
+              f"Modelo {MODEL_ID}: Apache-2.0; su ficha está en _internal/modelo/README.md",
+              "YuNet (encuentra las caras): YuNet.txt",
+              f"Modelo {AURAFACE_ID} (reconoce las caras): Apache-2.0; su licencia está en _internal/modelo-caras/LICENSE.md"]
     (folder / "LEEME.txt").write_text("\n".join(index) + "\n", encoding="utf-8-sig")
 
 
@@ -124,7 +129,11 @@ def finish() -> None:
 def main() -> None:
     print(f"Modelo {MODEL_ID} (versión {MODEL_REVISION[:7]})…", flush=True)
     model = Path(snapshot_download(MODEL_ID, revision=MODEL_REVISION))  # la primera vez lo descarga, 1,5 GB
-    build(model)
+    faces = BUILD / "modelo-caras"  # solo el fichero que se usa: el repositorio trae otros 170 MB
+    faces.mkdir(parents=True, exist_ok=True)
+    for name in (AURAFACE_FILE, "LICENSE.md"):
+        shutil.copy(hf_hub_download(AURAFACE_ID, name, revision=AURAFACE_REVISION), faces)
+    build(model, faces)
     finish()
     size = sum(f.stat().st_size for f in APP.rglob("*") if f.is_file()) / 1e9
     gb = f"{size:.1f}".replace(".", ",")  # coma decimal

@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/indexer.py · 203 líneas</p>
+<p class="crumb">src/photosearch/indexer.py · 297 líneas</p>
 <h1>Paso 3 · <code>indexer.py</code></h1>
 <p class="lede">El pipeline de indexado: recorre una carpeta, prepara cada foto y calcula sus vectores para cada índice (uno por número de tokens), a trozos que se pueden detener. Guarda las miniaturas y mide a qué velocidad va el modelo.</p>
 <ul class="tags"><li>pipeline de datos</li><li>Pillow</li><li>EXIF</li><li>batching</li><li>indexado incremental</li><li>varios índices</li><li>detener a mitad</li><li>medir la velocidad</li><li>rutas relativas</li><li>cerrar recursos</li></ul>
@@ -28,12 +28,15 @@
 
 <h3>Configuración</h3>
 <figure class="code">
-<figcaption>líneas 13–26</figcaption>
-<pre data-start="13" data-hl="20"><code>from PIL import Image, ImageFile, ImageOps
+<figcaption>líneas 14–30</figcaption>
+<pre data-start="14" data-hl="24"><code>from PIL import Image, ImageFile, ImageOps
 from pillow_heif import register_heif_opener
 
 from . import db as store
 from .embedder import VISION_TOKENS, Embedder
+
+if TYPE_CHECKING:
+    from .faces import FaceFinder  # solo para la anotación: OpenCV se carga al buscar caras
 
 register_heif_opener()  # para abrir .heic (iPhone y algunas descargas de Google Fotos)
 ImageFile.LOAD_TRUNCATED_IMAGES = True  # fotos cortadas (una copia a medias): mejor con una franja gris que fuera del álbum
@@ -54,24 +57,24 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Una excepción para parar</h3>
 <figure class="code">
-<figcaption>líneas 29–30</figcaption>
-<pre data-start="29"><code>class Stopped(Exception):
+<figcaption>líneas 34–35</figcaption>
+<pre data-start="34"><code>class Stopped(Exception):
     """Se ha pedido parar: corta los bucles anidados de una vez."""</code></pre>
 </figure>
-<p>Cuando alguien pulsa «Detener», el indexado está dentro de tres bucles anidados (lotes, índices y trozos). Un <code>break</code> solo saldría del más interior. Lanzar una excepción propia los corta todos de golpe y lleva el programa directamente al <code>except Stopped</code> del final, que deshace el lote a medias.</p>
+<p>Cuando alguien pulsa «Detener», el indexado está dentro de tres bucles anidados (lotes, índices y trozos). Un <code>break</code> solo saldría del más interior. Lanzar una excepción propia los corta todos de golpe y lleva el programa directamente al <code>except Stopped</code> del final, que deja sin guardar el lote a medias.</p>
 
 <h3>Encontrar las fotos</h3>
 <figure class="code">
-<figcaption>líneas 33–34</figcaption>
-<pre data-start="33"><code>def find_photos(folder: Path) -&gt; list[Path]:
+<figcaption>líneas 38–39</figcaption>
+<pre data-start="38"><code>def find_photos(folder: Path) -&gt; list[Path]:
     return sorted(path for path in folder.rglob("*") if path.suffix.lower() in EXTENSIONS)  # rglob: también subcarpetas</code></pre>
 </figure>
 <p><code>rglob("*")</code> recorre la carpeta <strong>y todas sus subcarpetas</strong>, a cualquier profundidad: <code>fotos/a.jpg</code>, <code>fotos/viajes/b.jpg</code> y <code>fotos/viajes/2024/c.jpg</code> salen todas. Se filtra por extensión (en minúsculas, para aceptar <code>.JPG</code>) y se ordena para que el proceso sea predecible.</p>
 
 <h3>Guardar rutas relativas</h3>
 <figure class="code">
-<figcaption>líneas 37–39</figcaption>
-<pre data-start="37" data-hl="39"><code>def relative_path(path: Path) -&gt; str:
+<figcaption>líneas 42–44</figcaption>
+<pre data-start="42" data-hl="44"><code>def relative_path(path: Path) -&gt; str:
     """Ruta relativa a la carpeta de trabajo, con «/»: vale igual en Linux, macOS y Windows."""
     return Path(os.path.relpath(path)).as_posix()  # fotos/viajes/playa.jpg</code></pre>
 </figure>
@@ -87,8 +90,8 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Abrir y preparar una foto</h3>
 <figure class="code">
-<figcaption>líneas 42–50</figcaption>
-<pre data-start="42" data-hl="44-45,49"><code>def load_photo(source: Path | BinaryIO, tokens: int = VISION_TOKENS) -&gt; tuple[Image.Image, str | None]:
+<figcaption>líneas 47–55</figcaption>
+<pre data-start="47" data-hl="49-50,54"><code>def load_photo(source: Path | BinaryIO, tokens: int = VISION_TOKENS) -&gt; tuple[Image.Image, str | None]:
     image = Image.open(source)
     side = max(1024, round(16 * math.sqrt(9 * tokens)))  # cada token junta 3×3 parches de 16 px: con 1120, unos 1600 px
     image.draft("RGB", (side, side))  # en JPEG decodifica ya reducida, pero sin quitarle al modelo la resolución que usa
@@ -119,11 +122,57 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
   <p>Este es el <strong>preprocesado</strong>: preparar los datos para que lleguen al modelo como espera. En proyectos reales, gran parte de los errores de calidad vienen de aquí (fotos giradas, colores mal convertidos, imágenes reducidas de más) y no del modelo en sí. Por eso el tamaño de decodificación depende de los tokens: con 1120 tokens, reducir la foto a 1024 px le quitaría al modelo justo el detalle por el que se eligen más tokens.</p>
 </div>
 
+<h3>Seguir a las fotos que se mueven</h3>
+<figure class="code">
+<figcaption>líneas 58–96</figcaption>
+<pre data-start="58" data-hl="64-66,84-88,91-92"><code>def fingerprint(path: Path) -&gt; str | None:
+    """Una huella del contenido: no cambia al mover la foto o cambiarle el nombre."""
+    try:
+        with path.open("rb") as file:
+            size = file.seek(0, os.SEEK_END)
+            digest = hashlib.blake2b(str(size).encode(), digest_size=16)
+            for start in (0, max(0, size - FINGERPRINT_BYTES)):
+                file.seek(start)
+                digest.update(file.read(FINGERPRINT_BYTES))
+    except OSError:  # no se puede leer: se queda sin huella
+        return None
+    return digest.hexdigest()
+
+
+def fill_fingerprints(db: sqlite3.Connection) -&gt; None:
+    """Calcula la huella de las fotos indexadas antes de que existiera."""
+    for row in store.missing_fingerprints(db):
+        if value := fingerprint(Path(row["path"])):
+            store.set_fingerprint(db, row["id"], value)
+    db.commit()
+
+
+def follow_moved(db: sqlite3.Connection, folder: Path) -&gt; int:
+    """Las fotos que han cambiado de carpeta o de nombre conservan su id, y con él sus vectores, sus caras y sus nombres."""
+    indexed = store.indexed_paths(db)
+    inside = relative_path(folder)
+    lost = {  # huella → id de las fotos que ya no están donde estaban
+        store.get_photo(db, photo_id)["fingerprint"]: photo_id
+        for path, photo_id in indexed.items()
+        if Path(path).is_relative_to(inside) and not Path(path).is_file()
+    }
+    lost.pop(None, None)
+    moved = 0
+    for path in find_photos(folder) if lost else []:
+        if relative_path(path) not in indexed and (photo_id := lost.pop(fingerprint(path), None)):
+            store.set_path(db, photo_id, relative_path(path))
+            moved += 1
+    db.commit()
+    return moved</code></pre>
+</figure>
+<p>Si mueves <code>fotos/a.jpg</code> a <code>fotos/viajes/a.jpg</code>, la ruta cambia, pero el contenido es el mismo. <code>fingerprint()</code> calcula una <strong>huella</strong> del contenido: un número largo que sale igual para el mismo fichero y distinto para cualquier otro. <code>follow_moved()</code> compara las huellas de las fotos que han desaparecido con las de los ficheros nuevos y, si coinciden, cambia solo la ruta.</p>
+<p>Antes, una foto movida contaba como una borrada más una nueva. Solo costaba tiempo, pero ahora se perderían también los nombres puestos a mano a sus caras.</p>
+<p>La huella no lee el fichero entero, solo su tamaño, los primeros 64 KB y los últimos: miles de fotos en segundos. Las huellas de los ficheros nuevos solo se calculan si ha desaparecido alguna foto.</p>
 <h3>Quitar las fotos que ya no están</h3>
 <figure class="code">
-<figcaption>líneas 53–65</figcaption>
-<pre data-start="53" data-hl="59,62-63"><code>def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -&gt; int:
-    """Quita del índice las fotos de la carpeta que ya no están en disco (borradas o movidas)."""
+<figcaption>líneas 99–111</figcaption>
+<pre data-start="99" data-hl="105,108-109"><code>def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -&gt; int:
+    """Quita del índice las fotos de la carpeta que ya no están en disco."""
     inside = relative_path(folder)
     missing = [
         photo_id
@@ -136,13 +185,13 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
     db.commit()
     return len(missing)</code></pre>
 </figure>
-<p>Si borras o mueves una foto, su fila sigue en la base de datos apuntando a un fichero que ya no existe: saldría en los resultados, pero daría error al abrirla. <code>remove_missing()</code> las busca y las quita:</p>
+<p>Si borras una foto, su fila sigue en la base de datos apuntando a un fichero que ya no existe: saldría en los resultados, pero daría error al abrirla. <code>remove_missing()</code> las busca y las quita:</p>
 <ol class="steps">
   <li>Recorre todas las fotos indexadas (<code>indexed_paths()</code> devuelve <code>{ruta: id}</code>) y se queda con las que <strong>están dentro de la carpeta</strong> que se indexa y cuyo fichero <strong>ya no existe</strong> (<code>is_file()</code> es <code>False</code>).</li>
   <li>De cada una borra la fila de <code>photos</code> y sus vectores de todos los índices (<code>store.delete_photo()</code>), y su miniatura. <code>unlink(missing_ok=True)</code> no se queja si la miniatura ya no estaba.</li>
   <li>Un único <code>commit()</code> al final, y devuelve cuántas ha quitado.</li>
 </ol>
-<p>Una foto <strong>movida</strong> (<code>fotos/a.jpg</code> → <code>fotos/viajes/a.jpg</code>) se trata como una borrada más una nueva: se quita la fila vieja y el indexado la vuelve a añadir con su ruta nueva, calculando otra vez sus vectores.</p>
+<p>Va <strong>después</strong> de <code>follow_moved()</code>: si fuera antes, una foto movida se borraría con todo lo suyo.</p>
 <div class="box warn">
   <span class="label">Por qué solo dentro de la carpeta</span>
   <p>Si indexas <code>fotos/viajes</code>, solo se limpian las fotos de esa subcarpeta: las de <code>fotos/familia</code> no se tocan aunque no se hayan recorrido. Y si <code>fotos/</code> no existe (por ejemplo, un disco externo desconectado), <code>index_folder()</code> se detiene <em>antes</em> de llamar a esta función. Sin esa comprobación, todas las fotos parecerían borradas y se vaciaría el índice entero.</p>
@@ -150,8 +199,8 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Completar la proporción de las fotos antiguas</h3>
 <figure class="code">
-<figcaption>líneas 68–78</figcaption>
-<pre data-start="68" data-hl="70,73,76"><code>def fill_ratios(db: sqlite3.Connection, thumbs: Path) -&gt; int:
+<figcaption>líneas 114–124</figcaption>
+<pre data-start="114" data-hl="116,119,122"><code>def fill_ratios(db: sqlite3.Connection, thumbs: Path) -&gt; int:
     """Guarda la proporción de las fotos indexadas antes de que existiera, sacándola de su miniatura."""
     missing = store.missing_ratios(db)
     for photo_id in missing:
@@ -169,12 +218,12 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
   <li>Si falta la miniatura, <code>OSError</code> (o su hija <code>FileNotFoundError</code>), se salta esa foto: la web le da 4:3 por defecto.</li>
   <li><code>round(…, 4)</code>: cuatro decimales sobran para montar filas, y el JSON queda más corto.</li>
 </ul>
-<p>La llaman <code>index_folder()</code> (línea 107) y el servidor al arrancar, en <code>app.py</code>. Cuando ya no falta ninguna, la consulta devuelve una lista vacía y no cuesta nada.</p>
+<p>La llaman <code>index_folder()</code> (línea 155) y el servidor al arrancar, en <code>app.py</code>. Cuando ya no falta ninguna, la consulta devuelve una lista vacía y no cuesta nada.</p>
 
 <h3><code>index_folder()</code>: parámetros y comprobaciones</h3>
 <figure class="code">
-<figcaption>líneas 81–105</figcaption>
-<pre data-start="81" data-hl="87-89,95,102,105"><code>def index_folder(
+<figcaption>líneas 127–151</figcaption>
+<pre data-start="127" data-hl="133-135,141,148,151"><code>def index_folder(
     folder: Path,
     data_dir: Path,
     embedder: Embedder | None = None,
@@ -209,7 +258,7 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
   <li><code>all_indexes</code>: este es el único que vale <code>True</code> por defecto. Con <code>False</code> solo se pone al día el índice de partida; lo pide el <strong>modo normal</strong> de la web, que solo busca en ese. La línea de comandos no lo usa: <code>photosearch index</code> sigue poniéndolos al día todos.</li>
 </ul>
 <p><strong>Comprobaciones</strong>: antes de nada se mira que la carpeta exista, que esté <strong>dentro</strong> de la carpeta de trabajo y que el modelo admita esos tokens (<code>vectors_table()</code> lanza <code>ValueError</code> si no). Si la carpeta estuviera fuera (<code>/media/disco/fotos</code>), su ruta relativa empezaría por <code>../</code> y dejaría de tener sentido en cuanto arrancaras el programa desde otro sitio. Si algo falla, se lanza una excepción normal (<code>FileNotFoundError</code> o <code>ValueError</code>): la terminal la muestra como un mensaje y la web, como un error 400. Todo esto ocurre <em>antes</em> de tocar la base de datos.</p>
-<p><strong>La conexión se cierra siempre</strong> (línea 105): todo el trabajo va dentro de <code>with closing(...)</code>, que llama a <code>db.close()</code> al salir del bloque, tanto si termina bien como si algo falla a mitad. Y <code>close()</code> descarta lo que no se haya guardado con <code>commit()</code>.</p>
+<p><strong>La conexión se cierra siempre</strong> (línea 151): todo el trabajo va dentro de <code>with closing(...)</code>, que llama a <code>db.close()</code> al salir del bloque, tanto si termina bien como si algo falla a mitad. Y <code>close()</code> descarta lo que no se haya guardado con <code>commit()</code>.</p>
 <div class="box warn">
   <span class="label">Un fallo encontrado al escribir esta página</span>
   <p>Antes, la conexión no se cerraba nunca: se confiaba en que Python la liberase al terminar la función. Pero en Python 3.13 una conexión de <code>sqlite3</code> guarda una referencia a sí misma (en su caché interna de consultas), y un objeto así solo lo libera el <strong>recolector de basura</strong>, que pasa cuando le parece. Si el indexado fallaba a mitad de un lote (por ejemplo, la GPU se queda sin memoria con 1120 tokens), la conexión seguía viva con el lote sin confirmar, y la base de datos se quedaba <strong>bloqueada</strong>: la siguiente actualización fallaba con <code>database is locked</code>. Se reprodujo simulando el fallo y se comprobó el arreglo con el recolector desactivado. Más detalles en <a href="indexer_exp_detallada.html">la explicación detallada</a>.</p>
@@ -217,8 +266,8 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Qué índices hay que poner al día</h3>
 <figure class="code">
-<figcaption>líneas 106–113</figcaption>
-<pre data-start="106" data-hl="106-111"><code>        removed = remove_missing(db, folder, thumbs)
+<figcaption>líneas 154–161</figcaption>
+<pre data-start="154" data-hl="154-159"><code>        removed = remove_missing(db, folder, thumbs)
         fill_ratios(db, thumbs)
         targets = (store.computed_tokens(db) if all_indexes else []) or [VISION_TOKENS]  # los índices que ya existen (o el de partida)
         first_time = tokens is not None and tokens not in targets
@@ -229,15 +278,15 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 </figure>
 <p>Primero se limpian las fotos que faltan y se completan las proporciones. Después se decide para qué índices se va a trabajar (<code>targets</code>):</p>
 <ul>
-  <li>Los que <strong>ya existen</strong> en la base de datos. Si no hay ninguno (la primera vez), el de partida, 70 tokens. Con <code>all_indexes=False</code> se hace como si no hubiera ninguno, así que queda solo el de partida: la expresión condicional de la línea 108 da <code>[]</code>, y el <code>or</code> pone <code>[70]</code>.</li>
+  <li>Los que <strong>ya existen</strong> en la base de datos. Si no hay ninguno (la primera vez), el de partida, 70 tokens. Con <code>all_indexes=False</code> se hace como si no hubiera ninguno, así que queda solo el de partida: la expresión condicional de la línea 156 da <code>[]</code>, y el <code>or</code> pone <code>[70]</code>.</li>
   <li>Y, si se ha pedido uno que todavía no existe, ese también. <code>first_time</code> recuerda que es nuevo, porque si se detiene a mitad se borrará entero.</li>
 </ul>
 <p>Así, «Actualizar fotos» pone al día <strong>todos</strong> los índices calculados: si tienes el de 70 y el de 1120 y añades una foto, se calculan sus dos vectores. Es lo que se pidió: que cada actualización mantenga todas las opciones ya elegidas. La excepción es el modo normal de la web, que solo pone al día el de 70 para que una actualización no tarde más de la cuenta en un ordenador sin tarjeta gráfica. Las fotos nuevas quedan pendientes en los demás índices, y <code>missing_vectors</code> las encontrará la próxima vez que se actualice en modo avanzado (o con <code>photosearch index</code>). Las borradas sí se quitan de todos, porque <code>delete_photo</code> recorre todos los índices. <code>sorted</code> los deja de menor a mayor, así que con cada lote se calcula antes el índice más rápido.</p>
 
 <h3>El plan de trabajo: qué le falta a cada foto</h3>
 <figure class="code">
-<figcaption>líneas 115–134</figcaption>
-<pre data-start="115" data-hl="117-121,123-125,127"><code>        # Qué falta: las fotos nuevas necesitan todos los índices; las ya indexadas, los que no tengan
+<figcaption>líneas 163–182</figcaption>
+<pre data-start="163" data-hl="165-169,171-173,175"><code>        # Qué falta: las fotos nuevas necesitan todos los índices; las ya indexadas, los que no tengan
         already_indexed = store.indexed_paths(db)
         work = {
             relative_path(path): (path, None, list(targets))  # (ruta, id si ya está indexada, índices que le faltan)
@@ -250,8 +299,8 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
                 work.setdefault(row["path"], (Path(row["path"]), row["id"], []))[2].append(target)
         pending = list(work.values())
         total = sum(len(wanted) for _, _, wanted in pending)
-        print(f"{removed} fotos quitadas, {new} nuevas y {total} vectores por calcular ({', '.join(map(str, targets))} tokens)")
-        summary = {"added": 0, "removed": removed, "skipped": 0, "total": len(already_indexed),
+        print(f"{removed} fotos quitadas, {moved} movidas, {new} nuevas y {total} vectores por calcular ({', '.join(map(str, targets))} tokens)")
+        summary = {"added": 0, "removed": removed, "moved": moved, "skipped": 0, "total": len(already_indexed),
                    "vectors": dict.fromkeys(targets, 0), "stopped": False}
         if not pending:
             return summary
@@ -260,23 +309,23 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 </figure>
 <p>Hay dos tipos de trabajo, y se juntan en un solo diccionario <code>work</code> con una entrada por foto: <code>ruta → (ruta en disco, id o None, índices que le faltan)</code>.</p>
 <ol class="steps">
-  <li><strong>Fotos nuevas</strong> (líneas 117–121): están en disco pero no en la base de datos. Les faltan todos los índices y aún no tienen id. Las dos listas se comparan con <code>relative_path()</code>, así que <code>fotos/a.jpg</code> y <code>./fotos/a.jpg</code> cuentan como la misma.</li>
-  <li><strong>Fotos ya indexadas a las que les falta algún índice</strong> (líneas 123–125): por ejemplo, todas cuando se calcula el índice de 1120 por primera vez, o las que quedaron pendientes si se cortó la luz a mitad. <code>missing_vectors()</code> las da por cada índice, y se van añadiendo a su entrada.</li>
+  <li><strong>Fotos nuevas</strong> (líneas 165–169): están en disco pero no en la base de datos. Les faltan todos los índices y aún no tienen id. Las dos listas se comparan con <code>relative_path()</code>, así que <code>fotos/a.jpg</code> y <code>./fotos/a.jpg</code> cuentan como la misma.</li>
+  <li><strong>Fotos ya indexadas a las que les falta algún índice</strong> (líneas 171–173): por ejemplo, todas cuando se calcula el índice de 1120 por primera vez, o las que quedaron pendientes si se cortó la luz a mitad. <code>missing_vectors()</code> las da por cada índice, y se van añadiendo a su entrada.</li>
 </ol>
-<p>El progreso cuenta <strong>vectores</strong>, no fotos (línea 127): una foto nueva con dos índices son dos vectores. Por eso la terminal dice «48 vectores por calcular (70, 140 tokens)» cuando se calcula el de 140 para 48 fotos que ya tenían el de 70.</p>
-<p>Si no hay nada que hacer, se devuelve el resumen sin cargar el modelo (líneas 131–132). Si lo hay, se avisa a <code>progress</code> con <code>(0, total)</code>, para que la web dibuje la barra vacía antes del primer trozo, que es el más lento.</p>
+<p>El progreso cuenta <strong>vectores</strong>, no fotos (línea 175): una foto nueva con dos índices son dos vectores. Por eso la terminal dice «48 vectores por calcular (70, 140 tokens)» cuando se calcula el de 140 para 48 fotos que ya tenían el de 70.</p>
+<p>Si no hay nada que hacer, se devuelve el resumen sin cargar el modelo (líneas 179–180). Si lo hay, se avisa a <code>progress</code> con <code>(0, total)</code>, para que la web dibuje la barra vacía antes del primer trozo, que es el más lento.</p>
 
-<h3>Abrir cada foto una vez y darla de alta</h3>
+<h3>Abrir cada foto una vez</h3>
 <figure class="code">
-<figcaption>líneas 136–156</figcaption>
-<pre data-start="136" data-hl="136,146,150,152-155"><code>        embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado
+<figcaption>líneas 184–200</figcaption>
+<pre data-start="184" data-hl="184,194,198,200-200"><code>        embedder = embedder or Embedder()  # el servidor pasa el suyo, ya cargado
         seconds = dict.fromkeys(targets, 0.0)
         timed = dict.fromkeys(targets, 0)  # vectores cronometrados: el primer trozo de cada índice no cuenta
         warm = set()  # índices que ya han pasado su primer trozo
         done = 0
         try:
             for i in range(0, len(pending), BATCH_SIZE):
-                photos, added, vectors_done = [], 0, dict.fromkeys(targets, 0)
+                photos, vectors, vectors_done = [], {}, dict.fromkeys(targets, 0)
                 for path, photo_id, wanted in pending[i : i + BATCH_SIZE]:
                     try:
                         image, taken_at = load_photo(path, max(wanted))  # una sola vez, con la resolución del índice mayor
@@ -285,25 +334,20 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
                         summary["skipped"] += 1
                         done += len(wanted)
                         continue
-                    if photo_id is None:  # foto nueva: se da de alta una sola vez, aunque vaya a varios índices
-                        ratio = round(image.width / image.height, 4)  # ancho / alto, ya enderezada: la web monta las filas con esto
-                        photo_id = store.add_photo(db, relative_path(path), taken_at, ratio)
-                        added += 1
-                    photos.append((photo_id, image, wanted))</code></pre>
+                    photos.append((path, photo_id, taken_at, image, wanted))</code></pre>
 </figure>
 <ol class="steps">
-  <li><strong>El modelo se carga solo si hace falta</strong> (línea 136): <code>embedder or Embedder()</code> usa el que te pasan o crea uno, y como va después del <code>return</code>, si no hay nada que hacer no se pierde tiempo cargándolo.</li>
+  <li><strong>El modelo se carga solo si hace falta</strong> (línea 184): <code>embedder or Embedder()</code> usa el que te pasan o crea uno, y como va después del <code>return</code>, si no hay nada que hacer no se pierde tiempo cargándolo.</li>
   <li><strong>Lotes de 16 fotos</strong>: <code>range(0, n, 16)</code> da 0, 16, 32… y <code>pending[i : i + 16]</code> coge cada trozo. Cada lote se guarda de una vez al final (<code>commit</code>).</li>
-  <li><strong>Una sola apertura por foto</strong> (línea 146): si a una foto le faltan el índice de 70 y el de 1120, se abre una vez con la resolución que necesita el mayor, <code>max(wanted)</code>, y la misma imagen sirve para los dos. El procesador del modelo la reduce después a lo que pida cada índice.</li>
-  <li><strong>Tolerancia a errores</strong>: si una foto está dañada se avisa con su ruta relativa, se cuenta en <code>skipped</code> y se sigue. Sus vectores se cuentan como hechos (línea 150) para que la barra de progreso llegue al final. Con miles de fotos personales siempre hay alguna rota; sin este <code>try</code>, el indexado moriría a mitad.</li>
-  <li><strong>Las fotos nuevas se dan de alta una vez</strong> (líneas 152–155): <code>add_photo()</code> guarda la ruta, la fecha y la proporción, y devuelve el id con el que se guardarán sus vectores en cada índice. La proporción se calcula con la imagen ya enderezada: una foto vertical del móvil da menos de 1, aunque el sensor la grabara apaisada.</li>
+  <li><strong>Una sola apertura por foto</strong> (línea 194): si a una foto le faltan el índice de 70 y el de 1120, se abre una vez con la resolución que necesita el mayor, <code>max(wanted)</code>, y la misma imagen sirve para los dos. El procesador del modelo la reduce después a lo que pida cada índice.</li>
+  <li><strong>Tolerancia a errores</strong>: si una foto está dañada se avisa con su ruta relativa, se cuenta en <code>skipped</code> y se sigue. Sus vectores se cuentan como hechos (línea 198) para que la barra de progreso llegue al final. Con miles de fotos personales siempre hay alguna rota; sin este <code>try</code>, el indexado moriría a mitad.</li>
 </ol>
 
 <h3>Los vectores, índice a índice y a trozos</h3>
 <figure class="code">
-<figcaption>líneas 158–178</figcaption>
-<pre data-start="158" data-hl="160-163,166-167,168-171"><code>                for target in targets:
-                    group = [(photo_id, image) for photo_id, image, wanted in photos if target in wanted]
+<figcaption>líneas 203–223</figcaption>
+<pre data-start="203" data-hl="205-208,211-212,213-216"><code>                for target in targets:
+                    group = [(path, image) for path, _, _, image, wanted in photos if target in wanted]
                     size = embedder.batch_size(target)
                     for j in range(0, len(group), size):  # a trozos: entre uno y otro se puede parar o buscar
                         if stop and stop.is_set():
@@ -311,13 +355,13 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
                         chunk = group[j : j + size]
                         start = time.perf_counter()
                         with lock or nullcontext():  # sin lock (CLI), un contexto que no hace nada
-                            vectors = embedder.embed_images([image for _, image in chunk], target)
+                            rows = embedder.embed_images([image for _, image in chunk], target)
                         if target in warm:  # el primero incluye preparar la GPU para ese tamaño: falsearía la velocidad
                             seconds[target] += time.perf_counter() - start
                             timed[target] += len(chunk)
                         warm.add(target)
-                        for (photo_id, _), vector in zip(chunk, vectors):
-                            store.add_vector(db, target, photo_id, vector)
+                        for (path, _), vector in zip(chunk, rows):
+                            vectors[path, target] = vector
                         vectors_done[target] += len(chunk)
                         done += len(chunk)
                         if progress:
@@ -332,21 +376,29 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 </table></div>
 <p>Con más tokens cada imagen ocupa más memoria en la GPU, así que caben menos a la vez. En el procesador, agrupar no acelera nada (se midió), y trozos de una foto permiten parar enseguida. Ver <a href="conceptos.html#lotes">Conceptos · Lotes</a>.</p>
 <ol class="steps">
-  <li><strong>Antes de cada trozo se mira la bandera <code>stop</code></strong> (líneas 162–163). Si está levantada, <code>raise Stopped</code>. Por eso «Detener» tarda como mucho un trozo: unos segundos en la GPU con 1120 tokens, o una foto en el procesador. El trozo que ya está en el modelo no se puede interrumpir.</li>
-  <li><strong>El cerrojo, solo durante el modelo</strong> (líneas 166–167): desde el servidor, una búsqueda que llegue mientras tanto espera a que acabe ese trozo, no todo el indexado. Desde la terminal no hay cerrojo, y <code>nullcontext()</code> es un <code>with</code> que no hace nada.</li>
-  <li><strong>Se cronometra cada trozo</strong>, salvo el primero de cada índice (líneas 168–171): la primera vez que la GPU ve imágenes de un tamaño nuevo prepara cosas por dentro, y ese trozo tarda mucho más. Contarlo haría parecer el modelo más lento de lo que es.</li>
-  <li>Se guardan los vectores con <code>add_vector()</code> en la tabla de ese índice, se avisa a <code>progress</code> y se reescribe la línea de la terminal (<code>\r</code>).</li>
+  <li><strong>Antes de cada trozo se mira la bandera <code>stop</code></strong> (líneas 207–208). Si está levantada, <code>raise Stopped</code>. Por eso «Detener» tarda como mucho un trozo: unos segundos en la GPU con 1120 tokens, o una foto en el procesador. El trozo que ya está en el modelo no se puede interrumpir.</li>
+  <li><strong>El cerrojo, solo durante el modelo</strong> (líneas 211–212): desde el servidor, una búsqueda que llegue mientras tanto espera a que acabe ese trozo, no todo el indexado. Desde la terminal no hay cerrojo, y <code>nullcontext()</code> es un <code>with</code> que no hace nada.</li>
+  <li><strong>Se cronometra cada trozo</strong>, salvo el primero de cada índice (líneas 213–216): la primera vez que la GPU ve imágenes de un tamaño nuevo prepara cosas por dentro, y ese trozo tarda mucho más. Contarlo haría parecer el modelo más lento de lo que es.</li>
+  <li>Los vectores se apuntan en el diccionario <code>vectors</code>, todavía en memoria, con la clave <code>(ruta, índice)</code>; se avisa a <code>progress</code> y se reescribe la línea de la terminal (<code>\r</code>).</li>
 </ol>
 <div class="box ai">
   <span class="label">Concepto de IA · medir sin engañarse</span>
   <p>Al medir la velocidad de un modelo, la primera llamada no cuenta: incluye el <strong>calentamiento</strong> (reservar memoria, elegir los algoritmos más rápidos para ese tamaño de entrada). Es la misma idea que en cualquier <em>benchmark</em>: descartar las primeras vueltas. Esta velocidad es la que usa la web para estimar cuánto tardará un índice nuevo. Más en <a href="conceptos.html#velocidad">Conceptos · Medir la velocidad</a>.</p>
 </div>
 
-<h3>Miniaturas y guardado, lote a lote</h3>
+<h3>Guardar el lote de una vez</h3>
 <figure class="code">
-<figcaption>líneas 180–187</figcaption>
-<pre data-start="180" data-hl="181,184"><code>                for photo_id, image, wanted in photos:
-                    if not (thumbs / f"{photo_id}.jpg").exists():  # las nuevas: su miniatura, al final para no tocar la imagen antes
+<figcaption>líneas 226–241</figcaption>
+<pre data-start="226" data-hl="226,238"><code>                # Y después se guarda de una vez, en una transacción corta
+                added = 0
+                for path, photo_id, taken_at, image, wanted in photos:
+                    if photo_id is None:  # foto nueva: se da de alta una sola vez, aunque vaya a varios índices
+                        ratio = round(image.width / image.height, 4)  # ancho / alto, ya enderezada: la web monta las filas con esto
+                        photo_id = store.add_photo(db, relative_path(path), taken_at, ratio, marks[path])
+                        added += 1
+                    for target in wanted:
+                        store.add_vector(db, target, photo_id, vectors[path, target])
+                    if not (thumbs / f"{photo_id}.jpg").exists():
                         image.thumbnail((THUMB_SIZE, THUMB_SIZE))
                         image.save(thumbs / f"{photo_id}.jpg", quality=85)
                 db.commit()  # lote a lote: si se para, lo anterior queda guardado
@@ -354,8 +406,9 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
                 for target, count in vectors_done.items():
                     summary["vectors"][target] += count</code></pre>
 </figure>
-<p>Cuando todos los índices han terminado con el lote, se hacen las miniaturas que falten. Se llaman como el id de la base de datos, así la web las encuentra en <code>/thumbs/&lt;id&gt;.jpg</code> sin guardar su ruta. <code>thumbnail()</code> reduce manteniendo la proporción (el lado mayor queda en 512 px).</p>
-<p>Después, un <code>commit()</code> por lote: si algo corta el proceso, lo de los lotes anteriores queda guardado y la siguiente actualización sigue por donde iba. El resumen solo cuenta lo que ya está guardado.</p>
+<p>Cuando todos los índices han terminado, se guarda el lote entero: se dan de alta las fotos nuevas con <code>add_photo()</code> (ruta, fecha, proporción ya enderezada y huella), sus vectores y las miniaturas que falten, con el id como nombre. Al final, un solo <code>commit()</code>.</p>
+<p><strong>Primero calcular, después escribir.</strong> SQLite solo deja escribir a uno a la vez, y quien empieza una transacción bloquea a los demás hasta el <code>commit()</code>. Antes, la foto se daba de alta <em>antes</em> de pasar por el modelo, así que la base de datos podía estar bloqueada muchos segundos. Para buscar no importaba, pero poner un nombre mientras se indexa habría dado <code>database is locked</code>. Ahora la transacción solo dura lo que se tarda en escribir: en la prueba, 197 escrituras a la vez que se indexaba, sin ningún fallo y la más lenta de una décima de segundo.</p>
+<p>Si algo corta el proceso, los lotes anteriores quedan guardados y la siguiente actualización sigue por donde iba.</p>
 <div class="box warn">
   <span class="label">Detalle sutil</span>
   <p>El orden importa: primero se calculan todos los vectores con la imagen grande y <strong>después</strong> se reduce a miniatura. <code>thumbnail()</code> modifica la imagen en el sitio; si se hiciera antes, el modelo vería la versión de 512 px.</p>
@@ -363,10 +416,9 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Detener</h3>
 <figure class="code">
-<figcaption>líneas 188–195</figcaption>
-<pre data-start="188" data-hl="189,191-193"><code>        except Stopped:
-            db.rollback()  # el lote a medias, fuera: ni fotos sin miniatura ni vectores sueltos
-            summary["stopped"] = True
+<figcaption>líneas 242–248</figcaption>
+<pre data-start="242" data-hl="243,244-246"><code>        except Stopped:
+            summary["stopped"] = True  # del lote a medias no se ha guardado nada
             if first_time:
                 store.drop_vectors(db, tokens)
                 del summary["vectors"][tokens]
@@ -375,7 +427,7 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 </figure>
 <p>Si se ha pulsado «Detener», la excepción <code>Stopped</code> llega aquí desde dentro de los bucles:</p>
 <ol class="steps">
-  <li><code>db.rollback()</code> descarta el lote a medias: ni fotos sin miniatura ni vectores sueltos. Los lotes anteriores ya estaban guardados y se quedan.</li>
+  <li>Del lote a medias no hay nada que deshacer: aún no se había escrito nada. Los lotes anteriores ya estaban guardados y se quedan.</li>
   <li>Si se estaba calculando un índice <strong>por primera vez</strong>, se borra entero con <code>drop_vectors()</code>. Quien pulsa «Detener» cuando acaba de pedir 1120 tokens normalmente se ha arrepentido (se dio cuenta de que tardará horas). Si se dejara a medias, la siguiente actualización intentaría terminarlo.</li>
   <li>Los índices que ya existían conservan lo hecho: las fotos nuevas guardadas en lotes anteriores tienen todos sus vectores.</li>
 </ol>
@@ -383,8 +435,8 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 
 <h3>Guardar la velocidad y terminar</h3>
 <figure class="code">
-<figcaption>líneas 197–203</figcaption>
-<pre data-start="197" data-hl="198-199"><code>        for target, count in timed.items():
+<figcaption>líneas 250–256</figcaption>
+<pre data-start="250" data-hl="251-252"><code>        for target, count in timed.items():
             if count &gt;= BATCH_SIZE:  # con muy pocas fotos la velocidad no dice nada
                 store.set_speed(db, target, embedder.device, round(count / seconds[target], 1))
                 print(f"  {target} tokens: {count / seconds[target]:.1f} fotos/s")
@@ -393,7 +445,53 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
         return summary</code></pre>
 </figure>
 <p>Para cada índice con al menos 16 vectores cronometrados (con menos, la medida no dice nada), se guarda su velocidad en fotos por segundo con <code>set_speed()</code>, junto con el dispositivo: la de la GPU y la del procesador se guardan por separado. También se guarda tras «Detener», incluso la del índice nuevo que se acaba de borrar: lo medido es válido, y la próxima estimación de la web será mejor.</p>
-<p>Por último, el total de fotos se cuenta en la base de datos y se devuelve el resumen: <code>added</code>, <code>removed</code>, <code>skipped</code>, <code>total</code>, <code>vectors</code> (cuántos por índice) y <code>stopped</code>. La CLI no lo usa (ya ha ido imprimiendo); el servidor lo envía a la web, que muestra «1 nueva · 1 quitada · 48 fotos».</p>
+<p>Por último, el total de fotos se cuenta en la base de datos y se devuelve el resumen: <code>added</code>, <code>removed</code>, <code>moved</code>, <code>skipped</code>, <code>total</code>, <code>vectors</code> (cuántos por índice) y <code>stopped</code>. La CLI no lo usa (ya ha ido imprimiendo); el servidor lo envía a la web, que muestra «1 nueva · 1 quitada · 48 fotos».</p>
+
+<h3>Buscar las caras</h3>
+<figure class="code">
+<figcaption>líneas 259–297</figcaption>
+<pre data-start="259" data-hl="270,281-283,290-291"><code>def scan_faces(
+    data_dir: Path,
+    finder: "FaceFinder | None" = None,
+    progress: Callable[[int, int], None] | None = None,
+    stop: threading.Event | None = None,
+) -&gt; dict:
+    """Busca las caras de las fotos indexadas que aún no se han mirado.
+
+    Guarda foto a foto: si se para o se corta, la próxima vez sigue donde estaba.
+    """
+    from .faces import FACES_MODEL, FaceFinder
+
+    with closing(store.connect(data_dir / "photos.db")) as db:
+        pending = store.missing_faces(db, FACES_MODEL)
+        summary = {"photos": 0, "faces": 0, "skipped": 0, "total": store.count_faces(db), "stopped": False}
+        if not pending:
+            return summary
+        print(f"Buscando caras en {len(pending)} fotos")
+        finder = finder or FaceFinder()  # la primera vez descarga AuraFace
+        for done, row in enumerate(pending):
+            if progress:
+                progress(done, len(pending))
+            if stop and stop.is_set():
+                summary["stopped"] = True
+                break
+            try:
+                faces = finder.find(load_photo(Path(row["path"]), 1120)[0])
+            except Exception as error:  # dañada o borrada hace un momento: se intentará la próxima vez
+                print(f"\n  Me salto {row['path']}: {error}")
+                summary["skipped"] += 1
+                continue
+            store.save_faces(db, row["id"], faces, FACES_MODEL)
+            db.commit()
+            summary["photos"] += 1
+            summary["faces"] += len(faces)
+            print(f"\r  {done + 1}/{len(pending)} fotos, {summary['faces']} caras", end="", flush=True)
+        print()
+        summary["total"] = store.count_faces(db)
+        return summary</code></pre>
+</figure>
+<p><code>scan_faces()</code> va aparte de <code>index_folder()</code> porque es otro trabajo, con otro modelo y otro ritmo. Pide a la base de datos las fotos sin mirar, y por cada una busca las caras y hace <code>commit()</code>. Guardar foto a foto hace muy simple parar: no hay nada a medias, y la próxima vez <code>missing_faces()</code> devuelve justo las que quedan.</p>
+<p>Los modelos se cargan <strong>después</strong> de saber que hay algo que hacer. Una foto que no se puede abrir no se apunta como mirada, así que se intentará otra vez.</p>
 
 <h2>Pruébalo</h2>
 <p>Salidas reales con una carpeta <code>fotos/</code> de 48 fotos de ejemplo (una copia temporal), con la GPU. Las velocidades de tu equipo serán otras.</p>
@@ -428,7 +526,7 @@ uv run photosearch index /tmp
   <li>Ahora mismo la CPU abre las fotos y luego la GPU las procesa, por turnos. ¿Cómo usarías un <code>ThreadPoolExecutor</code> para ir abriendo el siguiente lote mientras la GPU calcula el actual?</li>
   <li><code>side</code> se calcula como si la foto fuera cuadrada. Para una foto 4:3 con 1120 tokens, el modelo la reduce a 1824×1344 px, así que decodificarla a la mitad (2000×1500) bastaría. ¿Cómo calcularías <code>side</code> con la proporción real? ¿Cuánto se ahorraría?</li>
   <li>«Detener» borra un índice nuevo, pero un error inesperado lo deja a medias. Si la GPU de un equipo se queda sin memoria siempre con 1120 tokens, ¿qué pasaría en cada «Actualizar fotos»? ¿Qué cambiarías?</li>
-  <li>Una foto movida se reindexa entera, en todos sus índices, aunque sea el mismo fichero. ¿Cómo la reconocerías para solo cambiarle la ruta y conservar sus vectores? (Pista: un hash del contenido.)</li>
+  <li>Si editas una foto y la guardas con el mismo nombre, el álbum no se entera. ¿Cómo usarías <code>fingerprint</code> para detectarlo?</li>
   <li>Si cambias una foto sin cambiarle el nombre, no se reindexa. ¿Qué guardarías en la tabla para detectarlo? (Pista: fecha de modificación o un hash.)</li>
 </ul>
 

@@ -34,10 +34,12 @@ def cmd_try(args: argparse.Namespace) -> None:
 
 
 def cmd_index(args: argparse.Namespace) -> None:
-    from .indexer import index_folder
+    from .indexer import index_folder, scan_faces
 
     try:
         index_folder(Path(args.folder), Path(args.data), tokens=args.tokens)
+        if not args.no_faces:
+            scan_faces(Path(args.data))
     except (FileNotFoundError, ValueError) as error:  # carpeta que no existe o fuera de la de trabajo, o tokens no válidos
         raise SystemExit(error)
 
@@ -65,6 +67,7 @@ def main() -> None:
     index_cmd = commands.add_parser("index", help="indexa una carpeta de fotos")
     index_cmd.add_argument("folder", nargs="?", default="fotos", help="por defecto, fotos")
     index_cmd.add_argument("--tokens", type=int, help=f"{TOKENS_HELP}; además de poner al día los que ya hay")
+    index_cmd.add_argument("--no-faces", action="store_true", help="no buscar caras")
     index_cmd.set_defaults(func=cmd_index)
 
     serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8001")

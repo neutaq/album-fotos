@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db as store
 from .embedder import TOKEN_OPTIONS, VISION_TOKENS, Embedder
-from .indexer import fill_ratios, index_folder, load_photo, relative_path
+from .indexer import fill_ratios, index_folder, load_photo, relative_path, scan_faces
 
 DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
 PHOTOS_DIR = Path("fotos")
@@ -29,7 +29,7 @@ model_lock = threading.Lock()  # un único modelo compartido por todas las petic
 db_lock = threading.Lock()  # y una única conexión a SQLite: las peticiones llegan a la vez, en hilos distintos
 index_lock = threading.Lock()  # una sola actualización de fotos a la vez
 stop_refresh = threading.Event()  # «Detener»: el hilo lo mira entre foto y foto
-refresh_state: dict = {"running": False, "stopping": False, "computing": None, "done": 0, "total": None, "result": None, "error": None}
+refresh_state: dict = {"running": False, "phase": "photos", "stopping": False, "computing": None, "done": 0, "total": None, "result": None, "error": None}
 
 
 @asynccontextmanager
@@ -160,12 +160,19 @@ def report_progress(done: int, total: int) -> None:
     refresh_state.update(done=done, total=total)
 
 
-def run_refresh(tokens: int | None, all_indexes: bool) -> None:
-    """Se ejecuta en un hilo aparte: indexa fotos/ y deja el resultado en refresh_state."""
+def run_refresh(tokens: int | None, all_indexes: bool, faces: bool) -> None:
+    """Se ejecuta en un hilo aparte: indexa fotos/, busca las caras y deja el resultado en refresh_state."""
     start = time.perf_counter()
     try:
         summary = index_folder(PHOTOS_DIR, DATA_DIR, state["embedder"], model_lock, report_progress, tokens, stop_refresh, all_indexes)
-        refresh_state["result"] = {**summary, "ms": round((time.perf_counter() - start) * 1000)}
+        result = {**summary, "ms": round((time.perf_counter() - start) * 1000)}
+        refresh_state["result"] = result  # la web enseña ya las fotos nuevas, sin esperar a las caras
+        if faces and not summary["stopped"]:
+            refresh_state.update(phase="faces", done=0, total=None)
+            try:
+                refresh_state["result"] = {**result, "faces": scan_faces(DATA_DIR, progress=report_progress, stop=stop_refresh)}
+            except Exception as error:  # por ejemplo, sin internet para descargar el modelo: las fotos ya están al día
+                refresh_state["result"] = {**result, "faces_error": str(error)}
     except Exception as error:  # en un hilo nadie más lo vería: se guarda para la web
         refresh_state["error"] = str(error)
     finally:
@@ -175,7 +182,7 @@ def run_refresh(tokens: int | None, all_indexes: bool) -> None:
 
 @app.post("/api/refresh", status_code=202)
 def refresh(tokens: int | None = None, all_indexes: bool = True) -> dict:
-    """Pone al día los índices calculados (fotos nuevas, borradas o movidas) y, si se pide, calcula uno nuevo.
+    """Pone al día los índices calculados (fotos nuevas, borradas o movidas) y busca las caras. Si se pide, calcula un índice nuevo.
 
     El modo normal de la web pide `all_indexes=false`: solo el de partida, que es el único en el que busca.
     """
@@ -187,8 +194,8 @@ def refresh(tokens: int | None = None, all_indexes: bool = True) -> dict:
         computed = store.computed_tokens(state["db"])
     computing = tokens if tokens not in computed else None  # un índice nuevo, no solo ponerlo al día
     stop_refresh.clear()
-    refresh_state.update(running=True, stopping=False, computing=computing, done=0, total=None, result=None, error=None)
-    threading.Thread(target=run_refresh, args=(tokens, all_indexes), daemon=True).start()
+    refresh_state.update(running=True, phase="photos", stopping=False, computing=computing, done=0, total=None, result=None, error=None)
+    threading.Thread(target=run_refresh, args=(tokens, all_indexes, computing is None), daemon=True).start()
     return dict(refresh_state)
 
 

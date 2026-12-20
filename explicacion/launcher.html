@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/launcher.py · 114 líneas</p>
+<p class="crumb">src/photosearch/launcher.py · 120 líneas</p>
 <h1>Paso 5 · <code>launcher.py</code></h1>
 <p class="lede">Lo que pasa al hacer doble clic en <code>Album_fotos.exe</code>: prepara la carpeta y el modelo, arranca la web, espera a que esté lista y abre el navegador. Si algo falla, lo dice y no cierra la ventana.</p>
 <ul class="tags"><li>ejecutable</li><li>PyInstaller</li><li>variables de entorno</li><li>sin conexión</li><li>hilos</li><li>prueba de humo</li></ul>
@@ -70,12 +70,13 @@ Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""<
 
 <h3><code>prepare()</code>: la carpeta y el modelo</h3>
 <figure class="code">
-<figcaption>líneas 25–37</figcaption>
-<pre data-start="25" data-hl="27-30"><code>def prepare() -&gt; None:
+<figcaption>líneas 25–38</figcaption>
+<pre data-start="25" data-hl="27-31"><code>def prepare() -&gt; None:
     """Antes de importar la aplicación, que lee estas variables al cargarse."""
     if getattr(sys, "frozen", False):  # dentro del ejecutable de PyInstaller
         os.chdir(Path(sys.executable).parent)  # con un acceso directo, la carpeta de trabajo podría ser otra
         os.environ["PHOTOSEARCH_MODEL"] = str(Path(sys._MEIPASS) / "modelo")
+        os.environ["PHOTOSEARCH_FACES"] = str(Path(sys._MEIPASS) / "modelo-caras")
         os.environ["HF_HUB_OFFLINE"] = "1"  # nada de internet: el modelo va dentro
     try:  # el álbum guarda data/ junto al ejecutable: mejor saberlo antes de cargar nada
         Path("fotos").mkdir(exist_ok=True)
@@ -88,7 +89,7 @@ Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""<
 <p>PyInstaller marca el programa congelado con <code>sys.frozen</code>. Solo en ese caso se hacen tres cosas:</p>
 <ol class="steps">
   <li><strong>Trabajar en la carpeta del <code>.exe</code></strong>. Toda la aplicación usa rutas relativas (<code>fotos/</code>, <code>data/</code>), que dependen de la carpeta de trabajo. Al abrir el programa desde un acceso directo o desde otra ventana, la carpeta de trabajo podría ser otra, y el álbum buscaría las fotos donde no están.</li>
-  <li><strong>Usar el modelo que va dentro</strong>. <code>sys._MEIPASS</code> es la carpeta <code>_internal/</code>. <code>embedder.py</code> lee la variable <code>PHOTOSEARCH_MODEL</code> y carga el modelo de esa carpeta en vez de pedirlo a Hugging Face.</li>
+  <li><strong>Usar el modelo que va dentro</strong>. <code>sys._MEIPASS</code> es la carpeta <code>_internal/</code>. <code>embedder.py</code> lee la variable <code>PHOTOSEARCH_MODEL</code> y carga el modelo de esa carpeta en vez de pedirlo a Hugging Face. Con <code>PHOTOSEARCH_FACES</code> y <code>faces.py</code> pasa lo mismo.</li>
   <li><strong>Prohibir internet</strong>. Con <code>HF_HUB_OFFLINE=1</code>, las bibliotecas de Hugging Face no intentan comprobar si hay versiones nuevas. Sin conexión no se quedan esperando, y con conexión no se envía nada.</li>
 </ol>
 <p>Las variables de entorno se leen <strong>al importar</strong> los módulos (<code>MODEL_DIR</code> en <code>embedder.py</code>), así que <code>prepare()</code> tiene que ejecutarse antes de importar la aplicación. Por eso las importaciones de <code>app.py</code>, <code>embedder.py</code> y <code>db.py</code> están dentro de las funciones y no arriba del todo.</p>
@@ -98,7 +99,7 @@ Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""<
 <p>El álbum guarda <code>data/</code> (la base de datos y las miniaturas) junto al <code>.exe</code>. Si alguien descomprime el zip en «Archivos de programa», Windows no le deja escribir ahí sin ser administrador. Al probarlo en Windows, la ventana decía:</p>
 <pre class="shell">No se ha podido abrir el álbum: [WinError 5] Acceso denegado: 'data'
 Pulsa Intro para cerrar esta ventana.</pre>
-<p>Es cierto, pero no dice qué hacer. Las líneas 31–37 lo comprueban al principio, antes de cargar el modelo: crean un fichero de prueba (<code>prueba-escritura.tmp</code>) y lo borran al momento. Si Windows no deja (<code>PermissionError</code>), lanzan un error con el texto de <code>NO_WRITE</code> (líneas 21–22), que dice dónde mover la carpeta:</p>
+<p>Es cierto, pero no dice qué hacer. Las líneas 32–38 lo comprueban al principio, antes de cargar el modelo: crean un fichero de prueba (<code>prueba-escritura.tmp</code>) y lo borran al momento. Si Windows no deja (<code>PermissionError</code>), lanzan un error con el texto de <code>NO_WRITE</code> (líneas 21–22), que dice dónde mover la carpeta:</p>
 <pre class="shell">No se ha podido abrir el álbum: esta carpeta no deja guardar archivos (pasa, por ejemplo, en «Archivos de programa»).
 Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo.
 Pulsa Intro para cerrar esta ventana.</pre>
@@ -115,8 +116,8 @@ Pulsa Intro para cerrar esta ventana.</pre>
 
 <h3>¿Ya está abierto? ¿El puerto está libre?</h3>
 <figure class="code">
-<figcaption>líneas 40–51</figcaption>
-<pre data-start="40"><code>def ours_running() -&gt; bool:
+<figcaption>líneas 41–52</figcaption>
+<pre data-start="41"><code>def ours_running() -&gt; bool:
     """¿Ya hay un álbum en marcha en el puerto? Pasa si se abre el ejecutable dos veces."""
     try:
         with urlopen(f"{URL}/api/tokens", timeout=2) as response:
@@ -137,8 +138,8 @@ def port_is_free() -&gt; bool:
 
 <h3>Abrir el navegador cuando esté listo</h3>
 <figure class="code">
-<figcaption>líneas 54–58</figcaption>
-<pre data-start="54"><code>def open_when_ready(server) -&gt; None:
+<figcaption>líneas 55–59</figcaption>
+<pre data-start="55"><code>def open_when_ready(server) -&gt; None:
     while not server.started:  # uvicorn lo pone a True cuando el modelo ya está cargado y escucha
         time.sleep(0.2)
     print(f"\nListo: {URL}\nPara apagar el álbum, cierra esta ventana.\n")
@@ -148,8 +149,8 @@ def port_is_free() -&gt; bool:
 
 <h3><code>serve()</code>: arrancar la web</h3>
 <figure class="code">
-<figcaption>líneas 61–79</figcaption>
-<pre data-start="61" data-hl="74-79"><code>def serve() -&gt; None:
+<figcaption>líneas 62–80</figcaption>
+<pre data-start="62" data-hl="75-80"><code>def serve() -&gt; None:
     if ours_running():
         print("El álbum ya estaba abierto: abro el navegador.")
         webbrowser.open(URL)
@@ -174,30 +175,35 @@ def port_is_free() -&gt; bool:
 
 <div class="box warn">
   <span class="label">Un fallo encontrado al escribir esta página</span>
-  <p>Si la web no consigue arrancar, por ejemplo porque falta el modelo, uvicorn no lanza una excepción normal: llama a <code>sys.exit(3)</code>. Eso es <code>SystemExit</code>, que no hereda de <code>Exception</code>, así que el <code>except</code> de <code>main()</code> no lo recogía y la ventana se cerraba de golpe, sin dejar leer el error. Las líneas 76–79 lo convierten en un <code>RuntimeError</code> con un mensaje en español. Se reprodujo antes de arreglarlo, con <code>PHOTOSEARCH_MODEL</code> apuntando a una carpeta que no existe (salía con código 3 y sin «Pulsa Intro»), y se comprobó después (ver <a href="comprobaciones.html">Cómo se ha comprobado</a>).</p>
+  <p>Si la web no consigue arrancar, por ejemplo porque falta el modelo, uvicorn no lanza una excepción normal: llama a <code>sys.exit(3)</code>. Eso es <code>SystemExit</code>, que no hereda de <code>Exception</code>, así que el <code>except</code> de <code>main()</code> no lo recogía y la ventana se cerraba de golpe, sin dejar leer el error. Las líneas 77–80 lo convierten en un <code>RuntimeError</code> con un mensaje en español. Se reprodujo antes de arreglarlo, con <code>PHOTOSEARCH_MODEL</code> apuntando a una carpeta que no existe (salía con código 3 y sin «Pulsa Intro»), y se comprobó después (ver <a href="comprobaciones.html">Cómo se ha comprobado</a>).</p>
 </div>
 
 <h3><code>check()</code>: una prueba de humo</h3>
 <figure class="code">
-<figcaption>líneas 82–99</figcaption>
-<pre data-start="82"><code>def check() -&gt; None:
+<figcaption>líneas 83–105</figcaption>
+<pre data-start="83"><code>def check() -&gt; None:
     """Lo que hace el script de empaquetado con el ejecutable recién hecho: todo funciona sin la web."""
     import tempfile
 
+    import numpy as np
     from PIL import Image
 
     from . import db as store
     from .embedder import VISION_TOKENS, Embedder
+    from .faces import CROP, TEMPLATE, FaceFinder
 
     embedder = Embedder()
     vector = embedder.embed_images([Image.new("RGB", (64, 48), "gray")])[0]
+    finder, gray = FaceFinder(), Image.new("RGB", (640, 480), "gray")
+    finder.find(gray)  # aquí no hay caras, así que AuraFace se prueba aparte, con un recorte gris
+    face = finder.embed(np.full((CROP, CROP, 3), 128, np.uint8), TEMPLATE)
     with tempfile.TemporaryDirectory() as folder:
         db = store.connect(Path(folder) / "prueba.db")  # carga sqlite-vec
         store.ensure_vectors(db, VISION_TOKENS)
         store.add_vector(db, VISION_TOKENS, store.add_photo(db, "fotos/gris.jpg", None, 4 / 3), vector)
         found = store.search(db, embedder.embed_query("una foto gris"), k=1)
         db.close()  # antes de borrar la carpeta: en Windows no se borra un fichero abierto
-    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec y búsqueda ({found[0]['score']:.3f})")</code></pre>
+    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec, búsqueda ({found[0]['score']:.3f}) y caras ({len(face)} números)")</code></pre>
 </figure>
 <p>Una <strong>prueba de humo</strong> no lo prueba todo: enciende el aparato y mira que no salga humo. Aquí, <code>build_exe.py</code> ejecuta el <code>.exe</code> recién hecho con <code>--comprobar</code> y esta función hace lo mínimo que toca todas las piezas que suelen fallar al empaquetar:</p>
 <ul>
@@ -206,12 +212,12 @@ def port_is_free() -&gt; bool:
   <li>guarda el vector y busca «una foto gris» (el texto y la búsqueda).</li>
 </ul>
 <p>Si PyInstaller se ha dejado algo, esto falla en el PC donde se genera, no en el de la familia. Así se encontró, en Linux, que faltaba la parte compilada de torchvision (ver <a href="build-exe.html"><code>build_exe.py</code></a>). La puntuación sale 0,723 con la GPU en Linux y en el procesador en Windows: el modelo da el mismo resultado en los dos.</p>
-<p>La línea 98 cierra la base de datos <em>antes</em> de salir del <code>with</code>: Windows no deja borrar un fichero abierto, y la carpeta temporal no se podría borrar.</p>
+<p>La línea 104 cierra la base de datos <em>antes</em> de salir del <code>with</code>: Windows no deja borrar un fichero abierto, y la carpeta temporal no se podría borrar.</p>
 
 <h3><code>main()</code>: que nunca se cierre sin avisar</h3>
 <figure class="code">
-<figcaption>líneas 102–114</figcaption>
-<pre data-start="102" data-hl="106-110"><code>def main() -&gt; None:
+<figcaption>líneas 108–120</figcaption>
+<pre data-start="108" data-hl="112-116"><code>def main() -&gt; None:
     try:
         prepare()  # dentro: en una carpeta sin permiso de escritura, avisa con NO_WRITE
         check() if "--comprobar" in sys.argv else serve()
@@ -232,7 +238,7 @@ if __name__ == "__main__":
 <h2>Pruébalo</h2>
 <p>No hace falta Windows: el lanzador funciona igual desde el proyecto, solo que sin las partes de <code>sys.frozen</code>.</p>
 <pre class="shell">uv run python -m photosearch.launcher --comprobar
-# Comprobación correcta: modelo en cuda, sqlite-vec y búsqueda (0.723)
+# Comprobación correcta: modelo en cuda, sqlite-vec, búsqueda (0.723) y caras (512 números)
 
 PHOTOSEARCH_MODEL=/no/existe uv run python -m photosearch.launcher
 # Cargando el álbum de fotos… La primera vez puede tardar un minuto.

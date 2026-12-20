@@ -128,6 +128,14 @@ print(summary["stopped"], summary["vectors"])  # True, y el índice nuevo de 280
 <p>El truco es usar la función de progreso, que el código ya tenía para la barra de la web, para parar en un punto exacto y repetible.</p>
 <p>Algunos fallos solo aparecen con fotos reales: una foto de la colección del usuario estaba cortada (le faltaban 4 filas de píxeles) y se saltaba en cada actualización. Se reprodujo con esa foto, sin publicarla, y se arregló con <code>ImageFile.LOAD_TRUNCATED_IMAGES</code>.</p>
 
+<h3>Las caras</h3>
+<ul>
+  <li><strong>Los mismos vectores que en la comparación.</strong> Los modelos se eligieron enderezando las caras con OpenCV; <code>faces.py</code> lo hace con su propio código. Se calcularon las caras de las fotos de ejemplo de las dos formas: parecido mínimo, 1,00000.</li>
+  <li><strong>Parar, seguir, mover y borrar.</strong> Con fotos de ejemplo en una carpeta temporal: se para en la tercera foto y sigue en la cuarta; una foto movida y con otro nombre conserva su id, sus caras y sus nombres; una borrada no deja vectores sueltos.</li>
+  <li><strong>Escribir mientras se indexa.</strong> Un hilo indexa y busca caras, y otro cambia un nombre cada 30 milisegundos: 197 escrituras, ningún bloqueo.</li>
+  <li><strong>El ejecutable.</strong> Un ensayo en Linux, antes de seguir, para saber pronto si OpenCV entra bien con PyInstaller.</li>
+</ul>
+
 <h2>4. Medir: velocidad y calidad</h2>
 <p>Las decisiones de este proyecto se tomaron con números, no a ojo: cuántos tokens usar, qué tamaño de lote o hasta cuántas fotos aguanta la búsqueda exacta. Las medidas y sus resultados están en <a href="conceptos.html">Conceptos, §11 y §12</a>. Aquí, cómo se hicieron:</p>
 <ul>

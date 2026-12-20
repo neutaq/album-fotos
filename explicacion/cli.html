@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/cli.py · 75 líneas</p>
+<p class="crumb">src/photosearch/cli.py · 78 líneas</p>
 <h1><code>cli.py</code></h1>
 <p class="lede">La puerta de entrada. Define el comando <code>photosearch</code> y sus tres subcomandos: <code>try</code> para experimentar con el modelo, <code>index</code> para indexar y <code>serve</code> para arrancar la web. Los dos primeros aceptan <code>--tokens</code> para elegir con cuánto detalle se miran las fotos.</p>
 <ul class="tags"><li>argparse</li><li>subcomandos</li><li>importaciones perezosas</li><li>tokens por imagen</li></ul>
@@ -88,12 +88,14 @@ $ uv run photosearch try --tokens 1120 "un perro" fotos/unsplash-129.jpg fotos/u
 
 <h3><code>index</code> y <code>serve</code></h3>
 <figure class="code">
-<figcaption>líneas 36–51</figcaption>
+<figcaption>líneas 36–53</figcaption>
 <pre data-start="36" data-hl="40"><code>def cmd_index(args: argparse.Namespace) -&gt; None:
-    from .indexer import index_folder
+    from .indexer import index_folder, scan_faces
 
     try:
         index_folder(Path(args.folder), Path(args.data), tokens=args.tokens)
+        if not args.no_faces:
+            scan_faces(Path(args.data))
     except (FileNotFoundError, ValueError) as error:  # carpeta que no existe o fuera de la de trabajo, o tokens no válidos
         raise SystemExit(error)
 
@@ -107,7 +109,7 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     uvicorn.run("photosearch.app:app", host="127.0.0.1", port=args.port)</code></pre>
 </figure>
 <p>Fíjate en que las importaciones están <strong>dentro</strong> de cada función. Se llama <em>importación perezosa</em>: importar PyTorch y sentence-transformers tarda varios segundos, y así <code>photosearch --help</code> responde al instante.</p>
-<p><code>cmd_index</code> pasa <code>--tokens</code> tal cual a <code>index_folder</code>, que hace lo mismo que el botón «Actualizar fotos» de la web: pone al día todos los índices que ya existen y, si se pide uno nuevo, también lo calcula. Sin <code>--tokens</code> llega <code>None</code>, «solo poner al día».</p>
+<p><code>cmd_index</code> pasa <code>--tokens</code> tal cual a <code>index_folder</code>, que hace lo mismo que el botón «Actualizar fotos» de la web: pone al día todos los índices que ya existen y, si se pide uno nuevo, también lo calcula. Sin <code>--tokens</code> llega <code>None</code>, «solo poner al día». Después busca las caras de las fotos nuevas con <code>scan_faces()</code>; <code>--no-faces</code> lo evita.</p>
 <p>Además, traduce los errores de <code>index_folder</code> (la carpeta no existe, está fuera de la de trabajo o el modelo no admite esos tokens) en <code>SystemExit</code>: el programa termina con el mensaje y sin el volcado de error. <code>index_folder</code> no hace esto por sí misma porque también la usa el servidor web, que debe responder con un error HTTP en vez de cerrarse.</p>
 <div class="box tip">
   <span class="label">En la terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> es una pausa</span>
@@ -117,8 +119,8 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
 
 <h3>Definir los comandos</h3>
 <figure class="code">
-<figcaption>líneas 54–75</figcaption>
-<pre data-start="54" data-hl="62,67"><code>def main() -&gt; None:
+<figcaption>líneas 56–78</figcaption>
+<pre data-start="56" data-hl="64,69"><code>def main() -&gt; None:
     parser = argparse.ArgumentParser(prog="photosearch")
     parser.add_argument("--data", default="data", help="carpeta del índice y las miniaturas")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -132,6 +134,7 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     index_cmd = commands.add_parser("index", help="indexa una carpeta de fotos")
     index_cmd.add_argument("folder", nargs="?", default="fotos", help="por defecto, fotos")
     index_cmd.add_argument("--tokens", type=int, help=f"{TOKENS_HELP}; además de poner al día los que ya hay")
+    index_cmd.add_argument("--no-faces", action="store_true", help="no buscar caras")
     index_cmd.set_defaults(func=cmd_index)
 
     serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8001")

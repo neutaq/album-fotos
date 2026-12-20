@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/app.js · 708 líneas</p>
+<p class="crumb">src/photosearch/static/app.js · 727 líneas</p>
 <h1><code>static/app.js</code></h1>
 <p class="lede">La lógica del navegador, en JavaScript sin frameworks. Llama a la API, pinta la rejilla, abre el visor a pantalla completa (con flechas, teclado, rueda, zoom y gestos) gestiona la búsqueda mientras escribes y el arrastrar y soltar, elige en qué índice de tokens se busca y sigue (y detiene) los trabajos largos del servidor.</p>
 <ul class="tags"><li>fetch</li><li>debounce</li><li>condiciones de carrera</li><li>drag &amp; drop</li><li>FormData</li><li>&lt;details&gt;</li><li>recursividad</li><li>paginación</li><li>IntersectionObserver</li><li>umbral de parecido</li><li>sondeo (polling)</li><li>estimar tiempos</li><li>promesas y &lt;dialog&gt;</li></ul>
@@ -691,8 +691,8 @@ async function loadTree() {
 
 <h3>Actualizar fotos y calcular índices: el aviso con «Detener»</h3>
 <figure class="code">
-<figcaption>líneas 468–561</figcaption>
-<pre data-start="468" data-hl="473,478-483,486-490,500-501,505-507,509,512,515,518-519,525,528-533,552,558-561"><code>// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
+<figcaption>líneas 468–580</figcaption>
+<pre data-start="468" data-hl="473,478-483,486-490,507-508,520-522,524,527,530,533-534,540,543-548,571,577-580"><code>// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
 const refresh = $("#refresh");
 const job = $("#job");
 const progress = $("#progress");
@@ -722,12 +722,27 @@ async function followRefresh() {
   stopButton.disabled = false;
   job.hidden = false;
   let since = null;
+  const summary = ({ added, removed, moved, total }) =&gt;
+    [plural(added, "nueva"), plural(removed, "quitada"), ...(moved ? [plural(moved, "movida")] : []), plural(total, "foto")].join(" · ");
+  const showChanges = () =&gt; {
+    query.value = "";
+    return Promise.all([showLatest(), loadTree()]);
+  };
   try {
     let data = await refreshState();
+    let faces = data.phase === "faces"; // ya estaba buscando caras al abrir la página
     const computing = data.computing; // un índice nuevo, o null si solo se ponen al día los que hay
     $("#job-title").textContent = computing ? `Calculando el índice de ${computing} tokens` : "Actualizando fotos";
     while (data.running) {
-      if (tokenInfo.device) $("#job-device").textContent = `Con ${deviceText()}`; // puede llegar después de empezar
+      if (data.phase === "faces" &amp;&amp; !faces) {
+        faces = true;
+        since = null; // otra cuenta: el ritmo de las caras no es el de los vectores
+        await Promise.all([showChanges(), loadTokens()]); // las fotos ya están al día: se enseñan sin esperar a las caras
+        status.textContent = summary(data.result);
+      }
+      if (faces) $("#job-title").textContent = "Buscando caras";
+      if (faces) $("#job-device").textContent = "Con el procesador, en segundo plano: puedes seguir usando el álbum";
+      else if (tokenInfo.device) $("#job-device").textContent = `Con ${deviceText()}`; // puede llegar después de empezar
       if (computing) tokenLabel(computing).textContent = "calculando…";
       if (data.stopping) {
         stopButton.disabled = true;
@@ -736,11 +751,11 @@ async function followRefresh() {
         since ??= performance.now() - 1; // desde el primer avance: así no cuenta el tiempo de buscar cambios
         progress.max = data.total;
         progress.value = data.done;
-        const unit = computing ? " fotos" : ""; // al actualizar cuenta vectores: cada foto nueva, uno por índice
+        const unit = computing || faces ? " fotos" : ""; // al actualizar cuenta vectores: cada foto nueva, uno por índice
         $("#job-text").textContent = `${number(data.done)} de ${number(data.total)}${unit}${remaining(data.done, data.total, since)}`;
       } else {
         progress.removeAttribute("value"); // sin valor, la barra no indica cuánto falta
-        $("#job-text").textContent = "Buscando cambios…";
+        $("#job-text").textContent = faces ? "Preparando… (la primera vez se descarga el modelo, 260 MB)" : "Buscando cambios…";
       }
       await wait(500);
       data = await refreshState();
@@ -750,18 +765,22 @@ async function followRefresh() {
       status.textContent = data.error;
       return;
     }
-    const { added, removed, total, stopped } = data.result;
-    const changes = `${plural(added, "nueva")} · ${plural(removed, "quitada")} · ${plural(total, "foto")}`;
+    const { total, stopped } = data.result;
+    const changes = summary(data.result);
     if (computing &amp;&amp; !stopped) {
       setTokens(computing); // el índice recién calculado pasa a ser el elegido
       if (advanced &amp;&amp; again) return again(); // con la búsqueda que había (en el normal se sigue buscando en el de partida)
       status.textContent = `Índice de ${computing} tokens calculado · ${plural(total, "foto")}`;
     } else if (computing) {
       status.textContent = `Cálculo del índice de ${computing} tokens detenido: no se ha guardado`;
+    } else if (data.result.faces_error) {
+      status.textContent = `${changes} · No se han podido buscar las caras: ${data.result.faces_error}`;
     } else {
-      query.value = "";
-      await Promise.all([showLatest(), loadTree()]);
-      status.textContent = stopped ? `Actualización detenida · ${changes}` : changes;
+      if (!faces) await showChanges(); // si ha habido caras, ya se enseñaron: no se toca lo que se esté mirando
+      const found = data.result.faces;
+      if (stopped) status.textContent = `Actualización detenida · ${changes}`;
+      else if (found?.stopped) status.textContent = "Búsqueda de caras detenida: seguirá donde estaba al volver a actualizar";
+      else status.textContent = found ? `${changes} · ${plural(found.total, "cara")}` : changes;
     }
   } catch {
     status.textContent = "No se ha podido actualizar";
@@ -789,36 +808,37 @@ stopButton.onclick = () =&gt; {
 </figure>
 <p>Lo mismo sirve para dos cosas: el botón «Actualizar fotos» (poner al día los índices que ya hay) y calcular un índice nuevo al elegir unos tokens sin calcular. En los dos casos, el servidor trabaja en segundo plano y la web enseña el aviso <code>#job</code> abajo a la derecha, con la barra, el tiempo restante y «Detener».</p>
 <ul>
-  <li><strong>Dos pasos.</strong> <code>startRefresh()</code> (líneas 549–554) hace el <code>POST /api/refresh</code>, con <code>?tokens=</code> si hay que calcular un índice nuevo, o con <code>?all_indexes=false</code> en el modo normal, que solo pone al día el índice de partida; el servidor responde al momento. Después, <code>followRefresh()</code> pregunta con <code>GET /api/refresh</code> cada medio segundo cómo va. Esta técnica se llama <strong>sondeo</strong> (<em>polling</em>). Si el <code>POST</code> responde <strong>409</strong> (ya había algo en marcha, quizá desde otra pestaña), no es un error: se sigue eso mismo. <code>.catch(() =&gt; null)</code> convierte un fallo de red en <code>null</code>, y <code>response?.ok</code> no falla con <code>null</code> gracias al encadenamiento opcional.</li>
+  <li><strong>Dos pasos.</strong> <code>startRefresh()</code> (líneas 568–573) hace el <code>POST /api/refresh</code>, con <code>?tokens=</code> si hay que calcular un índice nuevo, o con <code>?all_indexes=false</code> en el modo normal, que solo pone al día el índice de partida; el servidor responde al momento. Después, <code>followRefresh()</code> pregunta con <code>GET /api/refresh</code> cada medio segundo cómo va. Esta técnica se llama <strong>sondeo</strong> (<em>polling</em>). Si el <code>POST</code> responde <strong>409</strong> (ya había algo en marcha, quizá desde otra pestaña), no es un error: se sigue eso mismo. <code>.catch(() =&gt; null)</code> convierte un fallo de red en <code>null</code>, y <code>response?.ok</code> no falla con <code>null</code> gracias al encadenamiento opcional.</li>
   <li><code>wait(ms)</code> (línea 473) convierte <code>setTimeout</code> en una promesa, para poder escribir <code>await wait(500)</code> dentro de un bucle. Es el «dormir» de JavaScript: no bloquea la página, que sigue respondiendo mientras espera.</li>
   <li><strong><code>working</code></strong> dice si hay un trabajo en marcha. Lo consulta el selector de tokens para no lanzar un segundo cálculo encima del primero.</li>
-  <li>Líneas 500–501: <code>computing</code> dice si se está calculando un índice nuevo (lo responde el servidor) y cambia el título: «Calculando el índice de 280 tokens» o «Actualizando fotos». Mientras dure, la etiqueta de ese botón de tokens dice «calculando…» (línea 504).</li>
-  <li><strong>Dentro del bucle</strong> (líneas 502–520), tres casos:
+  <li>Líneas 507–508: <code>computing</code> dice si se está calculando un índice nuevo (lo responde el servidor) y cambia el título: «Calculando el índice de 280 tokens» o «Actualizando fotos». Mientras dure, la etiqueta de ese botón de tokens dice «calculando…» (línea 519).</li>
+  <li><strong>Dentro del bucle</strong> (líneas 509–535), tres casos:
     <ul>
       <li>se ha pedido parar (<code>stopping</code>): se desactiva «Detener» y se avisa de que está terminando lo que tiene a medias;</li>
-      <li>el servidor ya sabe cuánto trabajo hay (<code>total</code>): se ponen <code>max</code> y <code>value</code> en la barra y el texto «48 de 400 fotos · tiempo restante: unos 3 minutos». Cuando solo se ponen al día los índices, se cuentan <em>vectores</em> y no fotos (una foto nueva con dos índices son dos), por eso la línea 512 solo añade «fotos» al calcular un índice;</li>
+      <li>el servidor ya sabe cuánto trabajo hay (<code>total</code>): se ponen <code>max</code> y <code>value</code> en la barra y el texto «48 de 400 fotos · tiempo restante: unos 3 minutos». Cuando solo se ponen al día los índices, se cuentan <em>vectores</em> y no fotos (una foto nueva con dos índices son dos), por eso la línea 527 solo añade «fotos» al calcular un índice;</li>
       <li>todavía no lo sabe, porque está buscando cambios: se quita <code>value</code> para que la barra indique «trabajando, sin saber cuánto falta».</li>
     </ul>
   </li>
-  <li><strong>Al terminar</strong> (<code>running</code> es <code>false</code>), la línea 525 vuelve a pedir <code>/api/tokens</code> para que cada botón diga cuántas fotos tiene ahora su índice y a qué velocidad se calculó. Va <em>antes</em> de mirar si hubo un error: un cálculo que falla a mitad deja el índice a medias, y el botón tiene que decirlo («1200 de 2096 fotos») en vez de quedarse en «calculando…». Este orden se cambió al revisar el código para este manual (<a href="comprobaciones.html">Cómo se ha comprobado</a>). Después, según cómo acabó:
+  <li><strong>De las fotos a las caras</strong>: cuando <code>phase</code> pasa a <code>"faces"</code>, se recargan ya las recientes, el árbol y los tokens, cambia el título a «Buscando caras» y se vuelve a contar el tiempo restante, porque el ritmo es otro. Al acabar las caras no se toca la rejilla: puede que estés en mitad de una búsqueda.</li>
+  <li><strong>Al terminar</strong> (<code>running</code> es <code>false</code>), la línea 540 vuelve a pedir <code>/api/tokens</code> para que cada botón diga cuántas fotos tiene ahora su índice y a qué velocidad se calculó. Va <em>antes</em> de mirar si hubo un error: un cálculo que falla a mitad deja el índice a medias, y el botón tiene que decirlo («1200 de 2096 fotos») en vez de quedarse en «calculando…». Este orden se cambió al revisar el código para este manual (<a href="comprobaciones.html">Cómo se ha comprobado</a>). Después, según cómo acabó:
     <ul>
       <li>índice nuevo calculado: pasa a ser el elegido y, si había una búsqueda, se repite en él con <code>again()</code>. Solo en el modo avanzado: si mientras tanto has salido al normal, se queda apuntado como elegido, pero se sigue buscando en el de partida;</li>
       <li>índice nuevo detenido: «Cálculo del índice de 280 tokens detenido: no se ha guardado»;</li>
       <li>actualización normal: se recargan a la vez las recientes y el árbol (puede haber carpetas nuevas o vacías) y se escribe el resumen. <code>Promise.all([…])</code> espera a que terminen las dos cosas, que van en paralelo.</li>
     </ul>
-    <code>const { added, removed, total, stopped } = data.result</code> es <strong>desestructuración</strong>: crea cuatro variables con esas claves del objeto.</li>
+    <code>const { total, stopped } = data.result</code> es <strong>desestructuración</strong>: crea dos variables con esas claves del objeto.</li>
   <li><code>finally</code> vuelve a activar el botón y oculta el aviso pase lo que pase, también tras los <code>return</code>.</li>
-  <li><strong>«Detener»</strong> (líneas 558–561) solo hace el <code>POST /api/refresh/stop</code> y desactiva el botón para no pulsarlo dos veces. No espera la respuesta ni toca el aviso: <code>followRefresh()</code> se enterará en su siguiente consulta, cuando el servidor diga <code>stopping</code> y, al acabar, <code>stopped</code>. Así hay un solo sitio que decide qué se ve.</li>
+  <li><strong>«Detener»</strong> (líneas 577–580) solo hace el <code>POST /api/refresh/stop</code> y desactiva el botón para no pulsarlo dos veces. No espera la respuesta ni toca el aviso: <code>followRefresh()</code> se enterará en su siguiente consulta, cuando el servidor diga <code>stopping</code> y, al acabar, <code>stopped</code>. Así hay un solo sitio que decide qué se ve.</li>
 </ul>
 <div class="box ai">
   <span class="label">Concepto de IA · cuánto falta</span>
-  <p><code>remaining()</code> (líneas 486–490) estima el tiempo restante con una regla de tres: si en <code>seconds</code> segundos se han hecho <code>done</code>, lo que falta tardará <code>(total − done) · seconds / done</code>. Los primeros segundos no dice nada, porque el ritmo aún no es fiable: el primer lote incluye preparar la GPU para ese tamaño de imagen y va más lento (lo mismo que hace <code>index_folder()</code> al medir la velocidad, <a href="conceptos.html#velocidad">Conceptos, §11</a>). Y empieza a contar desde el primer avance (línea 509), no desde que se pulsó el botón, para no sumar el rato en que el servidor buscaba fotos nuevas. <code>duration()</code> (líneas 478–483) lo dice como una persona: «un minuto o menos», «unos 12 minutos», «unas 3 horas», sin falsa precisión.</p>
+  <p><code>remaining()</code> (líneas 486–490) estima el tiempo restante con una regla de tres: si en <code>seconds</code> segundos se han hecho <code>done</code>, lo que falta tardará <code>(total − done) · seconds / done</code>. Los primeros segundos no dice nada, porque el ritmo aún no es fiable: el primer lote incluye preparar la GPU para ese tamaño de imagen y va más lento (lo mismo que hace <code>index_folder()</code> al medir la velocidad, <a href="conceptos.html#velocidad">Conceptos, §11</a>). Y empieza a contar desde el primer avance (línea 524), no desde que se pulsó el botón, para no sumar el rato en que el servidor buscaba fotos nuevas. <code>duration()</code> (líneas 478–483) lo dice como una persona: «un minuto o menos», «unos 12 minutos», «unas 3 horas», sin falsa precisión.</p>
 </div>
 
 <h3>Preferencias, puntuaciones y tema</h3>
 <figure class="code">
-<figcaption>líneas 563–594</figcaption>
-<pre data-start="563" data-hl="564-568,569-575,579-581,584,589-591"><code>// Preferencias de quien mira: se guardan en el navegador. Si no se puede (modo privado), se olvidan al cerrar
+<figcaption>líneas 582–613</figcaption>
+<pre data-start="582" data-hl="583-587,588-594,598-600,603,608-610"><code>// Preferencias de quien mira: se guardan en el navegador. Si no se puede (modo privado), se olvidan al cerrar
 function remember(key, value) {
   try {
     value ? localStorage.setItem(key, value) : localStorage.removeItem(key);
@@ -852,15 +872,15 @@ for (const button of themes) button.onclick = () =&gt; setTheme(button.dataset.v
 setTheme(document.documentElement.dataset.theme || "");</code></pre>
 </figure>
 <ul>
-  <li><strong>Preferencias</strong> (líneas 563–575): las puntuaciones, el tema y los tokens elegidos se recuerdan en el navegador con <code>localStorage</code>, un almacén de textos por web que sobrevive a cerrar la pestaña. <code>remember</code> guarda un valor (o lo borra si es vacío) y <code>recall</code> lo lee. Las dos van dentro de <code>try</code>/<code>catch</code> porque <code>localStorage</code> puede lanzar una excepción, por ejemplo en algunos modos privados; entonces simplemente no se recuerda nada y la web sigue funcionando.</li>
-  <li><strong>Puntuaciones</strong> (líneas 577–584): un botón que se queda pulsado. <code>aria-pressed</code> dice a los lectores de pantalla si está activo, y el CSS lo usa también para pintarlo de otro color. <code>showScores</code> pone o quita una clase en <code>&lt;body&gt;</code> y el CSS hace el resto. <code>classList.toggle(clase, condición)</code> la pone si la condición es verdadera y la quita si es falsa. Al abrir la página, la línea 584 recupera lo que elegiste la última vez. Antes era una casilla, y Firefox la restauraba al recargar sin avisar; con el valor guardado a mano ese problema desaparece.</li>
-  <li><strong>Tema</strong> (líneas 586–594): tres botones, «Claro», «Oscuro» y «Auto». <code>setTheme</code> escribe el valor en el atributo <code>data-theme</code> de <code>&lt;html&gt;</code> (<code>dataset.theme</code>), marca el botón elegido con <code>aria-checked</code> y lo recuerda. Con «Auto» el valor es <code>""</code> y se siguen los colores del sistema. Todo el cambio de colores lo hace <a href="static-style.html"><code>style.css</code></a> mirando ese atributo. El tema guardado se aplica antes, en un <code>&lt;script&gt;</code> de <code>&lt;head&gt;</code> (lo verás en <a href="static-index.html"><code>index.html</code></a>); aquí solo se marca el botón que toca.</li>
+  <li><strong>Preferencias</strong> (líneas 582–594): las puntuaciones, el tema y los tokens elegidos se recuerdan en el navegador con <code>localStorage</code>, un almacén de textos por web que sobrevive a cerrar la pestaña. <code>remember</code> guarda un valor (o lo borra si es vacío) y <code>recall</code> lo lee. Las dos van dentro de <code>try</code>/<code>catch</code> porque <code>localStorage</code> puede lanzar una excepción, por ejemplo en algunos modos privados; entonces simplemente no se recuerda nada y la web sigue funcionando.</li>
+  <li><strong>Puntuaciones</strong> (líneas 596–603): un botón que se queda pulsado. <code>aria-pressed</code> dice a los lectores de pantalla si está activo, y el CSS lo usa también para pintarlo de otro color. <code>showScores</code> pone o quita una clase en <code>&lt;body&gt;</code> y el CSS hace el resto. <code>classList.toggle(clase, condición)</code> la pone si la condición es verdadera y la quita si es falsa. Al abrir la página, la línea 603 recupera lo que elegiste la última vez. Antes era una casilla, y Firefox la restauraba al recargar sin avisar; con el valor guardado a mano ese problema desaparece.</li>
+  <li><strong>Tema</strong> (líneas 605–613): tres botones, «Claro», «Oscuro» y «Auto». <code>setTheme</code> escribe el valor en el atributo <code>data-theme</code> de <code>&lt;html&gt;</code> (<code>dataset.theme</code>), marca el botón elegido con <code>aria-checked</code> y lo recuerda. Con «Auto» el valor es <code>""</code> y se siguen los colores del sistema. Todo el cambio de colores lo hace <a href="static-style.html"><code>style.css</code></a> mirando ese atributo. El tema guardado se aplica antes, en un <code>&lt;script&gt;</code> de <code>&lt;head&gt;</code> (lo verás en <a href="static-index.html"><code>index.html</code></a>); aquí solo se marca el botón que toca.</li>
 </ul>
 
 <h3>El selector de tokens</h3>
 <figure class="code">
-<figcaption>líneas 596–679</figcaption>
-<pre data-start="596" data-hl="599,604-613,623-626,628-633,637-642,644-658,661-671,676-679"><code>// Tokens por imagen: cada opción tiene su índice. Uno sin calcular se calcula al elegirlo, si se confirma
+<figcaption>líneas 615–698</figcaption>
+<pre data-start="615" data-hl="618,623-632,642-645,647-652,656-661,663-677,680-690,695-698"><code>// Tokens por imagen: cada opción tiene su índice. Uno sin calcular se calcula al elegirlo, si se confirma
 const tokenButtons = document.querySelectorAll("#tokens button");
 const compute = $("#compute");
 let tokenInfo = { options: [], total: 0, default: 70, device: null, device_name: null }; // lo rellena loadTokens()
@@ -947,23 +967,23 @@ loadTokens().then(() =&gt; {
 </figure>
 <p>Cada número de tokens tiene su propio índice en la base de datos (<a href="conceptos.html#tokens">Conceptos, §7</a>). Elegir uno calculado cambia en cuál se busca; elegir uno sin calcular propone calcularlo, porque puede tardar de un minuto a varias horas.</p>
 <ul>
-  <li><strong><code>tokenInfo</code></strong> (línea 599) guarda lo último que respondió <code>/api/tokens</code>: para cada opción, si está calculada, cuántas fotos tiene y a qué velocidad se calculó en este ordenador; cuántas fotos hay en total y con qué se calcula (<code>device</code>). Empieza con una lista vacía hasta que llega la respuesta.</li>
-  <li><strong><code>loadTokens</code></strong> (líneas 604–613) la pide y rellena el <code>&lt;small&gt;</code> de cada botón: «2096 fotos · 89,6 fotos/s», «1200 de 2096 fotos» si el índice está a medias, o «sin calcular». El <code>title</code> repite lo mismo, porque en pantallas medianas el CSS oculta la línea pequeña. La línea 607 usa desestructuración con <strong>renombrado</strong>: <code>{ tokens: value }</code> saca la clave <code>tokens</code> pero la llama <code>value</code>, porque <code>tokens</code> ya es la variable global con el índice elegido.</li>
-  <li><strong><code>deviceText</code></strong> (líneas 616–620) traduce <code>"cuda"</code>, <code>"mps"</code> o <code>"cpu"</code> a algo que se entiende: «la tarjeta gráfica (NVIDIA GeForce RTX 5070 Ti)», «la tarjeta gráfica del Mac» o «el procesador».</li>
-  <li><strong><code>setTokens</code></strong> (líneas 628–633) cambia el índice elegido (<code>chosenTokens</code>), marca su botón y lo recuerda. El índice en el que se busca (<code>tokens</code>) solo cambia en el modo avanzado; en el normal se queda en el de partida. Si es el de partida (70), borra lo guardado en vez de guardarlo: así, si algún día cambiara el valor por defecto, quien nunca eligió nada recibiría el nuevo.</li>
+  <li><strong><code>tokenInfo</code></strong> (línea 618) guarda lo último que respondió <code>/api/tokens</code>: para cada opción, si está calculada, cuántas fotos tiene y a qué velocidad se calculó en este ordenador; cuántas fotos hay en total y con qué se calcula (<code>device</code>). Empieza con una lista vacía hasta que llega la respuesta.</li>
+  <li><strong><code>loadTokens</code></strong> (líneas 623–632) la pide y rellena el <code>&lt;small&gt;</code> de cada botón: «2096 fotos · 89,6 fotos/s», «1200 de 2096 fotos» si el índice está a medias, o «sin calcular». El <code>title</code> repite lo mismo, porque en pantallas medianas el CSS oculta la línea pequeña. La línea 626 usa desestructuración con <strong>renombrado</strong>: <code>{ tokens: value }</code> saca la clave <code>tokens</code> pero la llama <code>value</code>, porque <code>tokens</code> ya es la variable global con el índice elegido.</li>
+  <li><strong><code>deviceText</code></strong> (líneas 635–639) traduce <code>"cuda"</code>, <code>"mps"</code> o <code>"cpu"</code> a algo que se entiende: «la tarjeta gráfica (NVIDIA GeForce RTX 5070 Ti)», «la tarjeta gráfica del Mac» o «el procesador».</li>
+  <li><strong><code>setTokens</code></strong> (líneas 647–652) cambia el índice elegido (<code>chosenTokens</code>), marca su botón y lo recuerda. El índice en el que se busca (<code>tokens</code>) solo cambia en el modo avanzado; en el normal se queda en el de partida. Si es el de partida (70), borra lo guardado en vez de guardarlo: así, si algún día cambiara el valor por defecto, quien nunca eligió nada recibiría el nuevo.</li>
 </ul>
-<p><strong>Estimar cuánto tardará</strong> (líneas 637–642). Si ese índice ya tiene una velocidad medida en este ordenador (porque se calculó antes, se borró y se vuelve a pedir), se usa tal cual. Si no, se parte de la de otro índice y se ajusta: medido en la GPU y en el procesador, con el doble de tokens va unas 2,4 veces más lento, que es 2 elevado a 1,25. Por eso la línea 640 hace <code>per_second · (tokens_conocidos / tokens_nuevos) ** 1,25</code>. Con 89,6 fotos/s medidas para 70, el de 280 saldría a 89,6 · (70 / 280)<sup>1,25</sup> ≈ 15,8 fotos/s (medido: unas 22). Es una estimación, y el diálogo lo dice: «(aproximado)». Si aún no hay ninguna velocidad medida, no se inventa: devuelve <code>null</code> y el diálogo no da tiempo.</p>
+<p><strong>Estimar cuánto tardará</strong> (líneas 656–661). Si ese índice ya tiene una velocidad medida en este ordenador (porque se calculó antes, se borró y se vuelve a pedir), se usa tal cual. Si no, se parte de la de otro índice y se ajusta: medido en la GPU y en el procesador, con el doble de tokens va unas 2,4 veces más lento, que es 2 elevado a 1,25. Por eso la línea 659 hace <code>per_second · (tokens_conocidos / tokens_nuevos) ** 1,25</code>. Con 89,6 fotos/s medidas para 70, el de 280 saldría a 89,6 · (70 / 280)<sup>1,25</sup> ≈ 15,8 fotos/s (medido: unas 22). Es una estimación, y el diálogo lo dice: «(aproximado)». Si aún no hay ninguna velocidad medida, no se inventa: devuelve <code>null</code> y el diálogo no da tiempo.</p>
 <ul>
-  <li><strong><code>askCompute</code></strong> (líneas 644–658) rellena el diálogo <code>#compute</code> y lo abre. El aviso ámbar aparece si va con el procesador («unas 65 veces más lento») o si tardará más de media hora; si no hay estimación, se avisa solo cuando va con el procesador.</li>
-  <li>La línea 657 convierte el diálogo en una <strong>promesa</strong>: se resuelve cuando el diálogo se cierra, con <code>true</code> si se pulsó «Calcular». Así, quien lo llama puede escribir <code>if (!(await askCompute(value))) return;</code>, como si preguntar fuera una función normal que devuelve sí o no. <code>{ once: true }</code> quita el escuchador después de usarlo, para que no se acumulen uno por cada vez que se abre. Y la línea 655 vacía <code>returnValue</code> antes de abrir: si se cierra con <kbd>Esc</kbd>, se queda vacío y cuenta como «Cancelar», aunque la vez anterior se hubiera pulsado «Calcular».</li>
-  <li><strong><code>chooseTokens</code></strong> (líneas 660–672) es lo que hace cada botón:
+  <li><strong><code>askCompute</code></strong> (líneas 663–677) rellena el diálogo <code>#compute</code> y lo abre. El aviso ámbar aparece si va con el procesador («unas 65 veces más lento») o si tardará más de media hora; si no hay estimación, se avisa solo cuando va con el procesador.</li>
+  <li>La línea 676 convierte el diálogo en una <strong>promesa</strong>: se resuelve cuando el diálogo se cierra, con <code>true</code> si se pulsó «Calcular». Así, quien lo llama puede escribir <code>if (!(await askCompute(value))) return;</code>, como si preguntar fuera una función normal que devuelve sí o no. <code>{ once: true }</code> quita el escuchador después de usarlo, para que no se acumulen uno por cada vez que se abre. Y la línea 674 vacía <code>returnValue</code> antes de abrir: si se cierra con <kbd>Esc</kbd>, se queda vacío y cuenta como «Cancelar», aunque la vez anterior se hubiera pulsado «Calcular».</li>
+  <li><strong><code>chooseTokens</code></strong> (líneas 679–691) es lo que hace cada botón:
     <ul>
       <li>si aún no ha llegado <code>/api/tokens</code>, no se sabe qué hay calculado y no hace nada (antes, pulsar en ese instante daba un error de JavaScript; también se arregló al revisar el código para este manual);</li>
       <li>si el índice está calculado, lo elige y repite la búsqueda en curso con <code>again?.()</code>: el <code>?.</code> llama a la función solo si existe;</li>
       <li>si no lo está, y no hay otro trabajo en marcha, pregunta con el diálogo y, si se confirma, lanza el cálculo. Mientras se calcula, se sigue buscando en el índice que había; al terminar, <code>followRefresh()</code> pasa al nuevo.</li>
     </ul>
   </li>
-  <li><strong>Al abrir</strong> (líneas 676–679): se recupera la opción guardada, pero solo si su índice sigue existiendo; si no (por ejemplo, la base de datos es otra), se usa la de partida.</li>
+  <li><strong>Al abrir</strong> (líneas 695–698): se recupera la opción guardada, pero solo si su índice sigue existiendo; si no (por ejemplo, la base de datos es otra), se usa la de partida.</li>
 </ul>
 <div class="box ai">
   <span class="label">Concepto de IA · cambiar de índice es cambiar de escala</span>
@@ -972,8 +992,8 @@ loadTokens().then(() =&gt; {
 
 <h3>El modo avanzado</h3>
 <figure class="code">
-<figcaption>líneas 681–701</figcaption>
-<pre data-start="681" data-hl="687,689-690,691-694,697-700"><code>// Modo avanzado: siempre se pregunta antes de entrar; para salir basta con volver a pulsar
+<figcaption>líneas 700–720</figcaption>
+<pre data-start="700" data-hl="706,708-709,710-713,716-719"><code>// Modo avanzado: siempre se pregunta antes de entrar; para salir basta con volver a pulsar
 const advancedButton = $("#advanced");
 const advancedAsk = $("#advanced-ask");
 function setAdvanced(on) {
@@ -997,18 +1017,18 @@ advancedButton.onclick = () =&gt; {
 </figure>
 <p>La web arranca siempre en el <strong>modo normal</strong>: buscar, mirar las fotos, «Actualizar fotos» y el tema. El <strong>avanzado</strong> añade los tokens, las puntuaciones y el parecido mínimo, que son para hacer pruebas. La idea es que la web pueda usarla alguien que no sabe qué es un token, en un ordenador cualquiera, sin riesgo de lanzar un cálculo de horas por accidente.</p>
 <ul>
-  <li><strong>JavaScript solo pone una clase</strong> (línea 687): <code>advanced</code> en <code>&lt;body&gt;</code>. Qué se ve en cada modo lo decide <a href="static-style.html"><code>style.css</code></a> con una regla. Es el mismo reparto que con el tema o el panel de carpetas.</li>
-  <li><strong>El índice cambia con el modo</strong> (líneas 688–690): en el avanzado se busca en la opción elegida; en el normal, en la de partida. Si eso cambia el índice y hay una búsqueda en pantalla, se repite con <code>again?.()</code>; <code>loadSearch</code> deja además el deslizador a la izquierda.</li>
-  <li><strong>Al salir, sin filtro</strong> (líneas 691–694): si el índice no cambia (por ejemplo, ya estabas en 70) pero habías movido el deslizador, en el normal ya no se vería y seguiría cortando fotos sin que se supiera por qué. Por eso se devuelve a la izquierda y se vuelve a pintar con <code>applyThreshold()</code>.</li>
-  <li><strong>Entrar pregunta siempre</strong> (líneas 696–701): el botón abre el aviso <code>#advanced-ask</code> y solo entra si se cierra con «Entrar». Es el mismo truco que en <code>askCompute</code>: <code>returnValue</code> se vacía antes de abrir, así que <kbd>Esc</kbd> cuenta como «Cancelar», y <code>{ once: true }</code> quita el escuchador después de usarlo. <code>a &amp;&amp; b()</code> es un atajo de «si <code>a</code>, haz <code>b</code>». Salir no pregunta.</li>
+  <li><strong>JavaScript solo pone una clase</strong> (línea 706): <code>advanced</code> en <code>&lt;body&gt;</code>. Qué se ve en cada modo lo decide <a href="static-style.html"><code>style.css</code></a> con una regla. Es el mismo reparto que con el tema o el panel de carpetas.</li>
+  <li><strong>El índice cambia con el modo</strong> (líneas 707–709): en el avanzado se busca en la opción elegida; en el normal, en la de partida. Si eso cambia el índice y hay una búsqueda en pantalla, se repite con <code>again?.()</code>; <code>loadSearch</code> deja además el deslizador a la izquierda.</li>
+  <li><strong>Al salir, sin filtro</strong> (líneas 710–713): si el índice no cambia (por ejemplo, ya estabas en 70) pero habías movido el deslizador, en el normal ya no se vería y seguiría cortando fotos sin que se supiera por qué. Por eso se devuelve a la izquierda y se vuelve a pintar con <code>applyThreshold()</code>.</li>
+  <li><strong>Entrar pregunta siempre</strong> (líneas 715–720): el botón abre el aviso <code>#advanced-ask</code> y solo entra si se cierra con «Entrar». Es el mismo truco que en <code>askCompute</code>: <code>returnValue</code> se vacía antes de abrir, así que <kbd>Esc</kbd> cuenta como «Cancelar», y <code>{ once: true }</code> quita el escuchador después de usarlo. <code>a &amp;&amp; b()</code> es un atajo de «si <code>a</code>, haz <code>b</code>». Salir no pregunta.</li>
   <li><strong>No se recuerda</strong>: <code>advanced</code> empieza en <code>false</code> y no se guarda en <code>localStorage</code>, así que recargar la página vuelve al modo normal. Si alguien activa el avanzado en el ordenador de otra persona, no se queda activado. Lo que sí se recuerda es la opción de tokens elegida, para cuando vuelvas a entrar.</li>
   <li><strong>Es solo lo que se ve</strong>: la API sigue aceptando <code>?tokens=1120</code> aunque estés en el modo normal. Para una familia sobra; si hiciera falta impedirlo de verdad, tendría que decidirlo el servidor.</li>
 </ul>
 
 <h3>La altura de la cabecera y el arranque</h3>
 <figure class="code">
-<figcaption>líneas 703–708</figcaption>
-<pre data-start="703" data-hl="704,706-708"><code>// La cabecera cambia de alto (el deslizador, el móvil): los títulos de mes y el árbol se pegan justo debajo
+<figcaption>líneas 722–727</figcaption>
+<pre data-start="722" data-hl="723,725-727"><code>// La cabecera cambia de alto (el deslizador, el móvil): los títulos de mes y el árbol se pegan justo debajo
 new ResizeObserver(() =&gt; document.documentElement.style.setProperty("--top", `${$("#top").offsetHeight}px`)).observe($("#top"));
 
 showLatest();
@@ -1016,8 +1036,8 @@ loadTree();
 refreshState().then((data) =&gt; data.running &amp;&amp; followRefresh()); // si al abrir la página ya se estaba actualizando</code></pre>
 </figure>
 <ul>
-  <li><strong>La altura de la cabecera</strong> (línea 704): los títulos de mes y la columna del árbol se quedan pegados justo debajo de la barra superior, y para eso el CSS necesita saber cuánto mide. No es fija: cambia cuando la franja de abajo se parte en dos filas o cuando en el móvil se reparte en varias. Un <code>ResizeObserver</code> avisa cada vez que cambia de tamaño, y entonces se copia su alto en la variable CSS <code>--top</code>.</li>
-  <li><strong>Arranque</strong> (líneas 706–708): se cargan las fotos recientes y el árbol, y se pregunta si ya hay una actualización en marcha. Si recargas en mitad de una, el aviso reaparece donde iba. <code>data.running &amp;&amp; followRefresh()</code> es un atajo de «si está en marcha, síguela».</li>
+  <li><strong>La altura de la cabecera</strong> (línea 723): los títulos de mes y la columna del árbol se quedan pegados justo debajo de la barra superior, y para eso el CSS necesita saber cuánto mide. No es fija: cambia cuando la franja de abajo se parte en dos filas o cuando en el móvil se reparte en varias. Un <code>ResizeObserver</code> avisa cada vez que cambia de tamaño, y entonces se copia su alto en la variable CSS <code>--top</code>.</li>
+  <li><strong>Arranque</strong> (líneas 725–727): se cargan las fotos recientes y el árbol, y se pregunta si ya hay una actualización en marcha. Si recargas en mitad de una, el aviso reaparece donde iba. <code>data.running &amp;&amp; followRefresh()</code> es un atajo de «si está en marcha, síguela».</li>
 </ul>
 
 <h2>Para pensar</h2>

@@ -1,7 +1,8 @@
 """Paso 2 · La base de datos: SQLite + sqlite-vec.
 
 Una tabla normal con los datos de cada foto y una tabla virtual (vec0) con sus vectores
-por cada número de tokens que se haya calculado. Todo vive en un único archivo, sin servidor.
+por cada número de tokens que se haya calculado. Las caras, igual: una tabla con sus recuadros
+y otra con sus vectores. Todo vive en un único archivo, sin servidor.
 """
 
 import sqlite3
@@ -12,6 +13,7 @@ import sqlite_vec
 
 from .embedder import DIMS, TOKEN_OPTIONS, VISION_TOKENS
 
+FACE_DIMS = 512  # los números del vector de una cara (AuraFace)
 MAX_K = 4096  # sqlite-vec no devuelve más vecinos en una consulta
 OLD_TOKENS = 70  # la tabla photo_vectors de antes siempre se calculó con 70 tokens
 
@@ -20,7 +22,8 @@ CREATE TABLE IF NOT EXISTS photos (
     id        INTEGER PRIMARY KEY,
     path      TEXT NOT NULL UNIQUE,
     taken_at  TEXT,
-    ratio     REAL
+    ratio     REAL,
+    fingerprint TEXT     -- huella del contenido: reconoce la foto aunque cambie de carpeta o de nombre
 );
 
 CREATE TABLE IF NOT EXISTS index_stats (
@@ -28,6 +31,34 @@ CREATE TABLE IF NOT EXISTS index_stats (
     device     TEXT,     -- "cuda", "mps" o "cpu": la velocidad de la GPU no vale para otro ordenador sin ella
     per_second REAL,
     PRIMARY KEY (tokens, device)
+);
+
+CREATE TABLE IF NOT EXISTS people (
+    id   INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE
+);
+
+CREATE TABLE IF NOT EXISTS faces (
+    id        INTEGER PRIMARY KEY,
+    photo_id  INTEGER NOT NULL,
+    x REAL, y REAL, w REAL, h REAL,   -- el recuadro, en proporción: vale para la foto y para su miniatura
+    score     REAL,                   -- confianza de que es una cara
+    size      REAL,                   -- píxeles: de una cara grande se reconoce mejor a la persona
+    person_id INTEGER,
+    source    TEXT CHECK (source IN ('user', 'auto'))  -- quién puso el nombre
+);
+CREATE INDEX IF NOT EXISTS faces_photo ON faces (photo_id);
+CREATE INDEX IF NOT EXISTS faces_person ON faces (person_id);
+
+CREATE TABLE IF NOT EXISTS face_rejections (  -- «no es Ana»: para no volver a proponerlo
+    face_id   INTEGER,
+    person_id INTEGER,
+    PRIMARY KEY (face_id, person_id)
+);
+
+CREATE TABLE IF NOT EXISTS face_scans (  -- fotos ya miradas, tengan caras o no, y con qué modelos
+    photo_id INTEGER PRIMARY KEY,
+    model    TEXT NOT NULL
 );
 """
 
@@ -57,8 +88,13 @@ def connect(path: Path | str) -> sqlite3.Connection:
     sqlite_vec.load(db)  # añade a SQLite los tipos y funciones de vectores
     db.enable_load_extension(False)
     db.executescript(SCHEMA)
-    if "ratio" not in [column["name"] for column in db.execute("PRAGMA table_info(photos)")]:
-        db.execute("ALTER TABLE photos ADD COLUMN ratio REAL")  # las bases de datos de antes no la tienen
+    columns = [column["name"] for column in db.execute("PRAGMA table_info(photos)")]
+    for name, kind in (("ratio", "REAL"), ("fingerprint", "TEXT")):
+        if name not in columns:
+            db.execute(f"ALTER TABLE photos ADD COLUMN {name} {kind}")  # las bases de datos de antes no la tienen
+    db.execute(
+        f"CREATE VIRTUAL TABLE IF NOT EXISTS face_vectors USING vec0(face_id INTEGER PRIMARY KEY, embedding FLOAT[{FACE_DIMS}] distance_metric=cosine)"
+    )
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'photo_vectors'").fetchone():
         ensure_vectors(db, OLD_TOKENS)  # los vectores de antes pasan a su tabla, sin volver a calcularlos
         db.execute(f"INSERT INTO {vectors_table(OLD_TOKENS)} (photo_id, embedding) SELECT photo_id, embedding FROM photo_vectors")
@@ -80,8 +116,12 @@ def computed_tokens(db: sqlite3.Connection) -> list[int]:
     return [tokens for tokens in TOKEN_OPTIONS if vectors_table(tokens) in tables]
 
 
-def add_photo(db: sqlite3.Connection, path: str, taken_at: str | None, ratio: float | None = None) -> int:
-    cursor = db.execute("INSERT INTO photos (path, taken_at, ratio) VALUES (?, ?, ?)", (path, taken_at, ratio))
+def add_photo(
+    db: sqlite3.Connection, path: str, taken_at: str | None, ratio: float | None = None, fingerprint: str | None = None
+) -> int:
+    cursor = db.execute(
+        "INSERT INTO photos (path, taken_at, ratio, fingerprint) VALUES (?, ?, ?, ?)", (path, taken_at, ratio, fingerprint)
+    )
     return cursor.lastrowid
 
 
@@ -95,7 +135,42 @@ def add_vector(db: sqlite3.Connection, tokens: int, photo_id: int, vector: np.nd
 def delete_photo(db: sqlite3.Connection, photo_id: int) -> None:
     for tokens in computed_tokens(db):  # de todos los índices a la vez
         db.execute(f"DELETE FROM {vectors_table(tokens)} WHERE photo_id = ?", (photo_id,))
+    delete_faces(db, photo_id)
     db.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
+
+
+def delete_faces(db: sqlite3.Connection, photo_id: int) -> None:
+    """Las caras de una foto, con sus vectores y sus «no es Ana». Las personas se quedan."""
+    for (face_id,) in db.execute("SELECT id FROM faces WHERE photo_id = ?", (photo_id,)).fetchall():
+        db.execute("DELETE FROM face_vectors WHERE face_id = ?", (face_id,))
+        db.execute("DELETE FROM face_rejections WHERE face_id = ?", (face_id,))
+    db.execute("DELETE FROM faces WHERE photo_id = ?", (photo_id,))
+    db.execute("DELETE FROM face_scans WHERE photo_id = ?", (photo_id,))
+
+
+def save_faces(db: sqlite3.Connection, photo_id: int, faces: list[dict], model: str) -> None:
+    """Guarda las caras de una foto y apunta que ya está mirada, aunque no tenga ninguna."""
+    delete_faces(db, photo_id)  # si se miró con otros modelos, sus caras ya no valen
+    for face in faces:
+        cursor = db.execute(
+            "INSERT INTO faces (photo_id, x, y, w, h, score, size) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (photo_id, *(face[key] for key in ("x", "y", "w", "h", "score", "size"))),
+        )
+        db.execute(
+            "INSERT INTO face_vectors (face_id, embedding) VALUES (?, ?)", (cursor.lastrowid, face["vector"].astype(np.float32))
+        )
+    db.execute("INSERT INTO face_scans (photo_id, model) VALUES (?, ?)", (photo_id, model))
+
+
+def missing_faces(db: sqlite3.Connection, model: str) -> list[sqlite3.Row]:
+    """Las fotos en las que aún no se han buscado caras con estos modelos."""
+    return db.execute(
+        "SELECT id, path FROM photos WHERE id NOT IN (SELECT photo_id FROM face_scans WHERE model = ?) ORDER BY id", (model,)
+    ).fetchall()
+
+
+def count_faces(db: sqlite3.Connection) -> int:
+    return db.execute("SELECT COUNT(*) FROM faces").fetchone()[0]
 
 
 def missing_vectors(db: sqlite3.Connection, tokens: int) -> list[sqlite3.Row]:
@@ -178,6 +253,18 @@ def set_ratio(db: sqlite3.Connection, photo_id: int, ratio: float) -> None:
     db.execute("UPDATE photos SET ratio = ? WHERE id = ?", (ratio, photo_id))
 
 
+def missing_fingerprints(db: sqlite3.Connection) -> list[sqlite3.Row]:
+    return db.execute("SELECT id, path FROM photos WHERE fingerprint IS NULL").fetchall()
+
+
+def set_fingerprint(db: sqlite3.Connection, photo_id: int, fingerprint: str) -> None:
+    db.execute("UPDATE photos SET fingerprint = ? WHERE id = ?", (fingerprint, photo_id))
+
+
+def set_path(db: sqlite3.Connection, photo_id: int, path: str) -> None:
+    db.execute("UPDATE photos SET path = ? WHERE id = ?", (path, photo_id))
+
+
 def latest(db: sqlite3.Connection, limit: int = 60, offset: int = 0) -> list[dict]:
     rows = db.execute(
         "SELECT id, path, taken_at, ratio FROM photos ORDER BY taken_at IS NULL, taken_at DESC, id DESC LIMIT ? OFFSET ?",
@@ -243,6 +330,12 @@ if __name__ == "__main__":
     for result in search(db, query / np.linalg.norm(query), k=3, tokens=70):
         print(f"  {result['score']:.3f}  {result['path']}  (proporción {result['ratio']:.2f})")
     print("sin calcular con 280:", len(missing_vectors(db, 280)), "fotos;", [s["photos"] for s in token_stats(db, "cpu")])
+
+    face = {"x": 0.4, "y": 0.2, "w": 0.1, "h": 0.2, "score": 0.9, "size": 120.0, "vector": rng.normal(size=FACE_DIMS)}
+    save_faces(db, 1, [face, face], "prueba")  # dos caras en la foto 1; se borran con ella
+    print("caras:", count_faces(db), "· fotos sin mirar:", len(missing_faces(db, "prueba")), end=" · ")
+    delete_photo(db, 1)
+    print("al borrar la foto:", count_faces(db))
 
     print(json.dumps(folder_tree(db, "fotos"), indent=2, ensure_ascii=False))  # el árbol de carpetas
     print([photo["path"] for photo in folder_photos(db, "fotos/viajes")])  # sin las de viajes/2024

@@ -98,7 +98,7 @@ Mientras trabaja, salen muchas líneas de texto. Es normal, y también lo son al
 
 ```
 Comprobando el ejecutable…
-Comprobación correcta: modelo en cpu, sqlite-vec y búsqueda (0.723)
+Comprobación correcta: modelo en cpu, sqlite-vec, búsqueda (0.723) y caras (512 números)
 Comprimiendo (unos minutos)…
 
 Hecho: C:\album\dist\Album_fotos (2,2 GB) y C:\album\dist\Album_fotos.zip

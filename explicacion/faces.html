@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>faces.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/faces.py · 102 líneas</p>
+<h1><code>faces.py</code></h1>
+<p class="lede">Encuentra las caras de una foto y convierte cada una en un vector de 512 números. Dos caras de la misma persona dan vectores parecidos: es la base para ponerles nombre.</p>
+<ul class="tags">
+  <li>YuNet</li><li>AuraFace</li><li>OpenCV</li><li>embeddings de caras</li>
+</ul>
+
+<h2>Dónde encaja</h2>
+<ul>
+  <li><strong>Lo usa</strong>: <code>scan_faces()</code> de <a href="indexer.html"><code>indexer.py</code></a>, después de «Actualizar fotos», y la comprobación de <a href="launcher.html"><code>launcher.py</code></a>.</li>
+  <li><strong>Usa</strong>: OpenCV, que ejecuta los dos modelos en el procesador. No usa PyTorch ni la tarjeta gráfica.</li>
+  <li><strong>No sabe de personas</strong>: dice «aquí hay una cara y este es su vector». Poner nombres vendrá después, comparando vectores.</li>
+</ul>
+<p>¿Por qué no sirve EmbeddingGemma 2? Porque resume la <em>escena</em>: dos fotos de una playa se parecen aunque salga gente distinta. Para distinguir personas hace falta un modelo entrenado solo con caras.</p>
+
+<h2>Recorrido por el código</h2>
+<h3>Los modelos y sus límites</h3>
+<figure class="code">
+<figcaption>líneas 18–32</figcaption>
+<pre data-start="18" data-hl="22,25-28"><code>cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)  # solo errores: los avisos de OpenCV no le dicen nada a quien usa el álbum
+YUNET = Path(__file__).parent / "models" / "face_detection_yunet_2026may.onnx"
+AURAFACE_ID = "fal/AuraFace-v1"
+AURAFACE_FILE = "glintr100.onnx"
+AURAFACE_REVISION = "af6d057c9b0ec4071d4c49c80e3539258798b609"  # fijada, como la de Gemma
+FACES_DIR = os.environ.get("PHOTOSEARCH_FACES")  # una carpeta con AuraFace ya descargado (la del ejecutable)
+
+FACES_MODEL = "yunet-2026may+auraface-v1"  # se guarda con cada foto mirada: si cambia, hay que volver a mirarlas todas
+PHOTO_SIDE = 1600  # a 1024 píxeles se escapa una de cada diez caras (medido)
+MIN_SCORE = 0.7  # confianza de YuNet a partir de la cual es una cara
+MIN_SIZE = 30  # píxeles: en una cara más pequeña no se distingue a nadie
+
+# Dónde tienen que caer ojos, nariz y comisuras en el recorte de 112×112: así se entrenó AuraFace
+CROP = 112
+TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]])</code></pre>
+</figure>
+<p>Son dos modelos, cada uno con su trabajo:</p>
+<div class="table-wrap"><table>
+  <tr><th>Modelo</th><th>Qué hace</th><th>Tamaño</th><th>Tiempo en el procesador</th></tr>
+  <tr><td>YuNet (MIT)</td><td>Detectar: dónde hay caras, con sus ojos, nariz y boca</td><td>0,2 MB, dentro del paquete</td><td>36 ms por foto</td></tr>
+  <tr><td>AuraFace (Apache 2.0)</td><td>Reconocer: convertir una cara en un vector</td><td>261 MB, se descarga una vez</td><td>61 ms por cara</td></tr>
+</table></div>
+<p>Los límites no son un capricho, se midieron: a 1600 píxeles YuNet encontró 796 caras y a 1024 solo 712. Y por debajo de 30 píxeles ni una persona distingue quién es, así que esas caras no se guardan.</p>
+<p><code>FACES_MODEL</code> se guarda con cada foto mirada. Los vectores de dos modelos distintos no se pueden comparar, igual que pasa con Gemma (<a href="conceptos.html#indices">Conceptos, §14</a>): si cambia, hay que volver a mirar todas las fotos, y los nombres puestos a esas caras se perderían.</p>
+<div class="box info">
+  <span class="label">¿Por qué en el procesador, si hay tarjeta gráfica?</span>
+  <p>Porque el álbum es también para ordenadores familiares, muchas veces antiguos y sin tarjeta NVIDIA. Haciéndolo igual en todos, lo que se prueba en el ordenador de desarrollo es lo mismo que tendrá la familia, con los mismos vectores y los mismos umbrales. Y sale a cuenta: son modelos pequeños, cada foto se mira una sola vez y la tarjeta, si la hay, queda libre para Gemma. Usarla aquí pediría otra biblioteca y más gigas para ahorrar unos minutos una única vez. Gemma sí usa la tarjeta cuando la hay, porque con ella va unas 65 veces más rápido.</p>
+</div>
+<h3>Enderezar la cara</h3>
+<figure class="code">
+<figcaption>líneas 35–42</figcaption>
+<pre data-start="35" data-hl="40-41"><code>def alignment(points: np.ndarray) -&gt; np.ndarray:
+    """El giro, la escala y el desplazamiento que mejor llevan los 5 puntos de la cara a la plantilla."""
+    x, y = points.T
+    one, zero = np.ones(5), np.zeros(5)
+    # u = a·x − b·y + tx ; v = b·x + a·y + ty : diez ecuaciones y cuatro incógnitas, por mínimos cuadrados
+    system = np.vstack([np.column_stack([x, -y, one, zero]), np.column_stack([y, x, zero, one])])
+    a, b, tx, ty = np.linalg.lstsq(system, TEMPLATE.T.ravel(), rcond=None)[0]
+    return np.array([[a, -b, tx], [b, a, ty]])</code></pre>
+</figure>
+<p>AuraFace se entrenó con caras siempre iguales: derechas, centradas, con los ojos en el mismo sitio de un recorte de 112×112. Si se le da una cara inclinada, el vector sale peor. YuNet da cinco puntos (ojos, nariz y comisuras de la boca), y esta función busca el giro, la escala y el desplazamiento que los llevan lo más cerca posible de la plantilla <code>TEMPLATE</code>.</p>
+<p>Solo se permite girar, agrandar y mover, nunca estirar: estirar una cara cambia sus proporciones, que es justo lo que distingue a una persona de otra.</p>
+<h3>Dónde está AuraFace</h3>
+<figure class="code">
+<figcaption>líneas 45–50</figcaption>
+<pre data-start="45"><code>def auraface_path() -&gt; str:
+    if FACES_DIR:
+        return str(Path(FACES_DIR) / AURAFACE_FILE)
+    from huggingface_hub import hf_hub_download
+
+    return hf_hub_download(AURAFACE_ID, AURAFACE_FILE, revision=AURAFACE_REVISION)  # si ya está, no descarga nada</code></pre>
+</figure>
+<p>Como con Gemma: en el ejecutable, en una carpeta que va dentro (<code>PHOTOSEARCH_FACES</code>); en los demás casos, de Hugging Face, con la versión fijada. La importación está dentro de la función porque el ejecutable no la necesita.</p>
+<h3>Encontrar</h3>
+<figure class="code">
+<figcaption>líneas 53–81</figcaption>
+<pre data-start="53" data-hl="55-57,66,70-71,76"><code>class FaceFinder:
+    def __init__(self) -&gt; None:
+        # Se leen con Python y se pasan como bytes: en Windows, OpenCV no abre rutas con tildes o eñes
+        self.detector = cv2.FaceDetectorYN.create("onnx", np.fromfile(YUNET, np.uint8), np.empty(0, np.uint8), (320, 320), MIN_SCORE)
+        self.recognizer = cv2.dnn.readNetFromONNX(np.fromfile(auraface_path(), np.uint8))
+
+    def find(self, image: Image.Image) -&gt; list[dict]:
+        """Las caras de la foto: recuadro en proporción (de 0 a 1), confianza, tamaño en píxeles y vector."""
+        image = image.copy()
+        image.thumbnail((PHOTO_SIDE, PHOTO_SIDE))
+        pixels = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)  # OpenCV trabaja en azul, verde, rojo
+        height, width = pixels.shape[:2]
+        self.detector.setInputSize((width, height))
+        _, found = self.detector.detect(pixels)
+        faces = []
+        for row in found if found is not None else []:  # 4 números del recuadro, 10 de los puntos y la confianza
+            x, y, w, h = (float(value) for value in row[:4])
+            if min(w, h) &lt; MIN_SIZE:
+                continue
+            left, top = max(0.0, x), max(0.0, y)  # una cara cortada por el borde da un recuadro que se sale
+            right, bottom = min(float(width), x + w), min(float(height), y + h)
+            faces.append(
+                {
+                    "x": left / width, "y": top / height, "w": (right - left) / width, "h": (bottom - top) / height,
+                    "score": float(row[14]), "size": min(w, h),
+                    "vector": self.embed(pixels, row[4:14].reshape(5, 2)),
+                }
+            )
+        return faces</code></pre>
+</figure>
+<ol class="steps">
+  <li><strong>Los modelos se leen con Python</strong> (líneas 56–57) y se entregan a OpenCV como bytes. En Windows, OpenCV no abre rutas con tildes o eñes, y una carpeta como <code>C:\Users\Begoña</code> haría fallar el álbum.</li>
+  <li>La foto se reduce a 1600 píxeles y se pasa a <strong>BGR</strong> (azul, verde, rojo), el orden de colores de OpenCV.</li>
+  <li>YuNet devuelve una fila de 15 números por cara: 4 del recuadro, 10 de los cinco puntos y la confianza.</li>
+  <li>El recuadro se guarda <strong>en proporción</strong>, de 0 a 1: <code>x = 0,5</code> es la mitad de la foto a cualquier tamaño. Así la web podrá dibujarlo sobre la miniatura o sobre la foto ampliada.</li>
+</ol>
+<h3>Reconocer</h3>
+<figure class="code">
+<figcaption>líneas 83–88</figcaption>
+<pre data-start="83" data-hl="84-85,88"><code>    def embed(self, pixels: np.ndarray, points: np.ndarray) -&gt; np.ndarray:
+        crop = cv2.warpAffine(pixels, alignment(points), (CROP, CROP))  # la cara, derecha y centrada
+        blob = cv2.dnn.blobFromImage(crop, 1 / 127.5, (CROP, CROP), (127.5,) * 3, swapRB=True)  # de 0…255 a −1…1, en RGB
+        self.recognizer.setInput(blob)
+        vector = self.recognizer.forward().ravel()
+        return vector / np.linalg.norm(vector)  # de longitud 1, como los de Gemma</code></pre>
+</figure>
+<p>El recorte enderezado se normaliza como en el entrenamiento: de 0…255 a −1…1 y en orden RGB. Con otra normalización no hay ningún error: los vectores salen, pero peores, y solo se nota al medir. Al final se deja con longitud 1, para que el producto escalar sea la similitud coseno.</p>
+<div class="box ai">
+  <span class="label">Concepto de IA · por qué AuraFace y no SFace</span>
+  <p>Se compararon los dos con caras etiquetadas a mano. Dejando que uno de cada cien nombres fuera un error, SFace (39 MB, 12 veces más rápido) reconocía el 62 % de las caras y AuraFace el 78 %. La comparación solo es justa con <strong>el mismo porcentaje de confusiones</strong>: cualquier modelo «reconoce» más si se le permite equivocarse más. Lo cuenta <a href="conceptos.html#caras">Conceptos, §15</a>.</p>
+</div>
+
+<h2>Pruébalo</h2>
+<pre class="shell">uv run python -m photosearch.faces foto1.jpg foto2.jpg
+# 3 caras
+# [[1.   0.71 0.05]
+#  [0.71 1.   0.02]
+#  [0.05 0.02 1.  ]]</pre>
+<p>Números inventados, para ver cómo se lee: cada fila y cada columna es una cara. Las dos primeras serían de la misma persona (0,71) y la tercera, de otra. La diagonal es siempre 1: cada cara consigo misma.</p>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Sube <code>MIN_SCORE</code> a 0,9. ¿Qué caras se pierden primero: las de perfil, las pequeñas o las borrosas?</li>
+  <li>¿Qué pasaría con el vector si <code>alignment()</code> pudiera estirar la cara para que los cinco puntos encajaran exactos?</li>
+  <li>¿Por qué dos hermanos, o una persona de niña y de mayor, son los casos más difíciles?</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

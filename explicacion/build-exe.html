@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">scripts/build_exe.py · 135 líneas</p>
+<p class="crumb">scripts/build_exe.py · 144 líneas</p>
 <h1><code>build_exe.py</code></h1>
 <p class="lede">Fabrica el ejecutable de Windows: descarga la versión fijada del modelo, lo empaqueta todo con PyInstaller, añade las instrucciones, prueba el resultado y lo comprime en un zip listo para repartir.</p>
 <ul class="tags"><li>PyInstaller</li><li>empaquetar</li><li>modelo dentro</li><li>prueba de humo</li><li>Windows</li></ul>
@@ -39,7 +39,7 @@
 
 <h3>Cabecera y constantes</h3>
 <figure class="code">
-<figcaption>líneas 1–33</figcaption>
+<figcaption>líneas 1–35</figcaption>
 <pre data-start="1" data-hl="23"><code>"""Genera el ejecutable de Windows: dist/Album_fotos/ y dist/Album_fotos.zip.
 
 En Windows, en la carpeta del proyecto:
@@ -60,9 +60,10 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
-from huggingface_hub import snapshot_download
+from huggingface_hub import hf_hub_download, snapshot_download
 
 from photosearch.embedder import MODEL_ID, MODEL_REVISION
+from photosearch.faces import AURAFACE_FILE, AURAFACE_ID, AURAFACE_REVISION
 
 NAME = "Album_fotos"
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,16 +72,17 @@ DIST = ROOT / "dist"
 APP = DIST / NAME
 EXE = APP / (NAME + (".exe" if sys.platform == "win32" else ""))
 STATIC = ROOT / "src" / "photosearch" / "static"
+MODELS = ROOT / "src" / "photosearch" / "models"
 BUILD_ONLY = {"pyinstaller", "pyinstaller-hooks-contrib", "altgraph", "pefile", "pywin32-ctypes", "macholib"}
 LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)</code></pre>
 </figure>
 <p>El docstring explica la decisión más importante: en Windows, el PyTorch que se instala desde PyPI es solo para el procesador. En Linux, el de PyPI lleva CUDA y pesa varios gigas más. Para un PC familiar sin tarjeta NVIDIA es justo lo que hace falta: el álbum calcula en el procesador (más lento, ver <a href="conceptos.html">Conceptos, §7</a>) y busca igual de bien.</p>
-<p>La línea 23 importa el nombre y la versión del modelo de <code>embedder.py</code>, en lugar de repetirlos. Así el modelo que va dentro del ejecutable es siempre el mismo que usa la aplicación. Las líneas 31–33 son para las licencias, que se explican más abajo.</p>
+<p>La línea 23 importa el nombre y la versión del modelo de <code>embedder.py</code>, en lugar de repetirlos. Así el modelo que va dentro del ejecutable es siempre el mismo que usa la aplicación. Las líneas 32–35 son para las licencias, que se explican más abajo.</p>
 
 <h3>Las instrucciones para la familia</h3>
 <figure class="code">
-<figcaption>líneas 35–57</figcaption>
-<pre data-start="35"><code>README = f"""ÁLBUM DE FOTOS
+<figcaption>líneas 37–59</figcaption>
+<pre data-start="37"><code>README = f"""ÁLBUM DE FOTOS
 
 Busca en tus fotos escribiendo lo que quieres ver: «un perro en la playa», «la tarta de
 cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
@@ -115,8 +117,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
 
 <h3>Lo que PyInstaller no encuentra solo</h3>
 <figure class="code">
-<figcaption>líneas 60–66</figcaption>
-<pre data-start="60"><code>def torchvision_libraries() -&gt; list[str]:
+<figcaption>líneas 62–68</figcaption>
+<pre data-start="62"><code>def torchvision_libraries() -&gt; list[str]:
     """Desde la 0.29, la parte compilada de torchvision se llama _C_stable y la receta de PyInstaller no la ve."""
     import torchvision
 
@@ -132,8 +134,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
 
 <h3>Llamar a PyInstaller</h3>
 <figure class="code">
-<figcaption>líneas 69–86</figcaption>
-<pre data-start="69"><code>def build(model: Path) -&gt; None:
+<figcaption>líneas 71–89</figcaption>
+<pre data-start="71"><code>def build(model: Path, faces: Path) -&gt; None:
     entry = BUILD / "album.py"  # PyInstaller necesita un script; el código está en el paquete
     entry.parent.mkdir(exist_ok=True)
     entry.write_text("from photosearch.launcher import main\n\nmain()\n", encoding="utf-8")
@@ -144,7 +146,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
             "--noconfirm", "--clean",
             "--distpath", str(DIST), "--workpath", str(BUILD / "pyinstaller"), "--specpath", str(BUILD),
             "--add-data", f"{model}{os.pathsep}modelo",  # dentro de _internal/modelo
-            "--collect-data", "photosearch",  # static/: la web
+            "--add-data", f"{faces}{os.pathsep}modelo-caras",  # AuraFace y su licencia
+            "--collect-data", "photosearch",  # static/: la web; models/: YuNet
             "--collect-all", "sqlite_vec",  # la extensión vec0 (.dll en Windows, .so en Linux)
             "--exclude-module", "triton",  # compilador para GPU NVIDIA (casi 1 GB); en Windows ni se instala
             *torchvision_libraries(),
@@ -160,7 +163,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
   <tr><td><code>--noconfirm --clean</code></td><td>Sobrescribir lo anterior sin preguntar y no reutilizar restos de otra ejecución.</td></tr>
   <tr><td><code>--distpath</code>, <code>--workpath</code>, <code>--specpath</code></td><td>Todo dentro de <code>dist/</code> y <code>build/</code>, nada suelto en la raíz del proyecto.</td></tr>
   <tr><td><code>--add-data … modelo</code></td><td>Copia la carpeta del modelo a <code>_internal/modelo</code>, donde la busca <code>prepare()</code>.</td></tr>
-  <tr><td><code>--collect-data photosearch</code></td><td>Los ficheros que no son Python del paquete: la web de <code>static/</code> y la fuente Inter.</td></tr>
+  <tr><td><code>--add-data … modelo-caras</code></td><td>AuraFace y su licencia, en <code>_internal/modelo-caras</code>. Solo el fichero que se usa: el repositorio trae otros 170 MB.</td></tr>
+  <tr><td><code>--collect-data photosearch</code></td><td>Los ficheros que no son Python del paquete: la web de <code>static/</code>, la fuente Inter y YuNet, en <code>models/</code>.</td></tr>
   <tr><td><code>--collect-all sqlite_vec</code></td><td>La extensión <code>vec0</code> es una biblioteca nativa que SQLite carga por su ruta: PyInstaller no la ve como importación.</td></tr>
   <tr><td><code>--exclude-module triton</code></td><td>Triton es un compilador para GPU NVIDIA de casi 1 GB que PyTorch puede usar en Linux. El álbum no lo necesita, y en Windows ni se instala.</td></tr>
   <tr><td><code>--add-binary</code> (de <code>torchvision_libraries()</code>)</td><td>Lo que la receta de torchvision no encuentra.</td></tr>
@@ -170,8 +174,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
 
 <h3>Las licencias de lo que va dentro</h3>
 <figure class="code">
-<figcaption>líneas 89–110</figcaption>
-<pre data-start="89"><code>def licenses() -&gt; None:
+<figcaption>líneas 92–115</figcaption>
+<pre data-start="92"><code>def licenses() -&gt; None:
     """MIT, BSD y Apache piden que cada copia lleve su aviso: se copian los de todo lo que va dentro."""
     folder = APP / "licencias"
     folder.mkdir(parents=True, exist_ok=True)
@@ -188,20 +192,22 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(file.locate(), target)
     python = sorted((p for p in Path(sys.base_prefix).rglob("LICENSE.txt") if "site-packages" not in p.parts), key=lambda p: len(p.parts))
-    for source, target in [(STATIC / "LICENSE-lucide.txt", "Lucide.txt"), (STATIC / "fonts" / "OFL.txt", "Inter.txt"), *[(p, "Python.txt") for p in python[:1]]]:
+    for source, target in [(STATIC / "LICENSE-lucide.txt", "Lucide.txt"), (STATIC / "fonts" / "OFL.txt", "Inter.txt"), (MODELS / "LICENSE-yunet.txt", "YuNet.txt"), *[(p, "Python.txt") for p in python[:1]]]:
         shutil.copy(source, folder / target)
     index += ["", "Python: Python.txt (o https://docs.python.org/3/license.html) · Lucide: Lucide.txt · Inter: Inter.txt",
-              f"Modelo {MODEL_ID}: Apache-2.0; su ficha está en _internal/modelo/README.md"]
+              f"Modelo {MODEL_ID}: Apache-2.0; su ficha está en _internal/modelo/README.md",
+              "YuNet (encuentra las caras): YuNet.txt",
+              f"Modelo {AURAFACE_ID} (reconoce las caras): Apache-2.0; su licencia está en _internal/modelo-caras/LICENSE.md"]
     (folder / "LEEME.txt").write_text("\n".join(index) + "\n", encoding="utf-8-sig")</code></pre>
 </figure>
 <p>El zip no lleva solo el código del álbum: lleva Python, PyTorch, transformers, FastAPI, Pillow y unas setenta bibliotecas más, y el modelo. Casi todas usan licencias MIT, BSD o Apache 2.0, que dejan copiarlas y repartirlas con una condición: que cada copia lleve su aviso de copyright y el texto de la licencia. Al repartir el zip, quien lo reparte se compromete a cumplirlo.</p>
-<p>Copiarlas a mano sería imposible de mantener. Cada biblioteca instalada trae sus <strong>metadatos</strong>: su nombre, su versión, su licencia y la lista de sus ficheros. <code>importlib.metadata</code> los lee, así que la función recorre todas, copia los ficheros que se llamen <code>LICENSE</code>, <code>COPYING</code> o <code>NOTICE</code> a <code>licencias/&lt;biblioteca&gt;/</code> y escribe un <code>LEEME.txt</code> con una línea por biblioteca («torch 2.14.1: Apache-2.0 AND BSD-3-Clause AND…»). Después añade tres que no son bibliotecas de Python: la de Python, la de los iconos de Lucide y la de la fuente Inter. El modelo ya lleva su ficha, con su licencia Apache 2.0, en <code>_internal/modelo/README.md</code>.</p>
+<p>Copiarlas a mano sería imposible de mantener. Cada biblioteca instalada trae sus <strong>metadatos</strong>: su nombre, su versión, su licencia y la lista de sus ficheros. <code>importlib.metadata</code> los lee, así que la función recorre todas, copia los ficheros que se llamen <code>LICENSE</code>, <code>COPYING</code> o <code>NOTICE</code> a <code>licencias/&lt;biblioteca&gt;/</code> y escribe un <code>LEEME.txt</code> con una línea por biblioteca («torch 2.14.1: Apache-2.0 AND BSD-3-Clause AND…»). Después añade cuatro que no son bibliotecas de Python: la del propio Python, la de los iconos de Lucide, la de la fuente Inter y la de YuNet. El modelo ya lleva su ficha, con su licencia Apache 2.0, en <code>_internal/modelo/README.md</code>.</p>
 <p>Salen unos 2 MB, casi la mitad de PyTorch, que incluye las licencias de todo el código de terceros que lleva dentro. Se saltan PyInstaller y sus ayudantes (<code>BUILD_ONLY</code>), que solo sirven para empaquetar y no van dentro. En cambio, puede colarse alguna biblioteca del entorno que el ejecutable no usa, como <code>rich</code>: sobra, pero no hace daño, y es mejor que quedarse corto.</p>
 
 <h3>Rematar, probar y comprimir</h3>
 <figure class="code">
-<figcaption>líneas 113–121</figcaption>
-<pre data-start="113" data-hl="119"><code>def finish() -&gt; None:
+<figcaption>líneas 118–126</figcaption>
+<pre data-start="118" data-hl="124"><code>def finish() -&gt; None:
     (APP / "fotos").mkdir(exist_ok=True)
     (APP / "LEEME.txt").write_text(README, encoding="utf-8-sig")  # con BOM: el Bloc de notas antiguo lo lee bien
     shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
@@ -211,15 +217,19 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
     print("Comprimiendo (unos minutos)…", flush=True)
     shutil.make_archive(str(DIST / NAME), "zip", DIST, NAME)</code></pre>
 </figure>
-<p>El <code>LEEME.txt</code> se guarda en UTF-8 con BOM, una marca al principio del fichero que le dice al Bloc de notas que es UTF-8. Sin ella, las versiones antiguas enseñarían «Ã¡lbum» en lugar de «álbum». La línea 119 es la prueba de humo: si el ejecutable falla, <code>check=True</code> para el script con un error y no se llega a comprimir nada roto.</p>
+<p>El <code>LEEME.txt</code> se guarda en UTF-8 con BOM, una marca al principio del fichero que le dice al Bloc de notas que es UTF-8. Sin ella, las versiones antiguas enseñarían «Ã¡lbum» en lugar de «álbum». La línea 124 es la prueba de humo: si el ejecutable falla, <code>check=True</code> para el script con un error y no se llega a comprimir nada roto.</p>
 
 <h3>El programa principal</h3>
 <figure class="code">
-<figcaption>líneas 124–135</figcaption>
-<pre data-start="124"><code>def main() -&gt; None:
+<figcaption>líneas 129–144</figcaption>
+<pre data-start="129"><code>def main() -&gt; None:
     print(f"Modelo {MODEL_ID} (versión {MODEL_REVISION[:7]})…", flush=True)
     model = Path(snapshot_download(MODEL_ID, revision=MODEL_REVISION))  # la primera vez lo descarga, 1,5 GB
-    build(model)
+    faces = BUILD / "modelo-caras"  # solo el fichero que se usa: el repositorio trae otros 170 MB
+    faces.mkdir(parents=True, exist_ok=True)
+    for name in (AURAFACE_FILE, "LICENSE.md"):
+        shutil.copy(hf_hub_download(AURAFACE_ID, name, revision=AURAFACE_REVISION), faces)
+    build(model, faces)
     finish()
     size = sum(f.stat().st_size for f in APP.rglob("*") if f.is_file()) / 1e9
     gb = f"{size:.1f}".replace(".", ",")  # coma decimal

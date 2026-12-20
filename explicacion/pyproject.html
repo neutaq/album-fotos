@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">pyproject.toml · 33 líneas</p>
+<p class="crumb">pyproject.toml · 35 líneas</p>
 <h1><code>pyproject.toml</code></h1>
 <p class="lede">La ficha del proyecto: cómo se llama, qué versión de Python necesita, de qué bibliotecas depende y qué comando instala. Es el estándar moderno de Python y lo lee <code>uv</code>.</p>
 <ul class="tags"><li>TOML</li><li>dependencias</li><li>entry points</li><li>uv</li></ul>
@@ -33,9 +33,11 @@ requires-python = "&gt;=3.11"</code></pre>
 
 <h3>Dependencias</h3>
 <figure class="code">
-<figcaption>líneas 7–18</figcaption>
+<figcaption>líneas 7–20</figcaption>
 <pre data-start="7"><code>dependencies = [
     "fastapi&gt;=0.142.2",
+    "huggingface-hub&gt;=1.0",
+    "opencv-python-headless&gt;=5.0",  # headless: sin ventanas, que aquí no hacen falta
     "pillow&gt;=13",  # las anteriores tienen vulnerabilidades conocidas
     "pillow-heif&gt;=1.8.0",
     "python-multipart&gt;=0.0.32",
@@ -63,6 +65,8 @@ requires-python = "&gt;=3.11"</code></pre>
   <tr><td><code>sqlite-vec</code></td><td>Extensión de SQLite para vectores y búsqueda de vecinos.</td><td>db.py</td></tr>
   <tr><td><code>pillow</code></td><td>Abrir, girar, convertir y reducir imágenes.</td><td>indexer.py, app.py, cli.py</td></tr>
   <tr><td><code>pillow-heif</code></td><td>Soporte para fotos HEIC del iPhone.</td><td>indexer.py</td></tr>
+  <tr><td><code>opencv-python-headless</code></td><td>OpenCV sin ventanas: ejecuta los dos modelos de caras en el procesador.</td><td>faces.py</td></tr>
+  <tr><td><code>huggingface-hub</code></td><td>Descargar AuraFace con su versión fijada. Ya venía con transformers, pero ahora se usa directamente.</td><td>faces.py</td></tr>
   <tr><td><code>fastapi</code></td><td>El framework de la API web.</td><td>app.py</td></tr>
   <tr><td><code>uvicorn</code></td><td>El servidor que ejecuta la app de FastAPI.</td><td>cli.py</td></tr>
   <tr><td><code>python-multipart</code></td><td>Permite a FastAPI recibir ficheros subidos (<code>UploadFile</code>).</td><td>app.py</td></tr>
@@ -72,16 +76,16 @@ requires-python = "&gt;=3.11"</code></pre>
 
 <h3>El comando <code>photosearch</code></h3>
 <figure class="code">
-<figcaption>líneas 20–21</figcaption>
-<pre data-start="20"><code>[project.scripts]
+<figcaption>líneas 22–23</figcaption>
+<pre data-start="22"><code>[project.scripts]
 photosearch = "photosearch.cli:main"</code></pre>
 </figure>
 <p>Un <strong>entry point</strong>: al instalar el proyecto se crea un ejecutable llamado <code>photosearch</code> en <code>.venv/bin/</code> que llama a la función <code>main</code> del módulo <code>photosearch.cli</code>. Por eso puedes escribir <code>uv run photosearch index …</code> en lugar de <code>uv run python -m photosearch.cli index …</code>.</p>
 
 <h3>Cómo se construye el paquete</h3>
 <figure class="code">
-<figcaption>líneas 23–28</figcaption>
-<pre data-start="23"><code>[build-system]
+<figcaption>líneas 25–30</figcaption>
+<pre data-start="25"><code>[build-system]
 requires = ["uv_build&gt;=0.12,&lt;0.13"]
 build-backend = "uv_build"
 
@@ -92,8 +96,8 @@ module-name = "photosearch"</code></pre>
 
 <h3>Un grupo solo para hacer el ejecutable</h3>
 <figure class="code">
-<figcaption>líneas 30–33</figcaption>
-<pre data-start="30"><code>[dependency-groups]
+<figcaption>líneas 32–35</figcaption>
+<pre data-start="32"><code>[dependency-groups]
 exe = [
     "pyinstaller&gt;=6.11",
 ]</code></pre>

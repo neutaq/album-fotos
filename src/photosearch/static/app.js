@@ -495,12 +495,27 @@ async function followRefresh() {
   stopButton.disabled = false;
   job.hidden = false;
   let since = null;
+  const summary = ({ added, removed, moved, total }) =>
+    [plural(added, "nueva"), plural(removed, "quitada"), ...(moved ? [plural(moved, "movida")] : []), plural(total, "foto")].join(" · ");
+  const showChanges = () => {
+    query.value = "";
+    return Promise.all([showLatest(), loadTree()]);
+  };
   try {
     let data = await refreshState();
+    let faces = data.phase === "faces"; // ya estaba buscando caras al abrir la página
     const computing = data.computing; // un índice nuevo, o null si solo se ponen al día los que hay
     $("#job-title").textContent = computing ? `Calculando el índice de ${computing} tokens` : "Actualizando fotos";
     while (data.running) {
-      if (tokenInfo.device) $("#job-device").textContent = `Con ${deviceText()}`; // puede llegar después de empezar
+      if (data.phase === "faces" && !faces) {
+        faces = true;
+        since = null; // otra cuenta: el ritmo de las caras no es el de los vectores
+        await Promise.all([showChanges(), loadTokens()]); // las fotos ya están al día: se enseñan sin esperar a las caras
+        status.textContent = summary(data.result);
+      }
+      if (faces) $("#job-title").textContent = "Buscando caras";
+      if (faces) $("#job-device").textContent = "Con el procesador, en segundo plano: puedes seguir usando el álbum";
+      else if (tokenInfo.device) $("#job-device").textContent = `Con ${deviceText()}`; // puede llegar después de empezar
       if (computing) tokenLabel(computing).textContent = "calculando…";
       if (data.stopping) {
         stopButton.disabled = true;
@@ -509,11 +524,11 @@ async function followRefresh() {
         since ??= performance.now() - 1; // desde el primer avance: así no cuenta el tiempo de buscar cambios
         progress.max = data.total;
         progress.value = data.done;
-        const unit = computing ? " fotos" : ""; // al actualizar cuenta vectores: cada foto nueva, uno por índice
+        const unit = computing || faces ? " fotos" : ""; // al actualizar cuenta vectores: cada foto nueva, uno por índice
         $("#job-text").textContent = `${number(data.done)} de ${number(data.total)}${unit}${remaining(data.done, data.total, since)}`;
       } else {
         progress.removeAttribute("value"); // sin valor, la barra no indica cuánto falta
-        $("#job-text").textContent = "Buscando cambios…";
+        $("#job-text").textContent = faces ? "Preparando… (la primera vez se descarga el modelo, 260 MB)" : "Buscando cambios…";
       }
       await wait(500);
       data = await refreshState();
@@ -523,18 +538,22 @@ async function followRefresh() {
       status.textContent = data.error;
       return;
     }
-    const { added, removed, total, stopped } = data.result;
-    const changes = `${plural(added, "nueva")} · ${plural(removed, "quitada")} · ${plural(total, "foto")}`;
+    const { total, stopped } = data.result;
+    const changes = summary(data.result);
     if (computing && !stopped) {
       setTokens(computing); // el índice recién calculado pasa a ser el elegido
       if (advanced && again) return again(); // con la búsqueda que había (en el normal se sigue buscando en el de partida)
       status.textContent = `Índice de ${computing} tokens calculado · ${plural(total, "foto")}`;
     } else if (computing) {
       status.textContent = `Cálculo del índice de ${computing} tokens detenido: no se ha guardado`;
+    } else if (data.result.faces_error) {
+      status.textContent = `${changes} · No se han podido buscar las caras: ${data.result.faces_error}`;
     } else {
-      query.value = "";
-      await Promise.all([showLatest(), loadTree()]);
-      status.textContent = stopped ? `Actualización detenida · ${changes}` : changes;
+      if (!faces) await showChanges(); // si ha habido caras, ya se enseñaron: no se toca lo que se esté mirando
+      const found = data.result.faces;
+      if (stopped) status.textContent = `Actualización detenida · ${changes}`;
+      else if (found?.stopped) status.textContent = "Búsqueda de caras detenida: seguirá donde estaba al volver a actualizar";
+      else status.textContent = found ? `${changes} · ${plural(found.total, "cara")}` : changes;
     }
   } catch {
     status.textContent = "No se ha podido actualizar";

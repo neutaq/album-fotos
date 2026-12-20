@@ -32,7 +32,7 @@ TOKENS_HELP = "tokens por imagen: 70 (el de partida), 140, 280, 560 o 1120"</cod
 <p>Arriba del fichero solo hay módulos estándar, que se cargan en milisegundos. Todo lo pesado (Pillow, PyTorch, uvicorn…) se importa <strong>dentro</strong> de cada función. Así <code>photosearch --help</code> responde al instante en vez de tardar varios segundos cargando PyTorch para nada.</p>
 <dl class="lines">
   <dt>7</dt>
-  <dd><p>Una constante de módulo, en mayúsculas por convención. La usan los dos <code>--tokens</code> (líneas 62 y 67). Los números van escritos en el texto y no sacados de <code>TOKEN_OPTIONS</code>, porque importar <code>embedder.py</code> aquí arriba cargaría PyTorch al arrancar, justo lo que este fichero evita. A cambio, si algún día cambian las opciones del modelo, habrá que acordarse de cambiar también este texto.</p></dd>
+  <dd><p>Una constante de módulo, en mayúsculas por convención. La usan los dos <code>--tokens</code> (líneas 64 y 69). Los números van escritos en el texto y no sacados de <code>TOKEN_OPTIONS</code>, porque importar <code>embedder.py</code> aquí arriba cargaría PyTorch al arrancar, justo lo que este fichero evita. A cambio, si algún día cambian las opciones del modelo, habrá que acordarse de cambiar también este texto.</p></dd>
 </dl>
 
 <h2>2. <code>cmd_try</code>: el modelo en 20 líneas</h2>
@@ -117,12 +117,14 @@ TOKENS_HELP = "tokens por imagen: 70 (el de partida), 140, 280, 560 o 1120"</cod
 
 <h2>3. <code>cmd_index</code> y <code>cmd_serve</code></h2>
 <figure class="code">
-<figcaption>líneas 36–51</figcaption>
-<pre data-start="36" data-hl="40,50,51"><code>def cmd_index(args: argparse.Namespace) -&gt; None:
-    from .indexer import index_folder
+<figcaption>líneas 36–53</figcaption>
+<pre data-start="36" data-hl="40,52,53"><code>def cmd_index(args: argparse.Namespace) -&gt; None:
+    from .indexer import index_folder, scan_faces
 
     try:
         index_folder(Path(args.folder), Path(args.data), tokens=args.tokens)
+        if not args.no_faces:
+            scan_faces(Path(args.data))
     except (FileNotFoundError, ValueError) as error:  # carpeta que no existe o fuera de la de trabajo, o tokens no válidos
         raise SystemExit(error)
 
@@ -136,7 +138,7 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     uvicorn.run("photosearch.app:app", host="127.0.0.1", port=args.port)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>39–42</dt>
+  <dt>39–44</dt>
   <dd>
     <p><code>index_folder</code> lanza <code>FileNotFoundError</code> o <code>ValueError</code> con un mensaje en español. <code>except (A, B) as error</code> captura cualquiera de las dos, y <code>raise SystemExit(error)</code> termina el programa mostrando solo el mensaje (<code>SystemExit</code> imprime su argumento en la salida de errores) con código de salida 1.</p>
     <p>¿Por qué no lanza <code>SystemExit</code> directamente <code>index_folder</code>? Porque también la llama el servidor web (botón «Actualizar fotos»), y allí un error de carpeta debe convertirse en una respuesta HTTP, no cerrar el programa. Cada llamador decide qué hacer con el error.</p>
@@ -145,15 +147,17 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
   <dd>
     <p><code>argparse</code> entrega los argumentos como cadenas, y aquí las rutas se convierten en <code>Path</code> antes de pasarlas. Así <code>index_folder</code> puede confiar en recibir rutas, como dicen sus anotaciones.</p>
     <p><code>tokens=args.tokens</code> va <strong>por nombre</strong>: en la firma de <code>index_folder</code>, entre <code>data_dir</code> y <code>tokens</code> están <code>embedder</code>, <code>lock</code> y <code>progress</code>, que aquí se dejan con su valor por defecto (<code>None</code>: crea su propio modelo, sin cerrojo y sin barra de progreso). Por posición habría que escribir <code>None, None, None</code> delante.</p>
-    <p>Aquí no se pone ningún valor por defecto: <code>None</code> significa «solo poner al día los índices que hay», y es justo lo que <code>index_folder</code> espera. Un <code>--tokens 100</code> llega tal cual, y <code>index_folder</code> lo rechaza con <code>ValueError</code> antes de abrir la base de datos; por eso el comentario de la línea 41 habla también de «tokens no válidos».</p>
+    <p>Aquí no se pone ningún valor por defecto: <code>None</code> significa «solo poner al día los índices que hay», y es justo lo que <code>index_folder</code> espera. Un <code>--tokens 100</code> llega tal cual, y <code>index_folder</code> lo rechaza con <code>ValueError</code> antes de abrir la base de datos; por eso el comentario de la línea 43 habla también de «tokens no válidos».</p>
   </dd>
-  <dt>46</dt>
+  <dt>41–42</dt>
+  <dd><p><code>args.no_faces</code>: argparse convierte el guion de <code>--no-faces</code> en guion bajo, porque un nombre de Python no puede llevar guiones. Con <code>action="store_true"</code> (línea 70) vale <code>False</code> si no se escribe y <code>True</code> si se escribe.</p></dd>
+  <dt>48</dt>
   <dd><p><code>import os</code> dentro de la función. <code>os</code> es ligero, así que aquí la importación local es más una cuestión de estilo (dejarlo junto al único sitio que lo usa) que de rendimiento.</p></dd>
-  <dt>50</dt>
+  <dt>52</dt>
   <dd><p>Escribir en <code>os.environ</code> cambia las variables de entorno <strong>del proceso actual</strong> (y de los procesos hijos que lance). Es la forma de pasarle la carpeta a <code>app.py</code>, que la lee al importarse.</p></dd>
-  <dt>51</dt>
+  <dt>53</dt>
   <dd>
-    <p>Se pasa la app como <strong>cadena</strong> <code>"módulo:variable"</code>, no como objeto. Esto tiene una consecuencia sutil pero importante: <code>app.py</code> todavía no se ha importado. uvicorn lo importará dentro de <code>run()</code>, es decir, <em>después</em> de la línea 50, y por eso <code>app.py</code> ve la variable de entorno ya puesta.</p>
+    <p>Se pasa la app como <strong>cadena</strong> <code>"módulo:variable"</code>, no como objeto. Esto tiene una consecuencia sutil pero importante: <code>app.py</code> todavía no se ha importado. uvicorn lo importará dentro de <code>run()</code>, es decir, <em>después</em> de la línea 52, y por eso <code>app.py</code> ve la variable de entorno ya puesta.</p>
     <p>Si en su lugar se hiciera <code>from .app import app</code> al principio del fichero, <code>DATA_DIR</code> se calcularía antes de leer <code>--data</code> y la opción no tendría efecto.</p>
     <p><code>uvicorn.run</code> <strong>bloquea</strong>: no vuelve hasta que paras el servidor con <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
   </dd>
@@ -161,8 +165,8 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
 
 <h2>4. <code>main()</code>: construir el parser</h2>
 <figure class="code">
-<figcaption>líneas 54–72</figcaption>
-<pre data-start="54" data-hl="62,67"><code>def main() -&gt; None:
+<figcaption>líneas 56–75</figcaption>
+<pre data-start="56" data-hl="64,69"><code>def main() -&gt; None:
     parser = argparse.ArgumentParser(prog="photosearch")
     parser.add_argument("--data", default="data", help="carpeta del índice y las miniaturas")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -176,6 +180,7 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     index_cmd = commands.add_parser("index", help="indexa una carpeta de fotos")
     index_cmd.add_argument("folder", nargs="?", default="fotos", help="por defecto, fotos")
     index_cmd.add_argument("--tokens", type=int, help=f"{TOKENS_HELP}; además de poner al día los que ya hay")
+    index_cmd.add_argument("--no-faces", action="store_true", help="no buscar caras")
     index_cmd.set_defaults(func=cmd_index)
 
     serve_cmd = commands.add_parser("serve", help="arranca la web en http://127.0.0.1:8001")
@@ -183,14 +188,14 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
     serve_cmd.set_defaults(func=cmd_serve)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>55</dt>
+  <dt>57</dt>
   <dd><p><code>prog="photosearch"</code> fija el nombre que aparece en la ayuda. Sin él, argparse usaría el nombre del ejecutable.</p></dd>
-  <dt>56</dt>
+  <dt>58</dt>
   <dd>
     <p>Un argumento que empieza por <code>--</code> es <strong>opcional</strong> y va con nombre: <code>--data carpeta</code>. Si no se pasa, vale <code>default</code>. El guion se quita para el atributo: queda <code>args.data</code>.</p>
     <p>Está en el parser <em>principal</em>, así que va <strong>antes</strong> del subcomando: <code>photosearch --data x index fotos</code>. Escrito al final (<code>photosearch index fotos --data x</code>) daría error, porque el subparser de <code>index</code> no lo conoce.</p>
   </dd>
-  <dt>57</dt>
+  <dt>59</dt>
   <dd>
     <p><code>add_subparsers</code> crea el grupo de subcomandos (como <code>git commit</code>, <code>git push</code>).</p>
     <ul>
@@ -198,48 +203,48 @@ def cmd_serve(args: argparse.Namespace) -&gt; None:
       <li><code>required=True</code>: sin subcomando, argparse muestra un error en lugar de continuar con <code>args.func</code> inexistente.</li>
     </ul>
   </dd>
-  <dt>60–61</dt>
+  <dt>62–63</dt>
   <dd>
     <p>Argumentos sin <code>--</code> son <strong>posicionales</strong> y obligatorios, en orden. <code>nargs="+"</code> significa «uno o más» y produce una lista. Otros valores posibles: <code>"*"</code> (cero o más), <code>"?"</code> (cero o uno) o un número exacto.</p>
     <p>Por eso en <code>photosearch try "un perro" a.jpg b.jpg</code> las comillas importan: agrupan «un perro» como un solo argumento <code>text</code>; si no, <code>un</code> sería el texto y <code>perro</code>, la primera foto.</p>
   </dd>
-  <dt>62</dt>
+  <dt>64</dt>
   <dd>
     <p>Una opción del subcomando <code>try</code>, al contrario que <code>--data</code>: va <strong>después</strong> de <code>try</code>. Puede ir en cualquier sitio entre los posicionales: <code>try --tokens 280 "un perro" a.jpg</code> y <code>try "un perro" a.jpg --tokens 280</code> son lo mismo.</p>
     <p><code>type=int</code> convierte el texto en número (y rechaza <code>--tokens abc</code>). No tiene <code>default</code>, así que si no se pasa vale <code>None</code>: de eso depende el <code>is None</code> de la línea 16.</p>
   </dd>
-  <dt>63</dt>
+  <dt>65</dt>
   <dd><p><code>set_defaults(func=cmd_try)</code> añade a <code>args</code> un atributo <code>func</code> cuyo valor es <strong>la propia función</strong> (sin paréntesis: no se llama, se guarda). En Python las funciones son objetos como cualquier otro.</p></dd>
-  <dt>66</dt>
+  <dt>68</dt>
   <dd>
     <p><code>nargs="?"</code> convierte <code>folder</code> en un posicional <strong>opcional</strong>: puede aparecer una vez o ninguna. Si no aparece, vale <code>default</code>. Así <code>photosearch index</code> indexa <code>fotos</code>, y <code>photosearch index fotos/viajes</code> solo esa subcarpeta.</p>
     <p><code>help</code> es el texto que muestra <code>photosearch index --help</code> junto al argumento. El valor por defecto es <code>"fotos"</code>, una ruta relativa: se busca en la carpeta desde la que lanzas el programa, que es también la que <code>indexer.py</code> usa como base para guardar las rutas.</p>
   </dd>
-  <dt>67</dt>
+  <dt>69</dt>
   <dd>
     <p>El mismo <code>--tokens</code>, con la ayuda ampliada con una f-string: <code>f"{TOKENS_HELP}; además de poner al día los que ya hay"</code>. Así <code>photosearch index --help</code> explica que pedir un índice nuevo no deja sin actualizar los demás:</p>
     <pre class="shell">  --tokens TOKENS  tokens por imagen: 70 (el de partida), 140, 280, 560 o
                    1120; además de poner al día los que ya hay</pre>
     <p><code>TOKENS</code>, en mayúsculas, es el nombre que argparse pone al valor en la ayuda (<code>metavar</code>); por defecto, el de la opción en mayúsculas.</p>
   </dd>
-  <dt>71</dt>
+  <dt>74</dt>
   <dd><p><code>type=int</code>: argparse llama a <code>int("8001")</code> por ti. Si escribes <code>--port abc</code>, muestra un error claro. <code>type</code> acepta cualquier función que reciba una cadena: también podrías poner <code>type=Path</code>.</p></dd>
 </dl>
 
 <h2>5. Despachar al subcomando</h2>
 <figure class="code">
-<figcaption>líneas 74–75</figcaption>
-<pre data-start="74"><code>    args = parser.parse_args()
+<figcaption>líneas 77–78</figcaption>
+<pre data-start="77"><code>    args = parser.parse_args()
     args.func(args)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>74</dt>
+  <dt>77</dt>
   <dd>
     <p><code>parse_args()</code> lee <code>sys.argv</code>, valida y devuelve el <code>Namespace</code>. Si algo está mal, o si se pide <code>--help</code>, imprime el mensaje y termina el programa con <code>sys.exit</code> sin llegar a la línea siguiente.</p>
     <p>Para <code>photosearch --data d index fotos --tokens 280</code> el resultado sería:</p>
     <figure class="code"><pre><code>Namespace(data='d', command='index', folder='fotos', tokens=280, func=&lt;function cmd_index at 0x…&gt;)</code></pre></figure>
   </dd>
-  <dt>75</dt>
+  <dt>78</dt>
   <dd><p><code>args.func</code> es la función guardada; <code>(args)</code> la llama pasándole el propio <code>Namespace</code>. Este patrón sustituye a una cadena de <code>if args.command == "try": … elif …</code>, y añadir un subcomando nuevo no obliga a tocar esta parte.</p></dd>
 </dl>
 
@@ -267,20 +272,20 @@ sys.exit(main())</code></pre></figure>
 <div class="table-wrap">
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
-  <tr><td>Constante de módulo para no repetir un texto</td><td>7, 62, 67</td></tr>
-  <tr><td>Importaciones perezosas dentro de funciones</td><td>12, 14, 37, 46–48</td></tr>
+  <tr><td>Constante de módulo para no repetir un texto</td><td>7, 64, 69</td></tr>
+  <tr><td>Importaciones perezosas dentro de funciones</td><td>12, 14, 37, 48–50</td></tr>
   <tr><td>Expresión condicional con <code>is None</code> para un valor que falta (y por qué no <code>or</code>)</td><td>16</td></tr>
   <tr><td>Comprobar antes de hacer lo caro</td><td>17–18</td></tr>
   <tr><td><code>str.join</code> con expresión generadora</td><td>24</td></tr>
   <tr><td>Especificación de formato <code>:.1f</code>, <code>:.3f</code></td><td>21, 24, 33</td></tr>
   <tr><td>Ordenar listas paralelas con <code>sorted(zip(...))</code></td><td>32</td></tr>
   <tr><td>Comparación de tuplas elemento a elemento</td><td>32</td></tr>
-  <tr><td>Convertir excepciones en <code>SystemExit</code></td><td>18, 39–42</td></tr>
+  <tr><td>Convertir excepciones en <code>SystemExit</code></td><td>18, 39–44</td></tr>
   <tr><td>Argumento por nombre para saltarse los opcionales de en medio</td><td>40</td></tr>
-  <tr><td>Escribir en <code>os.environ</code></td><td>50</td></tr>
-  <tr><td>Importar por cadena para controlar el orden</td><td>51</td></tr>
-  <tr><td><code>argparse</code>: opcionales, posicionales, <code>nargs</code>, <code>type</code>, subparsers</td><td>55–72</td></tr>
-  <tr><td>Funciones como valores y despacho con <code>args.func(args)</code></td><td>63, 68, 72, 75</td></tr>
+  <tr><td>Escribir en <code>os.environ</code></td><td>52</td></tr>
+  <tr><td>Importar por cadena para controlar el orden</td><td>53</td></tr>
+  <tr><td><code>argparse</code>: opcionales, posicionales, <code>nargs</code>, <code>type</code>, subparsers</td><td>57–75</td></tr>
+  <tr><td>Funciones como valores y despacho con <code>args.func(args)</code></td><td>65, 71, 75, 78</td></tr>
 </table>
 </div>
 

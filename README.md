@@ -13,6 +13,8 @@ Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que 
 ![JavaScript sin frameworks](https://img.shields.io/badge/JavaScript-sin_frameworks-F7DF1E?logo=javascript&logoColor=black)
 ![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-green)
 
+**[⬇ Descargar para Windows](https://github.com/neutaq/probando-embeddinggemma-2/releases/latest)** · sin instalar nada ([cómo se usa](#ejecutable-para-windows))
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/busqueda-oscuro.jpg">
   <img src="docs/capturas/busqueda-claro.jpg" alt="Búsqueda «atardecer en la playa» en el modo avanzado: rejilla de fotos ordenadas por parecido, con su puntuación y el selector de tokens" width="900">
@@ -114,7 +116,9 @@ El servidor escucha solo en `127.0.0.1`, así que la web solo se abre desde el m
 
 ## Ejecutable para Windows
 
-Para usar el álbum en un PC con Windows sin instalar Python ni nada más, hay un ejecutable que lleva dentro Python, las bibliotecas, la web y el modelo, y funciona sin conexión. Se genera **en Windows**, desde la carpeta del proyecto y con [uv](https://docs.astral.sh/uv/) instalado:
+Para usar el álbum en un PC con Windows sin instalar Python ni nada más, hay un ejecutable que lleva dentro Python, las bibliotecas, la web y el modelo, y funciona sin conexión. **[Descárgalo de la última Release](https://github.com/neutaq/probando-embeddinggemma-2/releases/latest)**: es el fichero `Album_fotos_gemma2.zip` (1,1 GB), no «Source code».
+
+También puedes generarlo tú. Se hace **en Windows**, desde la carpeta del proyecto y con [uv](https://docs.astral.sh/uv/) instalado:
 
 ```powershell
 uv run --group exe scripts/build_exe.py

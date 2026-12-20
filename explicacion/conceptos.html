@@ -31,6 +31,7 @@
   <tr><td><a href="#calidad">12. Evaluar sin etiquetas</a></td><td>Las pruebas que decidieron empezar con 70 tokens (no están en la aplicación)</td></tr>
   <tr><td><a href="#puntuaciones">13. Puntuaciones</a></td><td><code>score = 1 - distance</code> en <a href="db.html">db.py</a> y el deslizador «Parecido mínimo»</td></tr>
   <tr><td><a href="#indices">14. El índice va atado al modelo</a></td><td>Una tabla <code>vectors_&lt;tokens&gt;</code> por opción y la migración de <code>connect()</code> en <a href="db.html">db.py</a></td></tr>
+  <tr><td><a href="#caras">15. Reconocer caras</a></td><td><a href="faces.html">faces.py</a> (vectores) y <a href="people.html">people.py</a> (grupos y nombres)</td></tr>
 </table>
 </div>
 
@@ -252,6 +253,8 @@ con 70 medido a 97 fotos/s:
   <span class="label">Las etiquetas también se equivocan</span>
   <p>En la primera medida, SFace reconocía el 8 % y AuraFace el 10 %: demasiado malo para ser verdad. La causa era una sola cara con el nombre de otra persona. Como el umbral tiene que dejar fuera las confusiones, un error de etiquetado con un parecido altísimo lo sube para todos. Antes de culpar al modelo, mira los datos. Y cuidado al corregirlos: si se quitan sin mirar las caras que el modelo falla, el resultado mejora solo; aquí las revisó una persona, una a una.</p>
 </div>
+<p>Falta un paso para poner nombres: de cada persona hay muchas caras de ejemplo. Comparar con la más parecida va bien al principio, pero <strong>con más ejemplos hay más casualidades</strong>: con 60 caras por persona, las confusiones pasaban del 1 % al 8 % sin tocar el umbral. Contando también la «cara media» bajaron al 2,5 %, y con el umbral en 0,40, al 1 %. La lección vale para cualquier sistema: un umbral medido con pocos datos puede dejar de servir cuando hay muchos.</p>
+<p>Para no nombrar las caras una a una se <strong>agrupan</strong> antes (<em>clustering</em>): el programa no sabe quiénes son, pero sí cuáles parecen la misma persona. Y cuando duda, pregunta. Este reparto, en el que la máquina hace lo masivo y una persona decide lo dudoso, se llama <em>human in the loop</em>. Está en <a href="people.html"><code>people.py</code></a>.</p>
 <p>Las caras y los nombres son <strong>datos biométricos</strong>, de los más delicados que hay. En este proyecto no salen del ordenador: se guardan en <code>data/</code>, que no se sube a ningún sitio.</p>
 
 <h2>Glosario rápido</h2>
@@ -272,6 +275,7 @@ con 70 medido a 97 fotos/s:
   <dt>Hugging Face</dt><dd>Repositorio de modelos abiertos. <code>sentence-transformers</code> descarga de ahí el modelo la primera vez.</dd>
   <dt>sentence-transformers</dt><dd>Biblioteca de Python que simplifica sacar embeddings de un modelo con <code>model.encode(...)</code>.</dd>
   <dt>RAG</dt><dd><em>Retrieval-Augmented Generation</em>: buscar documentos relevantes con embeddings y dárselos a un LLM. La parte de «retrieval» es exactamente lo que hace este proyecto, pero con fotos.</dd>
+  <dt>Agrupamiento (clustering)</dt><dd>Juntar elementos parecidos sin decir de antemano qué grupos hay. Aquí, DBSCAN con las caras sin nombre.</dd>
   <dt>Reranking</dt><dd>Segundo paso que reordena los primeros resultados con un modelo más caro y preciso.</dd>
 </dl>
 

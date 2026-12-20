@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/index.html · 148 líneas</p>
+<p class="crumb">src/photosearch/static/index.html · 204 líneas</p>
 <h1><code>static/index.html</code></h1>
 <p class="lede">El esqueleto de la web. Define la estructura: una barra superior con el buscador, los botones y el selector de tokens; la columna de carpetas, la rejilla de fotos, el visor, el diálogo para calcular un índice, el aviso del trabajo en marcha y la zona para soltar imágenes. Todo el comportamiento lo pone <code>app.js</code> y todo el aspecto, <code>style.css</code>.</p>
 <ul class="tags"><li>HTML semántico</li><li>iconos SVG con &lt;symbol&gt;</li><li>&lt;dialog&gt;</li><li>&lt;form method="dialog"&gt;</li><li>atributo hidden</li><li>ARIA</li><li>role="status"</li></ul>
@@ -57,7 +57,7 @@
 
 <h3>Los iconos: dibujados una vez, usados muchas</h3>
 <figure class="code">
-<figcaption>líneas 14–31</figcaption>
+<figcaption>líneas 14–33</figcaption>
 <pre data-start="14" data-hl="15-16,29"><code>  &lt;!-- Iconos de Lucide (lucide.dev, licencia ISC): se definen una vez y se usan con &lt;use href="#i-…"&gt; --&gt;
   &lt;svg hidden&gt;
     &lt;symbol id="i-menu" viewBox="0 0 24 24"&gt;&lt;path d="M4 6h16M4 12h16M4 18h16"/&gt;&lt;/symbol&gt;
@@ -75,6 +75,8 @@
     &lt;symbol id="i-x" viewBox="0 0 24 24"&gt;&lt;path d="M18 6 6 18M6 6l12 12"/&gt;&lt;/symbol&gt;
     &lt;symbol id="i-stop" viewBox="0 0 24 24"&gt;&lt;rect width="14" height="14" x="5" y="5" rx="2"/&gt;&lt;/symbol&gt;
     &lt;symbol id="i-sparkles" viewBox="0 0 24 24"&gt;&lt;path d="M9.9 15.5a2 2 0 0 0-1.4-1.4l-6.1-1.6a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/&gt;&lt;/symbol&gt;
+    &lt;symbol id="i-user" viewBox="0 0 24 24"&gt;&lt;circle cx="12" cy="8" r="4"/&gt;&lt;path d="M4 21a8 8 0 0 1 16 0"/&gt;&lt;/symbol&gt;
+    &lt;symbol id="i-tag" viewBox="0 0 24 24"&gt;&lt;path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/&gt;&lt;path d="M7.5 7.5h.01"/&gt;&lt;/symbol&gt;
   &lt;/svg&gt;</code></pre>
 </figure>
 <p>Los iconos son <strong>SVG</strong>, dibujos vectoriales escritos como texto: se ven nítidos a cualquier tamaño y no hacen falta ficheros de imagen. Son de <a href="https://lucide.dev">Lucide</a>, una colección libre (licencia ISC, que solo pide conservar el aviso). El aviso está en <code>static/LICENSE-lucide.txt</code>, que también viaja en la carpeta <code>licencias</code> del ejecutable.</p>
@@ -87,8 +89,8 @@
 
 <h3>La barra superior: marca, buscador y botones</h3>
 <figure class="code">
-<figcaption>líneas 33–58</figcaption>
-<pre data-start="33" data-hl="34-38,39-48,49-58,52"><code>  &lt;header id="top"&gt;
+<figcaption>líneas 35–60</figcaption>
+<pre data-start="35" data-hl="36-40,41-50,51-60,54"><code>  &lt;header id="top"&gt;
     &lt;div class="brand"&gt;
       &lt;button id="menu" class="icon" type="button" aria-label="Carpetas" title="Carpetas"&gt;&lt;svg&gt;&lt;use href="#i-menu"/&gt;&lt;/svg&gt;&lt;/button&gt;
       &lt;span class="logo"&gt;&lt;svg&gt;&lt;use href="#i-images"/&gt;&lt;/svg&gt;&lt;/span&gt;
@@ -121,11 +123,11 @@
   <li><strong><code>&lt;form id="search"&gt;</code></strong>: usar un formulario hace que <kbd>Enter</kbd> lance la búsqueda sin código extra (<code>app.js</code> intercepta el evento <code>submit</code>). <code>autocomplete="off"</code> evita que el navegador sugiera búsquedas anteriores. Dentro van la lupa, la pastilla y el campo de texto.</li>
   <li><strong><code>#chip</code></strong>: la «pastilla» que aparece cuando buscas por imagen («Parecidas a esta» con una miniatura y una ×). Empieza con el atributo <code>hidden</code>; <code>app.js</code> lo quita cuando hace falta. La × lleva <code>type="button"</code>: dentro de un <code>&lt;form&gt;</code>, un botón sin tipo es <code>submit</code> y enviaría el formulario.</li>
   <li><strong><code>type="search"</code> y <code>autofocus</code></strong>: el campo de búsqueda recibe el foco al cargar, así puedes escribir directamente.</li>
-  <li><strong><code>.actions</code></strong> (líneas 49–58): los botones de la derecha. Cada uno lleva un icono y un <code>&lt;span&gt;</code> con el texto; en pantallas estrechas el CSS oculta el texto y deja solo el icono, y <code>title</code> sigue diciendo qué hace.
+  <li><strong><code>.actions</code></strong> (líneas 51–60): los botones de la derecha. Cada uno lleva un icono y un <code>&lt;span&gt;</code> con el texto; en pantallas estrechas el CSS oculta el texto y deja solo el icono, y <code>title</code> sigue diciendo qué hace.
     <ul>
       <li><code>#refresh</code>, «Actualizar fotos».</li>
       <li><code>#scores</code>, «Puntuaciones»: un botón que se queda pulsado. <code>aria-pressed="false"</code> dice a los lectores de pantalla que es un interruptor y si está activo; <code>app.js</code> lo cambia a <code>"true"</code>. Solo se ve en el modo avanzado.</li>
-      <li><code>#advanced</code>, «Avanzado» (línea 52): otro interruptor con <code>aria-pressed</code>, con el icono de unos deslizadores (<code>i-sliders</code>, línea 20). Enseña u oculta lo que es para hacer pruebas: «Puntuaciones», el deslizador y los tokens. Su <code>title</code> lo resume al pasar el ratón. No hace falta marcar en el HTML qué es avanzado y qué no: lo decide <a href="static-style.html"><code>style.css</code></a> con una sola regla.</li>
+      <li><code>#advanced</code>, «Avanzado» (línea 54): otro interruptor con <code>aria-pressed</code>, con el icono de unos deslizadores (<code>i-sliders</code>, línea 20). Enseña u oculta lo que es para hacer pruebas: «Puntuaciones», el deslizador y los tokens. Su <code>title</code> lo resume al pasar el ratón. No hace falta marcar en el HTML qué es avanzado y qué no: lo decide <a href="static-style.html"><code>style.css</code></a> con una sola regla.</li>
       <li><code>#theme</code>: los tres botones del tema. <code>role="radiogroup"</code> y <code>role="radio"</code> dicen que son opciones excluyentes, como los botones de radio de un formulario: solo uno puede estar elegido, el que tenga <code>aria-checked="true"</code>. <code>data-value</code> guarda el valor que va a <code>data-theme</code>: <code>"light"</code>, <code>"dark"</code> o <code>""</code> (Auto).</li>
     </ul>
   </li>
@@ -133,8 +135,8 @@
 
 <h3>La franja de abajo: estado, parecido mínimo y tokens</h3>
 <figure class="code">
-<figcaption>líneas 59–81</figcaption>
-<pre data-start="59" data-hl="62,68-78"><code>    &lt;div class="bar"&gt;
+<figcaption>líneas 61–83</figcaption>
+<pre data-start="61" data-hl="64,70-80"><code>    &lt;div class="bar"&gt;
       &lt;div class="info"&gt;
         &lt;span id="status"&gt;&lt;/span&gt;
         &lt;label id="filter" class="off"&gt;
@@ -161,8 +163,8 @@
 <ul>
   <li><strong><code>.bar</code></strong> agrupa la franja; dentro, <code>.info</code> junta a la izquierda el estado y el deslizador, y <code>.tokens-box</code> va a la derecha. Son <code>&lt;div&gt;</code> sin significado propio, solo para que el CSS los coloque. En el móvil, el CSS los «disuelve» (<code>display: contents</code>) y cada pieza pasa a su propia fila.</li>
   <li><strong><code>#status</code></strong>: aquí aparece «112 fotos de 2096 · 40 ms», y también los avisos («Eso no es una foto») y los errores del servidor.</li>
-  <li><strong><code>#filter</code></strong> (líneas 62–66): el deslizador «Parecido mínimo». Está siempre a la vista, pero empieza con <code>class="off"</code>: en gris y desactivado, porque sin una búsqueda no hay puntuaciones que filtrar. <code>app.js</code> le quita la clase al buscar. Que no aparezca y desaparezca evita que la franja «salte» al buscar. <code>&lt;input type="range"&gt;</code> es un deslizador nativo: <code>app.js</code> le pone el mínimo y el máximo según las puntuaciones de cada búsqueda, y <code>step="0.005"</code> fija cuánto cambia en cada paso. <code>&lt;output&gt;</code> es el elemento de HTML pensado para mostrar el resultado de un control, aquí el valor elegido («0,69»). Que todo vaya dentro de un <code>&lt;label&gt;</code> hace que el texto quede asociado al deslizador, también para los lectores de pantalla.</li>
-  <li><strong><code>.tokens-box</code></strong> (líneas 68–79): el selector de tokens por imagen, en qué índice se busca (<a href="conceptos.html#tokens">Conceptos, §7</a>).
+  <li><strong><code>#filter</code></strong> (líneas 64–68): el deslizador «Parecido mínimo». Está siempre a la vista, pero empieza con <code>class="off"</code>: en gris y desactivado, porque sin una búsqueda no hay puntuaciones que filtrar. <code>app.js</code> le quita la clase al buscar. Que no aparezca y desaparezca evita que la franja «salte» al buscar. <code>&lt;input type="range"&gt;</code> es un deslizador nativo: <code>app.js</code> le pone el mínimo y el máximo según las puntuaciones de cada búsqueda, y <code>step="0.005"</code> fija cuánto cambia en cada paso. <code>&lt;output&gt;</code> es el elemento de HTML pensado para mostrar el resultado de un control, aquí el valor elegido («0,69»). Que todo vaya dentro de un <code>&lt;label&gt;</code> hace que el texto quede asociado al deslizador, también para los lectores de pantalla.</li>
+  <li><strong><code>.tokens-box</code></strong> (líneas 70–81): el selector de tokens por imagen, en qué índice se busca (<a href="conceptos.html#tokens">Conceptos, §7</a>).
     <ul>
       <li>El <code>title</code> de la caja resume la idea al pasar el ratón: «Más tokens, más detalle (letras, cosas pequeñas), pero más lento».</li>
       <li><code>#tokens-label</code> es la etiqueta. « por imagen» va en un <code>&lt;span class="long"&gt;</code> aparte para que el CSS pueda ocultarlo en pantallas medianas y dejar solo «Tokens».</li>
@@ -175,16 +177,39 @@
 
 <h3>Carpetas y rejilla</h3>
 <figure class="code">
-<figcaption>líneas 83–93</figcaption>
-<pre data-start="83" data-hl="84-89,90,91,93"><code>  &lt;div class="layout"&gt;
+<figcaption>líneas 85–118</figcaption>
+<pre data-start="85" data-hl="86-96,97,98,118"><code>  &lt;div class="layout"&gt;
     &lt;aside id="side"&gt;
       &lt;button id="all" class="current" type="button"&gt;&lt;svg&gt;&lt;use href="#i-images"/&gt;&lt;/svg&gt;Todas las fotos&lt;/button&gt;
+      &lt;section id="people-side" hidden&gt;
+        &lt;h2&gt;Personas&lt;/h2&gt;
+        &lt;button id="naming" class="row" type="button"&gt;&lt;svg&gt;&lt;use href="#i-tag"/&gt;&lt;/svg&gt;Poner nombres&lt;/button&gt;
+        &lt;nav id="people-list" aria-label="Personas"&gt;&lt;/nav&gt;
+      &lt;/section&gt;
       &lt;h2&gt;Carpetas&lt;/h2&gt;
       &lt;nav id="tree" aria-label="Carpetas"&gt;&lt;/nav&gt;
       &lt;p class="hint"&gt;¿Has añadido fotos o carpetas? Pulsa «Actualizar fotos» para que salgan aquí.&lt;/p&gt;
     &lt;/aside&gt;
     &lt;div id="scrim"&gt;&lt;/div&gt;
-    &lt;main id="grid"&gt;&lt;/main&gt;
+    &lt;div class="content"&gt;
+      &lt;section id="people-view" hidden&gt;
+        &lt;div id="people-tabs" role="tablist"&gt;
+          &lt;button type="button" role="tab" data-tab="groups"&gt;¿Quién es?&lt;/button&gt;
+          &lt;button type="button" role="tab" data-tab="questions"&gt;¿Es…?&lt;/button&gt;
+          &lt;button type="button" role="tab" data-tab="doubts"&gt;Repasar dudas&lt;/button&gt;
+          &lt;button type="button" role="tab" data-tab="hidden"&gt;Más adelante&lt;/button&gt;
+        &lt;/div&gt;
+        &lt;p id="people-help"&gt;&lt;/p&gt;
+        &lt;div id="people-cards"&gt;&lt;/div&gt;
+        &lt;div id="undo" role="status" hidden&gt;&lt;span&gt;&lt;/span&gt;&lt;button class="tool" type="button"&gt;Deshacer&lt;/button&gt;&lt;/div&gt;
+      &lt;/section&gt;
+      &lt;div id="person-bar" hidden&gt;
+        &lt;img alt=""&gt;&lt;strong&gt;&lt;/strong&gt;
+        &lt;button id="person-rename" class="tool" type="button"&gt;Cambiar nombre&lt;/button&gt;
+        &lt;button id="person-forget" class="tool" type="button"&gt;Quitar persona&lt;/button&gt;
+      &lt;/div&gt;
+      &lt;main id="grid"&gt;&lt;/main&gt;
+    &lt;/div&gt;
   &lt;/div&gt;
   &lt;div id="sentinel"&gt;&lt;/div&gt;</code></pre>
 </figure>
@@ -192,6 +217,8 @@
   <li><strong><code>.layout</code></strong> divide la pantalla en dos columnas (el CSS lo hace con una rejilla): a la izquierda, <code>#side</code>; a la derecha, las fotos.</li>
   <li><strong><code>&lt;aside id="side"&gt;</code></strong>: <code>&lt;aside&gt;</code> es la etiqueta de HTML para un contenido «al lado» del principal, como un menú lateral. Lleva el botón «Todas las fotos» (<code>#all</code>), que vuelve a las recientes y empieza marcado (<code>class="current"</code>), un título y <code>&lt;nav id="tree"&gt;</code>. Este empieza vacío: <code>app.js</code> pide el árbol a <code>/api/folders</code> y lo construye dentro. <code>&lt;nav&gt;</code> indica que es navegación, y <code>aria-label="Carpetas"</code> le da nombre para los lectores de pantalla.</li>
   <li><strong><code>&lt;p class="hint"&gt;</code></strong>: una nota fija bajo el árbol. El árbol no mira el disco: sale de la base de datos (las rutas de las fotos indexadas), así que una carpeta que acabas de copiar en <code>fotos/</code> no aparece hasta que «Actualizar fotos» la indexa. La nota lo dice donde se nota la falta, para que nadie piense que el álbum se ha roto.</li>
+  <li><strong><code>#people-side</code></strong>: la sección «Personas», con «Poner nombres» y la lista. Empieza oculta (<code>hidden</code>) hasta que se han buscado caras.</li>
+  <li><strong><code>.content</code></strong> agrupa lo que puede ocupar la parte derecha: el modo «Poner nombres» (<code>#people-view</code>, con sus pestañas), la barra de la persona elegida (<code>#person-bar</code>) y la rejilla. Lo llena <a href="static-people.html"><code>people.js</code></a>.</li>
   <li><strong><code>#scrim</code></strong>: un fondo oscuro que solo existe en el móvil, cuando el panel de carpetas está abierto. Tocarlo cierra el panel. En el PC el CSS lo oculta.</li>
   <li><strong><code>&lt;main id="grid"&gt;</code></strong> empieza vacío: <code>app.js</code> lo rellena con las fotos que devuelve la API, agrupadas por mes cuando van por fecha.</li>
   <li><strong><code>#sentinel</code></strong>: un <code>&lt;div&gt;</code> vacío justo debajo de la rejilla. No se ve, pero <code>app.js</code> lo vigila: cuando se acerca a la pantalla, pinta otro trozo de fotos (desplazamiento infinito).</li>
@@ -199,16 +226,18 @@
 
 <h3>El visor</h3>
 <figure class="code">
-<figcaption>líneas 95–107</figcaption>
-<pre data-start="95" data-hl="96-101,102-104,105-106"><code>  &lt;dialog id="viewer"&gt;
+<figcaption>líneas 120–134</figcaption>
+<pre data-start="120" data-hl="121-127,128-131,132-133"><code>  &lt;dialog id="viewer"&gt;
     &lt;div class="viewer-bar"&gt;
       &lt;button id="close" class="icon" type="button" aria-label="Cerrar" title="Cerrar"&gt;&lt;svg&gt;&lt;use href="#i-x"/&gt;&lt;/svg&gt;&lt;/button&gt;
       &lt;span id="viewer-date"&gt;&lt;/span&gt;
       &lt;span id="viewer-count"&gt;&lt;/span&gt;
-      &lt;button id="more" type="button"&gt;&lt;svg&gt;&lt;use href="#i-sparkles"/&gt;&lt;/svg&gt;&lt;span&gt;Más como esta&lt;/span&gt;&lt;/button&gt;
+      &lt;button id="show-faces" class="pill" type="button" aria-pressed="false" title="Caras de la foto" hidden&gt;&lt;svg&gt;&lt;use href="#i-user"/&gt;&lt;/svg&gt;&lt;span&gt;&lt;/span&gt;&lt;/button&gt;
+      &lt;button id="more" class="pill" type="button"&gt;&lt;svg&gt;&lt;use href="#i-sparkles"/&gt;&lt;/svg&gt;&lt;span&gt;Más como esta&lt;/span&gt;&lt;/button&gt;
     &lt;/div&gt;
     &lt;div id="stage"&gt;
       &lt;img id="viewer-img" alt="" draggable="false"&gt;
+      &lt;div id="boxes" hidden&gt;&lt;/div&gt;
     &lt;/div&gt;
     &lt;button id="prev" class="icon nav" type="button" aria-label="Anterior"&gt;&lt;svg&gt;&lt;use href="#i-left"/&gt;&lt;/svg&gt;&lt;/button&gt;
     &lt;button id="next" class="icon nav" type="button" aria-label="Siguiente"&gt;&lt;svg&gt;&lt;use href="#i-right"/&gt;&lt;/svg&gt;&lt;/button&gt;
@@ -221,10 +250,46 @@
   <li><strong><code>#prev</code> y <code>#next</code></strong>: las flechas, con <code>aria-label</code> para que un lector de pantalla diga «Anterior» y «Siguiente».</li>
 </ul>
 
+<h3>Los diálogos de las personas</h3>
+<figure class="code">
+<figcaption>líneas 136–162</figcaption>
+<pre data-start="136" data-hl="140,162"><code>  &lt;!-- Corregir una cara suelta, desde el visor --&gt;
+  &lt;dialog id="face-ask" class="ask"&gt;
+    &lt;form method="dialog"&gt;
+      &lt;h2&gt;¿Quién es?&lt;/h2&gt;
+      &lt;div class="face-row"&gt;&lt;img alt=""&gt;&lt;input id="face-name" list="people-names" maxlength="60" placeholder="Nombre" autocomplete="off"&gt;&lt;/div&gt;
+      &lt;p id="face-note"&gt;&lt;/p&gt;
+      &lt;div class="buttons"&gt;
+        &lt;button class="tool" type="button" id="face-hide"&gt;Más adelante&lt;/button&gt;
+        &lt;button class="tool" type="button" id="face-not"&gt;&lt;/button&gt;
+        &lt;button class="tool primary" value="ok"&gt;Guardar&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/form&gt;
+  &lt;/dialog&gt;
+
+  &lt;!-- Preguntas de las personas: cambiar el nombre, juntar o quitar --&gt;
+  &lt;dialog id="person-ask" class="ask"&gt;
+    &lt;form method="dialog"&gt;
+      &lt;h2&gt;&lt;/h2&gt;
+      &lt;p&gt;&lt;/p&gt;
+      &lt;input maxlength="60" autocomplete="off"&gt;
+      &lt;div class="buttons"&gt;
+        &lt;button class="tool" type="button" id="person-cancel"&gt;Cancelar&lt;/button&gt;
+        &lt;button class="tool primary" value="ok"&gt;&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/form&gt;
+  &lt;/dialog&gt;
+  &lt;datalist id="people-names"&gt;&lt;/datalist&gt;</code></pre>
+</figure>
+<ul>
+  <li><strong><code>#face-ask</code></strong> corrige una cara desde el visor, y <strong><code>#person-ask</code></strong> sirve para todas las preguntas sobre personas: <code>people.js</code> le cambia el título, el texto y el botón.</li>
+  <li><strong><code>&lt;datalist id="people-names"&gt;</code></strong> es la lista de nombres que el navegador sugiere al escribir. Un campo la usa con <code>list="people-names"</code>. Ayuda a no crear a la misma persona dos veces, con y sin tilde.</li>
+</ul>
+
 <h3>El diálogo «Calcular el índice»</h3>
 <figure class="code">
-<figcaption>líneas 109–120</figcaption>
-<pre data-start="109" data-hl="109-110,113,116-117"><code>  &lt;dialog id="compute" class="ask"&gt;
+<figcaption>líneas 164–175</figcaption>
+<pre data-start="164" data-hl="164-165,168,171-172"><code>  &lt;dialog id="compute" class="ask"&gt;
     &lt;form method="dialog"&gt;
       &lt;h2&gt;&lt;/h2&gt;
       &lt;p id="compute-text"&gt;&lt;/p&gt;
@@ -248,8 +313,8 @@
 
 <h3>El aviso del modo avanzado</h3>
 <figure class="code">
-<figcaption>líneas 122–133</figcaption>
-<pre data-start="122" data-hl="123,125-127,129-130"><code>  &lt;!-- Al entrar en el modo avanzado: siempre se pregunta, y la web arranca siempre en el normal --&gt;
+<figcaption>líneas 177–188</figcaption>
+<pre data-start="177" data-hl="178,180-182,184-185"><code>  &lt;!-- Al entrar en el modo avanzado: siempre se pregunta, y la web arranca siempre en el normal --&gt;
   &lt;dialog id="advanced-ask" class="ask"&gt;
     &lt;form method="dialog"&gt;
       &lt;h2&gt;Modo avanzado&lt;/h2&gt;
@@ -271,8 +336,8 @@
 
 <h3>El aviso del trabajo en marcha, la zona de soltar y el script</h3>
 <figure class="code">
-<figcaption>líneas 135–148</figcaption>
-<pre data-start="135" data-hl="136,139,141,144,146"><code>  &lt;!-- Aviso mientras se actualizan las fotos o se calcula un índice: puede durar horas, así que se ve y se puede parar --&gt;
+<figcaption>líneas 190–204</figcaption>
+<pre data-start="190" data-hl="191,194,196,199,201"><code>  &lt;!-- Aviso mientras se actualizan las fotos o se calcula un índice: puede durar horas, así que se ve y se puede parar --&gt;
   &lt;section id="job" role="status" hidden&gt;
     &lt;strong id="job-title"&gt;&lt;/strong&gt;
     &lt;span id="job-device"&gt;&lt;/span&gt;
@@ -284,6 +349,7 @@
   &lt;div id="drop"&gt;Suelta la foto para buscar parecidas&lt;/div&gt;
 
   &lt;script src="app.js"&gt;&lt;/script&gt;
+  &lt;script src="people.js"&gt;&lt;/script&gt;
 &lt;/body&gt;
 &lt;/html&gt;</code></pre>
 </figure>
@@ -298,7 +364,7 @@
   </li>
   <li><strong><code>role="status"</code></strong> convierte el aviso en una <em>región viva</em>: cuando su texto cambia, un lector de pantalla lo lee sin que haya que ir a buscarlo, pero sin interrumpir lo que estuviera leyendo. <code>section</code> y <code>hidden</code> hacen el resto: empieza oculto y <code>app.js</code> lo enseña al empezar el trabajo.</li>
   <li><strong><code>#drop</code></strong> es la capa a pantalla completa que aparece al arrastrar un fichero. Está siempre en el HTML pero invisible (opacidad 0 en el CSS).</li>
-  <li><strong><code>&lt;script&gt;</code> al final del <code>&lt;body&gt;</code></strong>: así, cuando se ejecuta, todos los elementos de arriba ya existen y <code>document.querySelector</code> los encuentra.</li>
+  <li><strong><code>&lt;script&gt;</code> al final del <code>&lt;body&gt;</code></strong>: así, cuando se ejecuta, todos los elementos de arriba ya existen y <code>document.querySelector</code> los encuentra. El orden importa: <code>people.js</code> usa funciones de <code>app.js</code>.</li>
 </ul>
 
 <div class="box tip">

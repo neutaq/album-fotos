@@ -1,9 +1,10 @@
-"""Paso 4 · La API y la web: buscar por texto, por foto y «más como esta», ver las fotos por carpetas y elegir los tokens."""
+"""Paso 4 · La API y la web: buscar, ver las fotos por carpetas o por personas, poner nombres y elegir los tokens."""
 
 import io
 import os
 import threading
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -12,10 +13,12 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from . import db as store
+from . import people
 from .embedder import TOKEN_OPTIONS, VISION_TOKENS, Embedder
-from .indexer import fill_ratios, index_folder, load_photo, relative_path, scan_faces
+from .indexer import crop_path, fill_ratios, index_folder, load_photo, relative_path, save_crop, scan_faces
 
 DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
 PHOTOS_DIR = Path("fotos")
@@ -111,8 +114,10 @@ def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS) 
 
 
 @app.get("/api/photos")
-def latest(limit: int = 60, offset: int = 0, folder: str | None = None) -> dict:
+def latest(limit: int = 60, offset: int = 0, folder: str | None = None, person: int | None = None) -> dict:
     with db_lock:
+        if person is not None:  # todas las de una persona
+            return respond(people.person_photos(state["db"], person), time.perf_counter())
         if folder is not None:  # las de una carpeta del árbol, en vez de las más recientes
             return respond(store.folder_photos(state["db"], folder), time.perf_counter())
         page = respond(store.latest(state["db"], limit, offset), time.perf_counter())
@@ -154,6 +159,146 @@ def original(photo_id: int) -> Response:
     buffer = io.BytesIO()
     image.save(buffer, "JPEG", quality=90)
     return Response(buffer.getvalue(), media_type="image/jpeg")
+
+
+class FaceList(BaseModel):
+    """Lo que envía la web al poner nombres: las caras y, según la acción, un nombre o una persona."""
+
+    faces: list[int]
+    name: str = ""
+    not_faces: list[int] = []  # caras del grupo que el usuario ha quitado antes de ponerle nombre
+    person: int | None = None
+
+
+class PersonName(BaseModel):
+    name: str
+    merge: bool = False
+
+
+def change(action: Callable, *args) -> dict:
+    """Hace un cambio en las personas, entero o nada, y devuelve la lista al día."""
+    with db_lock:
+        db = state["db"]
+        try:
+            action(db, *args)
+            db.commit()
+        except FileExistsError as error:  # ya hay otra persona con ese nombre: la web pregunta si son la misma
+            db.rollback()
+            raise HTTPException(409, str(error))
+        except ValueError as error:
+            db.rollback()
+            raise HTTPException(400, str(error))
+        except Exception:
+            db.rollback()  # sin esto, lo que quedara a medias se guardaría con el siguiente cambio
+            raise
+        return {"people": people.list_people(db)}
+
+
+@app.get("/api/people")
+def people_list() -> dict:
+    with db_lock:
+        return {"people": people.list_people(state["db"]), "faces": store.count_faces(state["db"])}
+
+
+@app.get("/api/people/groups")
+def people_groups(limit: int = 20) -> dict:
+    with db_lock:
+        found = people.groups(state["db"])
+    return {"total": len(found), "groups": found[:limit]}
+
+
+@app.get("/api/people/hidden")
+def people_hidden(limit: int = 20) -> dict:
+    with db_lock:
+        found = people.groups(state["db"], people.LATER)
+        discarded = people.count_discarded(state["db"])
+    return {"total": len(found), "groups": found[:limit], "discarded": discarded}
+
+
+@app.get("/api/people/discarded")
+def people_discarded(limit: int = 20) -> dict:
+    with db_lock:
+        found = people.groups(state["db"], people.DISCARDED)
+    return {"total": len(found), "groups": found[:limit]}
+
+
+@app.get("/api/people/questions")
+def people_questions(limit: int = 200) -> dict:
+    with db_lock:
+        found = people.questions(state["db"])
+    return {"total": len(found), "questions": found[:limit]}
+
+
+@app.get("/api/people/doubts")
+def people_doubts() -> dict:
+    with db_lock:
+        return {"doubts": people.doubts(state["db"])}
+
+
+@app.post("/api/people/{person_id}/rename")
+def people_rename(person_id: int, body: PersonName) -> dict:
+    return change(people.rename, person_id, body.name, body.merge)
+
+
+@app.post("/api/people/{person_id}/forget")
+def people_forget(person_id: int) -> dict:
+    return change(people.forget, person_id)
+
+
+@app.post("/api/faces/name")
+def faces_name(body: FaceList) -> dict:
+    return change(people.name_faces, body.faces, body.name, body.not_faces)
+
+
+@app.post("/api/faces/reject")
+def faces_reject(body: FaceList) -> dict:
+    if body.person is None:
+        raise HTTPException(400, "Falta decir quién no es")
+    return change(people.reject, body.faces, body.person)
+
+
+@app.post("/api/faces/hide")
+def faces_hide(body: FaceList) -> dict:
+    return change(people.hide, body.faces)
+
+
+@app.post("/api/faces/discard")
+def faces_discard(body: FaceList) -> dict:
+    return change(people.discard, body.faces)
+
+
+@app.post("/api/faces/restore")
+def faces_restore(body: FaceList) -> dict:
+    return change(people.restore, body.faces)
+
+
+@app.post("/api/faces/accept")
+def faces_accept(body: FaceList) -> dict:
+    return change(people.accept, body.faces)
+
+
+@app.get("/api/photos/{photo_id}/faces")
+def faces_of_photo(photo_id: int) -> dict:
+    with db_lock:
+        return {"faces": people.photo_faces(state["db"], photo_id)}
+
+
+@app.get("/faces/{face_id}.jpg")
+def face_crop(face_id: int) -> FileResponse:
+    """El recorte de una cara. Si falta, se hacen los de todas las caras de su foto: abrirla es lo que más tarda."""
+    target = crop_path(DATA_DIR, face_id)
+    if not target.is_file():
+        with db_lock:
+            faces = people.faces_beside(state["db"], face_id)
+        if not faces:
+            raise HTTPException(404, "Cara no encontrada")
+        try:
+            image, _ = load_photo(Path(faces[0]["path"]), 1120)
+        except OSError:  # la foto se ha movido o borrado y aún no se ha actualizado
+            raise HTTPException(404, "No se encuentra la foto de esta cara")
+        for face in faces:
+            save_crop(image, face, crop_path(DATA_DIR, face["id"]))
+    return FileResponse(target)
 
 
 def report_progress(done: int, total: int) -> None:

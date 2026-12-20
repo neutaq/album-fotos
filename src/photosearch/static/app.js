@@ -218,6 +218,7 @@ function showPhoto(index) {
   const photo = shown[index];
   resetZoom(); // cada foto empieza ajustada a la ventana
   photoImg.src = original(photo);
+  viewer.dispatchEvent(new CustomEvent("photo", { detail: photo }));
   $("#viewer-date").textContent = photo.taken_at
     ? new Date(photo.taken_at).toLocaleDateString("es-ES", { dateStyle: "long" })
     : "";
@@ -251,7 +252,7 @@ viewer.addEventListener("click", (event) => {
   if (event.target === viewer || event.target === stage) viewer.close(); // clic en el fondo, fuera de la foto
 });
 document.addEventListener("keydown", (event) => { // en document: funciona tenga el foco quien lo tenga
-  if (!viewer.open || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  if (!viewer.open || $(".ask[open]") || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
   event.preventDefault();
   step(event.key === "ArrowLeft" ? -1 : 1);
 });
@@ -282,6 +283,7 @@ let zoom = { s: 1, x: 0, y: 0 }; // escala y desplazamiento en píxeles
 function applyZoom() {
   photoImg.style.transform = `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
   viewer.classList.toggle("zoomed", zoom.s > 1);
+  stage.dispatchEvent(new Event("zoom")); // los recuadros de las caras siguen a la foto
 }
 
 function resetZoom() {
@@ -412,7 +414,8 @@ addEventListener("drop", (event) => {
 const tree = $("#tree");
 const allPhotos = $("#all");
 
-function selectFolder(summary) {
+function selectFolder(summary) { // la llaman todas las vistas de fotos: la de personas se entera aquí de que ya no toca
+  document.dispatchEvent(new Event("photos-view"));
   allPhotos.classList.remove("current");
   currentFolder?.classList.remove("current");
   currentFolder = summary;
@@ -498,6 +501,7 @@ async function followRefresh() {
   const summary = ({ added, removed, moved, total }) =>
     [plural(added, "nueva"), plural(removed, "quitada"), ...(moved ? [plural(moved, "movida")] : []), plural(total, "foto")].join(" · ");
   const showChanges = () => {
+    if (document.body.classList.contains("naming")) return loadTree(); // poniendo nombres: no se le quita de delante
     query.value = "";
     return Promise.all([showLatest(), loadTree()]);
   };
@@ -559,6 +563,7 @@ async function followRefresh() {
     status.textContent = "No se ha podido actualizar";
   } finally {
     working = false;
+    document.dispatchEvent(new Event("updated")); // people.js: puede haber caras nuevas
     refresh.disabled = false;
     job.hidden = true;
   }

@@ -28,6 +28,8 @@
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect width="14" height="14" x="5" y="5" rx="2"/></symbol>
     <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.9 15.5a2 2 0 0 0-1.4-1.4l-6.1-1.6a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><path d="M7.5 7.5h.01"/></symbol>
   </svg>
 
   <header id="top">
@@ -83,12 +85,35 @@
   <div class="layout">
     <aside id="side">
       <button id="all" class="current" type="button"><svg><use href="#i-images"/></svg>Todas las fotos</button>
+      <section id="people-side" hidden>
+        <h2>Personas</h2>
+        <button id="naming" class="row" type="button"><svg><use href="#i-tag"/></svg>Poner nombres</button>
+        <nav id="people-list" aria-label="Personas"></nav>
+      </section>
       <h2>Carpetas</h2>
       <nav id="tree" aria-label="Carpetas"></nav>
       <p class="hint">¿Has añadido fotos o carpetas? Pulsa «Actualizar fotos» para que salgan aquí.</p>
     </aside>
     <div id="scrim"></div>
-    <main id="grid"></main>
+    <div class="content">
+      <section id="people-view" hidden>
+        <div id="people-tabs" role="tablist">
+          <button type="button" role="tab" data-tab="groups">¿Quién es?</button>
+          <button type="button" role="tab" data-tab="questions">¿Es…?</button>
+          <button type="button" role="tab" data-tab="doubts">Repasar dudas</button>
+          <button type="button" role="tab" data-tab="hidden">Más adelante</button>
+        </div>
+        <p id="people-help"></p>
+        <div id="people-cards"></div>
+        <div id="undo" role="status" hidden><span></span><button class="tool" type="button">Deshacer</button></div>
+      </section>
+      <div id="person-bar" hidden>
+        <img alt=""><strong></strong>
+        <button id="person-rename" class="tool" type="button">Cambiar nombre</button>
+        <button id="person-forget" class="tool" type="button">Quitar persona</button>
+      </div>
+      <main id="grid"></main>
+    </div>
   </div>
   <div id="sentinel"></div>
 
@@ -97,14 +122,44 @@
       <button id="close" class="icon" type="button" aria-label="Cerrar" title="Cerrar"><svg><use href="#i-x"/></svg></button>
       <span id="viewer-date"></span>
       <span id="viewer-count"></span>
-      <button id="more" type="button"><svg><use href="#i-sparkles"/></svg><span>Más como esta</span></button>
+      <button id="show-faces" class="pill" type="button" aria-pressed="false" title="Caras de la foto" hidden><svg><use href="#i-user"/></svg><span></span></button>
+      <button id="more" class="pill" type="button"><svg><use href="#i-sparkles"/></svg><span>Más como esta</span></button>
     </div>
     <div id="stage">
       <img id="viewer-img" alt="" draggable="false">
+      <div id="boxes" hidden></div>
     </div>
     <button id="prev" class="icon nav" type="button" aria-label="Anterior"><svg><use href="#i-left"/></svg></button>
     <button id="next" class="icon nav" type="button" aria-label="Siguiente"><svg><use href="#i-right"/></svg></button>
   </dialog>
+
+  <!-- Corregir una cara suelta, desde el visor -->
+  <dialog id="face-ask" class="ask">
+    <form method="dialog">
+      <h2>¿Quién es?</h2>
+      <div class="face-row"><img alt=""><input id="face-name" list="people-names" maxlength="60" placeholder="Nombre" autocomplete="off"></div>
+      <p id="face-note"></p>
+      <div class="buttons">
+        <button class="tool" type="button" id="face-hide">Más adelante</button>
+        <button class="tool" type="button" id="face-not"></button>
+        <button class="tool primary" value="ok">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Preguntas de las personas: cambiar el nombre, juntar o quitar -->
+  <dialog id="person-ask" class="ask">
+    <form method="dialog">
+      <h2></h2>
+      <p></p>
+      <input maxlength="60" autocomplete="off">
+      <div class="buttons">
+        <button class="tool" type="button" id="person-cancel">Cancelar</button>
+        <button class="tool primary" value="ok"></button>
+      </div>
+    </form>
+  </dialog>
+  <datalist id="people-names"></datalist>
 
   <dialog id="compute" class="ask">
     <form method="dialog">
@@ -144,5 +199,6 @@
   <div id="drop">Suelta la foto para buscar parecidas</div>
 
   <script src="app.js"></script>
+  <script src="people.js"></script>
 </body>
 </html>

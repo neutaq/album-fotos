@@ -124,6 +124,14 @@
   <li>La API responde con JSON, y <code>app.js</code> pinta la rejilla con las miniaturas.</li>
 </ol>
 
+<h3>Poner nombres, paso a paso</h3>
+<ol class="steps">
+  <li>Después de indexar, <code>faces.py</code> busca las caras de cada foto y guarda un vector de 512 números por cara.</li>
+  <li><code>people.py</code> agrupa las que se parecen, y la web enseña cada grupo con la pregunta «¿Quién es?».</li>
+  <li>Con cada nombre, compara las demás caras con las confirmadas. Si está seguro, pone el nombre; si duda, pregunta «¿Es Ana?».</li>
+  <li>Al pulsar a una persona, <code>/api/photos?person=</code> devuelve todas sus fotos. Es una consulta SQL normal: el trabajo de IA ya está hecho.</li>
+</ol>
+
 <h3>Navegar por carpetas, sin IA</h3>
 <ol class="steps">
   <li>Al abrir la página, <code>app.js</code> pide <code>/api/folders</code>. <code>db.py</code> monta el árbol de carpetas a partir de las rutas relativas ya guardadas (<code>fotos/viajes/playa.jpg</code>), sin mirar el disco, y <code>app.js</code> lo pinta con <code>&lt;details&gt;</code>.</li>
@@ -137,6 +145,7 @@
 <div class="cards">
   <a href="embedder.html"><strong>embedder.py</strong><span>Carga el modelo y convierte fotos y textos en vectores.</span><em>Paso 1 · IA</em></a>
   <a href="faces.html"><strong>faces.py</strong><span>Encuentra las caras y convierte cada una en un vector.</span><em>Paso 6 · IA</em></a>
+  <a href="people.html"><strong>people.py</strong><span>Agrupa las caras, les pone nombre, reconoce a cada persona y avisa de las dudas.</span><em>Paso 7 · IA</em></a>
   <a href="db.html"><strong>db.py</strong><span>SQLite con sqlite-vec: guarda vectores, busca vecinos con SQL y monta el árbol de carpetas.</span><em>Paso 2 · Datos</em></a>
   <a href="indexer.html"><strong>indexer.py</strong><span>Recorre la carpeta, procesa por lotes, pone al día cada índice de tokens y crea miniaturas.</span><em>Paso 3 · Pipeline</em></a>
   <a href="app.html"><strong>app.py</strong><span>La API HTTP: buscar por texto, por imagen y «más como esta», y calcular o detener un índice en segundo plano.</span><em>Paso 4 · Servidor</em></a>
@@ -144,6 +153,7 @@
   <a href="launcher.html"><strong>launcher.py</strong><span>Lo que hace el ejecutable de Windows: prepara la carpeta y el modelo que lleva dentro, arranca la web y abre el navegador.</span><em>Paso 5 · Ejecutable</em></a>
   <a href="static-index.html"><strong>static/index.html</strong><span>La estructura de la página web, los iconos y el tema sin destello.</span><em>Web</em></a>
   <a href="static-app.html"><strong>static/app.js</strong><span>La lógica del navegador: búsqueda al teclear, árbol de carpetas, visor a pantalla completa con zoom y gestos, arrastrar, selector de tokens y aviso con «Detener».</span><em>Web</em></a>
+  <a href="static-people.html"><strong>static/people.js</strong><span>Las personas en la web: poner nombres, preguntas, dudas y los recuadros del visor.</span><em>Web</em></a>
   <a href="static-style.html"><strong>static/style.css</strong><span>El aspecto visual: tokens de diseño, tema claro y oscuro, rejilla justificada por meses, visor y móvil.</span><em>Web</em></a>
   <a href="download-sample-photos.html"><strong>download_sample_photos.py</strong><span>Descarga 400 fotos de prueba en paralelo.</span><em>Utilidad</em></a>
   <a href="manual-pdf.html"><strong>manual_pdf.py</strong><span>Genera este manual en un PDF con enlaces internos, índice y marcadores.</span><em>Utilidad</em></a>
@@ -173,9 +183,13 @@
 │   ├── app.py                  ← Paso 4: la API
 │   ├── cli.py                  ← los comandos
 │   ├── launcher.py             ← Paso 5: el ejecutable de Windows
+│   ├── faces.py                ← Paso 6: encontrar las caras
+│   ├── people.py               ← Paso 7: agruparlas y ponerles nombre
+│   ├── models/                 ← YuNet y su licencia
 │   └── static/                 ← la web
 │       ├── index.html
 │       ├── app.js
+│       ├── people.js
 │       ├── style.css
 │       ├── LICENSE-lucide.txt  ← el aviso de los iconos
 │       └── fonts/              ← la fuente Inter y su licencia
@@ -183,7 +197,8 @@
 ├── docs/ejecutable-windows.md  ← guía para generar el ejecutable sin saber Python
 └── data/                       ← se crea al indexar (no está en git)
     ├── photos.db
-    └── thumbs/&lt;id&gt;.jpg
+    ├── thumbs/&lt;id&gt;.jpg
+    └── faces/&lt;id&gt;.jpg          ← los recortes de las caras
 build/ y dist/                  ← los crea build_exe.py (no están en git)</pre>
 
 <h2>Decisiones de diseño que merece la pena notar</h2>
@@ -201,7 +216,7 @@ build/ y dist/                  ← los crea build_exe.py (no están en git)</pr
   <tr><td>El árbol de carpetas sale de la base de datos</td><td>Las rutas guardadas ya dicen dónde está cada foto. Solo aparece lo indexado, y el navegador no puede listar carpetas del disco.</td><td>Recorrer el disco en cada petición, o una tabla de carpetas aparte.</td></tr>
   <tr><td>Solo escucha en <code>127.0.0.1</code> y comprueba <code>Host</code> y <code>Origin</code></td><td>Tus fotos no salen del ordenador: ni otra máquina, ni otra web abierta en tu navegador (DNS rebinding, CSRF) pueden leerlas o usar el servidor. Ver <a href="app.html">app.py</a>.</td><td>Usuario y contraseña, o un token en la URL como Jupyter.</td></tr>
   <tr><td>El ejecutable lleva el modelo dentro, en una versión fijada</td><td>Funciona sin internet y sin cuenta, y siempre con los mismos pesos (<code>MODEL_REVISION</code>), así que una base de datos calculada en un PC sirve en otro. A cambio, el zip pasa de 1 GB.</td><td>Descargar el modelo la primera vez, o un instalador que lo baje aparte.</td></tr>
-  <tr><td>Web sin frameworks</td><td>Tres ficheros estáticos que sirve el propio FastAPI. Nada que compilar.</td><td>React, Vue, Svelte…</td></tr>
+  <tr><td>Web sin frameworks</td><td>Cuatro ficheros estáticos que sirve el propio FastAPI. Nada que compilar.</td><td>React, Vue, Svelte…</td></tr>
 </table>
 </div>
 

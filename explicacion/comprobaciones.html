@@ -136,6 +136,15 @@ print(summary["stopped"], summary["vectors"])  # True, y el índice nuevo de 280
   <li><strong>El ejecutable.</strong> Un ensayo en Linux, antes de seguir, para saber pronto si OpenCV entra bien con PyInstaller.</li>
 </ul>
 
+<h3>Las personas</h3>
+<ul>
+  <li><strong>Personas inventadas.</strong> Para probar los grupos no hace falta ninguna cara: con vectores al azar alrededor de un centro se sabe la respuesta correcta. Es lo que hace <code>python -m photosearch.people</code>.</li>
+  <li><strong>La misma foto, seis veces.</strong> En las fotos de ejemplo nadie sale en dos. Se hicieron seis versiones de cada una, con otro brillo y otro recorte, y así cada cara aparece en varias fotos.</li>
+  <li><strong>El recorrido entero en el navegador.</strong> Nombrar, quitar una cara del grupo, contestar, corregir dudas, juntar a dos personas, apartar, descartar y deshacer. Después de cada paso se mira la base de datos, no solo la pantalla.</li>
+  <li><strong>Un fallo que solo se veía en el móvil.</strong> «Ver más grupos» no respondía: el aviso «Deshacer» estaba encima y se quedaba con el clic. Se encontró apuntando qué elemento recibía de verdad cada clic.</li>
+  <li><strong>Cortar la migración en cada paso.</strong> Un programa cambia la tabla de los vectores y otro lo mata justo después de cada sentencia. En los cuatro cortes, los vectores seguían intactos.</li>
+</ul>
+
 <h2>4. Medir: velocidad y calidad</h2>
 <p>Las decisiones de este proyecto se tomaron con números, no a ojo: cuántos tokens usar, qué tamaño de lote o hasta cuántas fotos aguanta la búsqueda exacta. Las medidas y sus resultados están en <a href="conceptos.html">Conceptos, §11 y §12</a>. Aquí, cómo se hicieron:</p>
 <ul>

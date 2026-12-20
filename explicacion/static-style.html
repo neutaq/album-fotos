@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/style.css · 336 líneas</p>
+<p class="crumb">src/photosearch/static/style.css · 409 líneas</p>
 <h1><code>static/style.css</code></h1>
 <p class="lede">El aspecto visual: una galería sobria con tema claro y oscuro, tipografía Inter, una barra superior fija con el selector de tokens, la columna de carpetas, la rejilla justificada agrupada por meses, el visor a pantalla completa, el diálogo y el aviso para calcular un índice, y la adaptación al móvil. Sin frameworks ni compilación: CSS puro.</p>
 <ul class="tags"><li>tokens de diseño</li><li>tema claro y oscuro</li><li>@font-face</li><li>rejilla justificada con flexbox</li><li>position: sticky</li><li>position: fixed</li><li>display: contents</li><li>animaciones</li><li>responsive</li></ul>
@@ -246,7 +246,7 @@ button { font: inherit; color: inherit; }
 <h3>La columna de carpetas</h3>
 <figure class="code">
 <figcaption>líneas 151–176</figcaption>
-<pre data-start="151" data-hl="152-155,157,168,171-173"><code>/* Árbol de carpetas */
+<pre data-start="151" data-hl="152-155,157,166,171-173"><code>/* Árbol de carpetas */
 .layout { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }  /* minmax: la rejilla no ensancha la página */
 .hide-side .layout { grid-template-columns: minmax(0, 1fr); }
 .hide-side #side { display: none; }
@@ -256,21 +256,21 @@ button { font: inherit; color: inherit; }
   padding: 12px 8px 24px; font-size: 14px;
 }
 #side h2 { margin: 16px 12px 6px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-#all, #tree summary {
+#all, #tree summary, #people-side button {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 12px; border: 0; border-radius: 999px;
   background: none; list-style: none; text-align: left; white-space: nowrap; cursor: pointer;
 }
 #tree summary::-webkit-details-marker { display: none; }  /* sin la flecha del navegador: va una propia */
-#all svg, #tree summary svg { width: 18px; height: 18px; color: var(--muted); }
-#all:hover, #tree summary:hover { background: var(--surface-2); }
-#all.current, #tree summary.current { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-#all.current svg, #tree summary.current svg { color: var(--accent); }
+#all svg, #tree summary svg, #people-side svg { width: 18px; height: 18px; color: var(--muted); }
+#all:hover, #tree summary:hover, #people-side button:hover { background: var(--surface-2); }
+#all.current, #tree summary.current, #people-side .current { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+#all.current svg, #tree summary.current svg, #people-side .current svg { color: var(--accent); }
 #tree .chev { width: 14px; height: 14px; margin-right: -4px; transition: rotate 0.15s; }
 #tree details[open] &gt; summary .chev { rotate: 90deg; }
 #tree details.leaf &gt; summary .chev { visibility: hidden; }  /* sin hijas, sin flecha, pero ocupa su sitio */
 #tree details details { padding-left: 14px; }  /* cada nivel, un poco más a la derecha */
 #tree summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#tree summary small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+#tree summary small, #people-list small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 #side .hint { margin: 16px 12px 0; color: var(--muted); font-size: 12px; line-height: 1.4; }  /* el árbol sale de la base de datos, no del disco */</code></pre>
 </figure>
 <ul>
@@ -394,10 +394,72 @@ body:not(.advanced) :is(#scores, #filter, .tokens-box) { display: none; }  /* el
   <p>La versión anterior usaba <code>display: grid</code> con columnas iguales y cada foto recortada a un cuadrado (<code>object-fit: cover</code>). Es más sencillo, pero corta las fotos verticales y apaisadas. Grid reparte el espacio en columnas; lo que necesita una galería es repartirlo <em>por filas</em> según la forma de cada foto, y eso es justo lo que hace <code>flex-grow</code>.</p>
 </div>
 
+<h3>Las personas</h3>
+<figure class="code">
+<figcaption>líneas 243–293</figcaption>
+<pre data-start="243" data-hl="248,252,279,287"><code>/* Personas: la lista del panel lateral, el modo «Poner nombres» y los recuadros del visor */
+#people-list { max-height: 40vh; overflow: auto; }
+#people-list img { width: 28px; height: 28px; margin-left: -5px; border-radius: 50%; object-fit: cover; background: var(--skeleton); }
+#people-list span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#people-view { max-width: 1100px; padding: 16px 24px 110px; }  /* abajo, hueco para que «Deshacer» no tape el último botón */
+.naming :is(#grid, #sentinel, #person-bar) { display: none; }
+#people-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-2); }
+#people-tabs button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer; }
+#people-tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+#undo {  /* abajo, a la vista aunque se haya bajado por la lista */
+  position: fixed; left: 50%; bottom: 24px; z-index: 5; translate: -50% 0; display: flex; align-items: center; gap: 12px;
+  padding: 8px 8px 8px 20px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; white-space: nowrap;
+}
+#undo .tool { background: var(--bg); color: var(--ink); }
+#people-help { max-width: 70ch; margin: 14px 4px 18px; color: var(--muted); font-size: 14px; }
+.panel { margin-bottom: 18px; padding: 18px; border: 1px solid var(--hair); border-radius: 16px; background: var(--surface); }
+.panel h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 16px; }
+.panel h3 small { color: var(--muted); font-size: 13px; font-weight: 400; }
+.panel h3 img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+.panel .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.panel .why { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.line .tool, .answers .tool { background: var(--surface-2); justify-content: center; }
+.tool.primary { background: var(--accent); color: var(--surface); }
+.line .tool.primary { background: var(--accent); }
+.line input, .line select, .ask input {
+  height: 40px; min-width: 0; padding: 0 14px; border: 1px solid var(--hair); border-radius: 10px;
+  background: var(--bg); color: var(--ink); font: 15px var(--sans);
+}
+.line input { width: min(260px, 100%); }
+.ask input { width: 100%; }
+.face-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.face-row img { width: 72px; height: 72px; border-radius: 12px; object-fit: cover; }
+.faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.face { position: relative; border-radius: 12px; overflow: hidden; background: var(--skeleton); }
+.face &gt; button:first-child { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.face img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.face.out img { opacity: 0.25; filter: grayscale(1); }  /* quitada del grupo: no es esta persona */
+.face.out::after { content: "No es"; position: absolute; inset: 0; display: grid; place-items: center; font-weight: 650; pointer-events: none; }
+.face .see { position: absolute; right: 5px; top: 5px; width: 28px; height: 28px; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.face .see svg { width: 15px; height: 15px; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px; background: var(--surface); }
+.answers .tool { height: 34px; padding: 0 6px; }
+.doubt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.framed { position: relative; justify-self: start; align-self: start; cursor: zoom-in; }
+.framed img { display: block; max-width: 100%; max-height: 360px; border-radius: 10px; }
+.framed i { position: absolute; border: 3px solid #ffd23f; border-radius: 6px; box-shadow: 0 0 0 1px #000; }
+.doubt .big { width: 130px; height: 130px; border-radius: 12px; object-fit: cover; }
+#person-bar { display: flex; align-items: center; gap: 10px; padding: 14px 24px 0; }
+#person-bar img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+#person-bar strong { margin-right: 8px; font-size: 19px; }
+@media (max-width: 760px) { .doubt { grid-template-columns: minmax(0, 1fr); } }</code></pre>
+</figure>
+<ul>
+  <li><strong><code>.naming</code></strong> es una clase del <code>&lt;body&gt;</code>, como <code>.advanced</code>: <code>people.js</code> la pone y el CSS decide qué se esconde.</li>
+  <li><strong><code>#undo</code></strong> queda fijo abajo. El relleno inferior de <code>#people-view</code> no es un adorno: sin él, el aviso tapaba el último botón en el móvil y se quedaba con el clic.</li>
+  <li><strong><code>.face.out</code></strong> marca las caras quitadas de un grupo con gris <em>y</em> con el texto «No es»: el color solo no basta para quien lo distingue mal.</li>
+  <li><strong><code>.framed</code></strong> es la referencia del recuadro: <code>position: relative</code> en el padre y <code>absolute</code> en el hijo hacen que los porcentajes se midan sobre la foto.</li>
+</ul>
+
 <h3>El visor a pantalla completa</h3>
 <figure class="code">
-<figcaption>líneas 243–276</figcaption>
-<pre data-start="243" data-hl="244-245,248-250,262-264,267-268,272,274"><code>/* Visor: siempre oscuro, sea cual sea el tema */
+<figcaption>líneas 295–342</figcaption>
+<pre data-start="295" data-hl="296-297,300-302,314-316,319-320,338,340"><code>/* Visor: siempre oscuro, sea cual sea el tema */
 #viewer {
   width: 100%; height: 100%; max-width: none; max-height: none;  /* toda la ventana, no el tamaño por defecto del navegador */
   margin: 0; padding: 0; border: 0; background: transparent; color: #e8e8ea;
@@ -410,12 +472,12 @@ body:not(.advanced) :is(#scores, #filter, .tokens-box) { display: none; }  /* el
 .viewer-bar .icon:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
 #viewer-date { font-weight: 600; }
 #viewer-count { margin-right: auto; color: #9b9ba3; font-variant-numeric: tabular-nums; }
-#more {
+.pill {
   display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px;
   border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
 }
-#more:hover { background: rgba(255, 255, 255, 0.2); }
-#more svg { width: 17px; height: 17px; }
+.pill:hover { background: rgba(255, 255, 255, 0.2); }
+.pill svg { width: 17px; height: 17px; }
 #stage {
   display: grid; place-items: center; overflow: hidden;  /* la foto ampliada se recorta aquí */
   touch-action: none; user-select: none;  /* pellizcar y deslizar los gestiona app.js, no el navegador */
@@ -424,6 +486,20 @@ body:not(.advanced) :is(#scores, #filter, .tokens-box) { display: none; }  /* el
   display: block; max-width: calc(100vw - 160px); max-height: calc(100dvh - 84px);
   transform-origin: 0 0; cursor: zoom-in;  /* origen en la esquina: app.js calcula desde ahí */
 }
+#viewer-img, #boxes { grid-area: 1 / 1; }
+#boxes { position: relative; transform-origin: 0 0; pointer-events: none; }  /* encima de la foto, con su mismo tamaño y su mismo zoom */
+#boxes button {
+  position: absolute; padding: 0; border: calc(2px / var(--zoom, 1)) solid #fff; border-radius: calc(6px / var(--zoom, 1));
+  background: none; box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) rgba(0, 0, 0, 0.6); pointer-events: auto; cursor: pointer;
+}
+#boxes button span {
+  position: absolute; left: 50%; top: 100%; padding: 1px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.75); color: #fff;
+  font-size: 13px; font-weight: 600; white-space: nowrap; transform-origin: 0 0; transform: scale(calc(1 / var(--zoom, 1))) translate(-50%, 4px);
+}
+#boxes .unknown { border-style: dashed; border-color: rgba(255, 255, 255, 0.65); }
+#boxes .unknown span { display: none; }
+#boxes .unknown:hover span { display: block; }
+.pill[aria-pressed="true"] { background: #fff; color: #111; }
 .zoomed #viewer-img { cursor: grab; }
 .zoomed #viewer-img:active { cursor: grabbing; }
 .nav { position: fixed; top: 50%; translate: 0 -50%; width: 48px; height: 48px; background: rgba(255, 255, 255, 0.1); }
@@ -434,21 +510,21 @@ body:not(.advanced) :is(#scores, #filter, .tokens-box) { display: none; }  /* el
 </figure>
 <ul>
   <li>El visor es siempre oscuro, sea cual sea el tema: las fotos se ven mejor sobre negro. Por eso usa colores fijos (<code>#e8e8ea</code>, <code>rgba(255, 255, 255, 0.12)</code>) y no los tokens.</li>
-  <li>Líneas 244–247: un <code>&lt;dialog&gt;</code> modal trae del navegador un tamaño máximo y un margen. Se quitan (<code>max-width: none</code>, <code>margin: 0</code>…) para que ocupe toda la ventana.</li>
-  <li>Línea 248: el visor abierto es una rejilla de dos filas: la barra de arriba, con su alto natural (<code>auto</code>), y el escenario, con lo que sobre (<code>minmax(0, 1fr)</code>). Va con <code>[open]</code> porque un <code>&lt;dialog&gt;</code> cerrado se oculta con <code>display: none</code>, y un <code>display: grid</code> sin condición lo dejaría siempre visible.</li>
-  <li>Línea 249: al abrirse, la animación <code>open</code> va de transparente y un 2 % más pequeño a su estado normal. Solo se escribe el principio (<code>from</code>): el final es como esté el elemento.</li>
+  <li>Líneas 296–299: un <code>&lt;dialog&gt;</code> modal trae del navegador un tamaño máximo y un margen. Se quitan (<code>max-width: none</code>, <code>margin: 0</code>…) para que ocupe toda la ventana.</li>
+  <li>Línea 300: el visor abierto es una rejilla de dos filas: la barra de arriba, con su alto natural (<code>auto</code>), y el escenario, con lo que sobre (<code>minmax(0, 1fr)</code>). Va con <code>[open]</code> porque un <code>&lt;dialog&gt;</code> cerrado se oculta con <code>display: none</code>, y un <code>display: grid</code> sin condición lo dejaría siempre visible.</li>
+  <li>Línea 301: al abrirse, la animación <code>open</code> va de transparente y un 2 % más pequeño a su estado normal. Solo se escribe el principio (<code>from</code>): el final es como esté el elemento.</li>
   <li><code>::backdrop</code> da estilo al fondo que el navegador pone detrás de un <code>&lt;dialog&gt;</code> modal: negro, para que solo se vea la foto.</li>
   <li><code>margin-right: auto</code> en el contador lo deja a la izquierda, con la fecha, y empuja «Más como esta» al otro extremo.</li>
-  <li>Líneas 262–265: <code>#stage</code>, el escenario, centra la foto y con <code>overflow: hidden</code> recorta lo que sobresale al ampliarla. <code>touch-action: none</code> le quita al navegador los gestos táctiles de esa zona (ampliar la página al pellizcar, desplazarla al deslizar), porque los gestiona <code>app.js</code>. <code>user-select: none</code> evita que al arrastrar se seleccione nada.</li>
-  <li>Líneas 266–269: la foto nunca supera la ventana. Al ancho se le quitan 160 px para que no quede debajo de las flechas, y al alto, lo que mide la barra. <code>dvh</code> es el alto <em>real</em> de la ventana: en el móvil, <code>vh</code> no descuenta la barra de direcciones del navegador. <code>transform-origin: 0 0</code> hace que la escala parta de la esquina de arriba a la izquierda, que es desde donde <code>app.js</code> hace las cuentas del zoom.</li>
-  <li>Líneas 270–271: con zoom, el visor lleva la clase <code>zoomed</code> y el cursor pasa de la lupa (<code>zoom-in</code>) a la mano (<code>grab</code>, y <code>grabbing</code> mientras arrastras).</li>
-  <li>Líneas 272–276: las flechas. <code>position: fixed</code> con <code>top: 50%</code> y <code>translate: 0 -50%</code> las centra en vertical, pegadas a los lados. <code>.nav:disabled</code> usa <code>visibility: hidden</code> y no <code>display: none</code>: el botón deja de verse, pero no cambia nada más de sitio.</li>
+  <li>Líneas 314–317: <code>#stage</code>, el escenario, centra la foto y con <code>overflow: hidden</code> recorta lo que sobresale al ampliarla. <code>touch-action: none</code> le quita al navegador los gestos táctiles de esa zona (ampliar la página al pellizcar, desplazarla al deslizar), porque los gestiona <code>app.js</code>. <code>user-select: none</code> evita que al arrastrar se seleccione nada.</li>
+  <li>Líneas 318–321: la foto nunca supera la ventana. Al ancho se le quitan 160 px para que no quede debajo de las flechas, y al alto, lo que mide la barra. <code>dvh</code> es el alto <em>real</em> de la ventana: en el móvil, <code>vh</code> no descuenta la barra de direcciones del navegador. <code>transform-origin: 0 0</code> hace que la escala parta de la esquina de arriba a la izquierda, que es desde donde <code>app.js</code> hace las cuentas del zoom.</li>
+  <li>Líneas 336–337: con zoom, el visor lleva la clase <code>zoomed</code> y el cursor pasa de la lupa (<code>zoom-in</code>) a la mano (<code>grab</code>, y <code>grabbing</code> mientras arrastras).</li>
+  <li>Líneas 338–342: las flechas. <code>position: fixed</code> con <code>top: 50%</code> y <code>translate: 0 -50%</code> las centra en vertical, pegadas a los lados. <code>.nav:disabled</code> usa <code>visibility: hidden</code> y no <code>display: none</code>: el botón deja de verse, pero no cambia nada más de sitio.</li>
 </ul>
 
 <h3>La zona de soltar</h3>
 <figure class="code">
-<figcaption>líneas 278–283</figcaption>
-<pre data-start="278" data-hl="279,281"><code>#drop {
+<figcaption>líneas 344–349</figcaption>
+<pre data-start="344" data-hl="345,347"><code>#drop {
   position: fixed; inset: 16px; z-index: 40; display: grid; place-items: center;
   border: 3px dashed var(--accent); border-radius: 24px; background: var(--bar); backdrop-filter: blur(8px);
   color: var(--accent); font-size: 24px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.15s;
@@ -459,8 +535,8 @@ body:not(.advanced) :is(#scores, #filter, .tokens-box) { display: none; }  /* el
 
 <h3>Pantallas medianas y móvil</h3>
 <figure class="code">
-<figcaption>líneas 285–332</figcaption>
-<pre data-start="285" data-hl="288-289,293,297,299-302,305,309-312,314-320,324,332"><code>/* Pantallas medianas: los botones se quedan solo con el icono */
+<figcaption>líneas 351–405</figcaption>
+<pre data-start="351" data-hl="354-355,359,363,365-368,371,375-378,380-386,390,405"><code>/* Pantallas medianas: los botones se quedan solo con el icono */
 @media (max-width: 1180px) {
   :root { --row: 150px; }
   .tool span, #theme span, #tokens small, .tokens-box .long { display: none; }
@@ -504,34 +580,41 @@ body:not(.advanced) :is(#scores, #filter, .tokens-box) { display: none; }  /* el
   #prev { left: 6px; }
   #next { right: 6px; }
   #more span { display: none; }
-  #more { padding: 0 12px; }
+  .pill { padding: 0 12px; }
+  #people-view { padding: 12px 8px 110px; }
+  #people-cards .panel { padding: 12px; }
+  #people-tabs { display: flex; }
+  #people-tabs button { flex: auto; padding: 0 6px; font-size: 13px; }
+  .faces { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  #person-bar { padding: 8px 6px 0; flex-wrap: wrap; }
+  #person-bar .tool { padding: 0 10px; background: var(--surface-2); }
 }
 
 @media (max-width: 359px) { #tokens-label { display: none; } }  /* móviles muy estrechos: sin sitio, quedan los títulos y los números */</code></pre>
 </figure>
 <p>Las <strong>media queries</strong> (<code>@media (max-width: …)</code>) aplican reglas solo cuando la ventana es más estrecha que una medida. Las de aquí cambian sobre todo tokens y la disposición; el resto del fichero sigue valiendo.</p>
 <ul>
-  <li><strong>Hasta 1.180 px</strong>: las filas bajan a 150 px de alto, para que quepan más fotos por fila, y los botones de la barra se quedan solo con el icono. Su <code>title</code> sigue diciendo qué hacen al dejar el ratón encima. En el selector de tokens se ocultan « por imagen» y la línea pequeña de cada botón: quedan «Tokens» y los cinco números (el <code>title</code> de cada botón sigue diciendo cuántas fotos tiene su índice). La línea 289 es la excepción: «Detener», dentro de <code>#job</code>, conserva su texto, porque un cuadrado solo no se entiende y en el aviso sí hay sitio.</li>
-  <li><strong>Hasta 900 px</strong> (línea 293): la franja de abajo deja de empezar alineada con el buscador y pasa a ocupar todo el ancho (<code>"bar bar bar"</code>, también bajo la marca). Entre 761 y unos 790 px, el selector de tokens no cabía en las dos columnas de la derecha y la página se salía por el lado; se encontró al cambiar los títulos de los grupos, porque «Más detalle» es más largo que el anterior, «Con texto».</li>
+  <li><strong>Hasta 1.180 px</strong>: las filas bajan a 150 px de alto, para que quepan más fotos por fila, y los botones de la barra se quedan solo con el icono. Su <code>title</code> sigue diciendo qué hacen al dejar el ratón encima. En el selector de tokens se ocultan « por imagen» y la línea pequeña de cada botón: quedan «Tokens» y los cinco números (el <code>title</code> de cada botón sigue diciendo cuántas fotos tiene su índice). La línea 355 es la excepción: «Detener», dentro de <code>#job</code>, conserva su texto, porque un cuadrado solo no se entiende y en el aviso sí hay sitio.</li>
+  <li><strong>Hasta 900 px</strong> (línea 359): la franja de abajo deja de empezar alineada con el buscador y pasa a ocupar todo el ancho (<code>"bar bar bar"</code>, también bajo la marca). Entre 761 y unos 790 px, el selector de tokens no cabía en las dos columnas de la derecha y la página se salía por el lado; se encontró al cambiar los títulos de los grupos, porque «Más detalle» es más largo que el anterior, «Con texto».</li>
   <li><strong>Hasta 760 px (móvil)</strong>:
     <ul>
-      <li>Línea 297: filas de 80 px, huecos de 3 px y esquinas menos redondeadas. En un móvil de 390 px caben así 3 o 4 fotos por fila.</li>
-      <li>Líneas 298–302: la barra pasa a cuatro filas. Arriba, ☰ y el buscador, que se queda todo el ancho que sobra; después, el estado y los botones; luego, el deslizador, y abajo, los tokens. El logo y el nombre se ocultan: no hay sitio.</li>
-      <li>Línea 305: <code>display: contents</code> hace que <code>.bar</code> e <code>.info</code> «desaparezcan» como cajas: sus hijos pasan a ser, a efectos de la rejilla, hijos directos de <code>#top</code>. Gracias a eso, <code>#status</code>, <code>#filter</code> y <code>.tokens-box</code> pueden ir cada uno a su área (líneas 306–309) sin cambiar el HTML.</li>
-      <li>Líneas 309–312: los cinco botones de tokens se reparten todo el ancho (<code>flex: 1</code>), pero ninguno se hace más estrecho que su número (<code>min-width: min-content</code>): si no, a 320 px quedaban pegados y se leía «70140280». Lo que cede son los títulos: <code>width: min-content</code> los hace tan estrechos como su palabra más larga, así que «Más detalle» se parte en dos líneas. <code>min-width: 0</code> en <code>#tokens</code> deja que la barra entera encoja dentro de su fila.</li>
-      <li>Líneas 313–317: la columna de carpetas se convierte en un <strong>panel lateral</strong>: <code>position: fixed</code> sobre todo lo demás, del alto de la pantalla, y desplazado fuera por la izquierda (<code>translate: -100% 0</code>, su propio ancho). Se repite el selector con <code>.hide-side</code> para que el estado del PC no lo esconda en el móvil.</li>
-      <li>Línea 319: el aviso <code>#job</code> se acerca a las esquinas (8 px), para tapar menos fotos.</li>
-      <li>Líneas 318–320: con la clase <code>drawer</code> en <code>&lt;body&gt;</code>, el panel vuelve a su sitio (<code>translate: 0 0</code>) y la transición lo hace deslizarse. A la vez aparece <code>#scrim</code>, un fondo oscuro detrás del panel; tocarlo lo cierra.</li>
+      <li>Línea 363: filas de 80 px, huecos de 3 px y esquinas menos redondeadas. En un móvil de 390 px caben así 3 o 4 fotos por fila.</li>
+      <li>Líneas 364–368: la barra pasa a cuatro filas. Arriba, ☰ y el buscador, que se queda todo el ancho que sobra; después, el estado y los botones; luego, el deslizador, y abajo, los tokens. El logo y el nombre se ocultan: no hay sitio.</li>
+      <li>Línea 371: <code>display: contents</code> hace que <code>.bar</code> e <code>.info</code> «desaparezcan» como cajas: sus hijos pasan a ser, a efectos de la rejilla, hijos directos de <code>#top</code>. Gracias a eso, <code>#status</code>, <code>#filter</code> y <code>.tokens-box</code> pueden ir cada uno a su área (líneas 372–375) sin cambiar el HTML.</li>
+      <li>Líneas 375–378: los cinco botones de tokens se reparten todo el ancho (<code>flex: 1</code>), pero ninguno se hace más estrecho que su número (<code>min-width: min-content</code>): si no, a 320 px quedaban pegados y se leía «70140280». Lo que cede son los títulos: <code>width: min-content</code> los hace tan estrechos como su palabra más larga, así que «Más detalle» se parte en dos líneas. <code>min-width: 0</code> en <code>#tokens</code> deja que la barra entera encoja dentro de su fila.</li>
+      <li>Líneas 379–383: la columna de carpetas se convierte en un <strong>panel lateral</strong>: <code>position: fixed</code> sobre todo lo demás, del alto de la pantalla, y desplazado fuera por la izquierda (<code>translate: -100% 0</code>, su propio ancho). Se repite el selector con <code>.hide-side</code> para que el estado del PC no lo esconda en el móvil.</li>
+      <li>Línea 385: el aviso <code>#job</code> se acerca a las esquinas (8 px), para tapar menos fotos.</li>
+      <li>Líneas 384–386: con la clase <code>drawer</code> en <code>&lt;body&gt;</code>, el panel vuelve a su sitio (<code>translate: 0 0</code>) y la transición lo hace deslizarse. A la vez aparece <code>#scrim</code>, un fondo oscuro detrás del panel; tocarlo lo cierra.</li>
       <li>En el visor, la foto va de borde a borde, las flechas son más pequeñas y se oscurecen para que se vean sobre cualquier foto, y «Más como esta» se queda solo con su icono.</li>
     </ul>
   </li>
-  <li><strong>Por debajo de 360 px</strong> (línea 332): en los móviles más estrechos se oculta la palabra «Tokens» para dejar sitio a los números. El grupo sigue teniendo nombre para los lectores de pantalla: <code>aria-labelledby</code> funciona aunque la etiqueta esté oculta.</li>
+  <li><strong>Por debajo de 360 px</strong> (línea 405): en los móviles más estrechos se oculta la palabra «Tokens» para dejar sitio a los números. El grupo sigue teniendo nombre para los lectores de pantalla: <code>aria-labelledby</code> funciona aunque la etiqueta esté oculta.</li>
 </ul>
 
 <h3>Menos movimiento</h3>
 <figure class="code">
-<figcaption>líneas 334–336</figcaption>
-<pre data-start="334"><code>@media (prefers-reduced-motion: reduce) {
+<figcaption>líneas 407–409</figcaption>
+<pre data-start="407"><code>@media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }</code></pre>
 </figure>

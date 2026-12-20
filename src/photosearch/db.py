@@ -17,6 +17,13 @@ FACE_DIMS = 512  # los números del vector de una cara (AuraFace)
 MAX_K = 4096  # sqlite-vec no devuelve más vecinos en una consulta
 OLD_TOKENS = 70  # la tabla photo_vectors de antes siempre se calculó con 70 tokens
 
+NEW_COLUMNS = (  # columnas que no estaban en la primera versión de su tabla
+    ("photos", "ratio", "REAL"),
+    ("photos", "fingerprint", "TEXT"),
+    ("faces", "hidden", "INTEGER NOT NULL DEFAULT 0"),
+    ("faces", "reviewed", "INTEGER NOT NULL DEFAULT 0"),
+)
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS photos (
     id        INTEGER PRIMARY KEY,
@@ -45,10 +52,17 @@ CREATE TABLE IF NOT EXISTS faces (
     score     REAL,                   -- confianza de que es una cara
     size      REAL,                   -- píxeles: de una cara grande se reconoce mejor a la persona
     person_id INTEGER,
-    source    TEXT CHECK (source IN ('user', 'auto'))  -- quién puso el nombre
+    source    TEXT CHECK (source IN ('user', 'auto')),  -- quién puso el nombre
+    hidden    INTEGER NOT NULL DEFAULT 0,  -- 1, «Más adelante»; 2, descartada: ver people.py
+    reviewed  INTEGER NOT NULL DEFAULT 0   -- «Está bien»: esta duda ya se ha mirado
 );
 CREATE INDEX IF NOT EXISTS faces_photo ON faces (photo_id);
 CREATE INDEX IF NOT EXISTS faces_person ON faces (person_id);
+
+CREATE TABLE IF NOT EXISTS face_vectors (  -- una tabla normal: se leen todos a la vez, no se buscan vecinos
+    face_id   INTEGER PRIMARY KEY,
+    embedding BLOB NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS face_rejections (  -- «no es Ana»: para no volver a proponerlo
     face_id   INTEGER,
@@ -88,13 +102,17 @@ def connect(path: Path | str) -> sqlite3.Connection:
     sqlite_vec.load(db)  # añade a SQLite los tipos y funciones de vectores
     db.enable_load_extension(False)
     db.executescript(SCHEMA)
-    columns = [column["name"] for column in db.execute("PRAGMA table_info(photos)")]
-    for name, kind in (("ratio", "REAL"), ("fingerprint", "TEXT")):
-        if name not in columns:
-            db.execute(f"ALTER TABLE photos ADD COLUMN {name} {kind}")  # las bases de datos de antes no la tienen
-    db.execute(
-        f"CREATE VIRTUAL TABLE IF NOT EXISTS face_vectors USING vec0(face_id INTEGER PRIMARY KEY, embedding FLOAT[{FACE_DIMS}] distance_metric=cosine)"
-    )
+    for table, name, kind in NEW_COLUMNS:
+        if name not in [column["name"] for column in db.execute(f"PRAGMA table_info({table})")]:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")  # las bases de datos de antes no la tienen
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'face_vectors' AND sql LIKE 'CREATE VIRTUAL%'").fetchone():
+        db.execute("BEGIN")  # todo o nada: si se corta a mitad, la tabla de antes sigue ahí
+        db.execute("CREATE TEMP TABLE copy AS SELECT face_id, embedding FROM face_vectors")  # al principio era vec0: 50 veces más lenta de leer
+        db.execute("DROP TABLE face_vectors")
+        db.execute("CREATE TABLE face_vectors (face_id INTEGER PRIMARY KEY, embedding BLOB NOT NULL)")
+        db.execute("INSERT INTO face_vectors SELECT face_id, embedding FROM temp.copy")
+        db.execute("DROP TABLE temp.copy")
+        db.commit()
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'photo_vectors'").fetchone():
         ensure_vectors(db, OLD_TOKENS)  # los vectores de antes pasan a su tabla, sin volver a calcularlos
         db.execute(f"INSERT INTO {vectors_table(OLD_TOKENS)} (photo_id, embedding) SELECT photo_id, embedding FROM photo_vectors")
@@ -148,9 +166,10 @@ def delete_faces(db: sqlite3.Connection, photo_id: int) -> None:
     db.execute("DELETE FROM face_scans WHERE photo_id = ?", (photo_id,))
 
 
-def save_faces(db: sqlite3.Connection, photo_id: int, faces: list[dict], model: str) -> None:
-    """Guarda las caras de una foto y apunta que ya está mirada, aunque no tenga ninguna."""
+def save_faces(db: sqlite3.Connection, photo_id: int, faces: list[dict], model: str) -> list[int]:
+    """Guarda las caras de una foto y apunta que ya está mirada, aunque no tenga ninguna. Devuelve sus id."""
     delete_faces(db, photo_id)  # si se miró con otros modelos, sus caras ya no valen
+    ids = []
     for face in faces:
         cursor = db.execute(
             "INSERT INTO faces (photo_id, x, y, w, h, score, size) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -159,7 +178,13 @@ def save_faces(db: sqlite3.Connection, photo_id: int, faces: list[dict], model: 
         db.execute(
             "INSERT INTO face_vectors (face_id, embedding) VALUES (?, ?)", (cursor.lastrowid, face["vector"].astype(np.float32))
         )
+        ids.append(cursor.lastrowid)
     db.execute("INSERT INTO face_scans (photo_id, model) VALUES (?, ?)", (photo_id, model))
+    return ids
+
+
+def face_ids(db: sqlite3.Connection, photo_id: int) -> list[int]:
+    return [row["id"] for row in db.execute("SELECT id FROM faces WHERE photo_id = ?", (photo_id,))]
 
 
 def missing_faces(db: sqlite3.Connection, model: str) -> list[sqlite3.Row]:

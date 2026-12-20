@@ -26,6 +26,8 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True  # fotos cortadas (una copia a medias): m
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
 BATCH_SIZE = 16
 THUMB_SIZE = 512
+CROP_SIZE = 220  # píxeles del recorte de una cara
+CROP_MARGIN = 0.35  # con el pelo y la barbilla se reconoce mejor a la gente
 EXIF_IFD = 0x8769
 DATE_TAKEN = 36867  # DateTimeOriginal
 FINGERPRINT_BYTES = 64 * 1024  # del principio y del final: leer las fotos enteras tardaría mucho en un disco lento
@@ -105,6 +107,7 @@ def remove_missing(db: sqlite3.Connection, folder: Path, thumbs: Path) -> int:
         if Path(path).is_relative_to(inside) and not Path(path).is_file()  # solo dentro de la carpeta indexada
     ]
     for photo_id in missing:
+        drop_crops(db, thumbs.parent, photo_id)
         store.delete_photo(db, photo_id)
         (thumbs / f"{photo_id}.jpg").unlink(missing_ok=True)
     db.commit()
@@ -256,6 +259,29 @@ def index_folder(
         return summary
 
 
+def crop_path(data_dir: Path, face_id: int) -> Path:
+    return data_dir / "faces" / f"{face_id}.jpg"
+
+
+def save_crop(image: Image.Image, face: dict, target: Path) -> None:
+    """Recorta una cara, con margen, para enseñarla en la web."""
+    width, height = image.size
+    side = max(face["w"] * width, face["h"] * height) * (1 + 2 * CROP_MARGIN)
+    x, y = (face["x"] + face["w"] / 2) * width, (face["y"] + face["h"] / 2) * height
+    crop = image.crop((round(x - side / 2), round(y - side / 2), round(x + side / 2), round(y + side / 2)))  # si se sale, rellena de negro
+    crop.thumbnail((CROP_SIZE, CROP_SIZE))
+    target.parent.mkdir(exist_ok=True)
+    unfinished = target.with_suffix(f".{threading.get_ident()}.tmp")  # dos peticiones a la vez no se pisan
+    crop.save(unfinished, "JPEG", quality=85)
+    unfinished.replace(target)
+
+
+def drop_crops(db: sqlite3.Connection, data_dir: Path, photo_id: int) -> None:
+    """Borra los recortes de una foto. SQLite reutiliza los id: si se quedaran, acabarían siendo la cara de otra persona."""
+    for face_id in store.face_ids(db, photo_id):
+        crop_path(data_dir, face_id).unlink(missing_ok=True)
+
+
 def scan_faces(
     data_dir: Path,
     finder: "FaceFinder | None" = None,
@@ -264,8 +290,9 @@ def scan_faces(
 ) -> dict:
     """Busca las caras de las fotos indexadas que aún no se han mirado.
 
-    Guarda foto a foto: si se para o se corta, la próxima vez sigue donde estaba.
+    Guarda foto a foto: si se para o se corta, la próxima vez sigue donde estaba. Al final, reconoce a las personas.
     """
+    from . import people
     from .faces import FACES_MODEL, FaceFinder
 
     with closing(store.connect(data_dir / "photos.db")) as db:
@@ -282,16 +309,22 @@ def scan_faces(
                 summary["stopped"] = True
                 break
             try:
-                faces = finder.find(load_photo(Path(row["path"]), 1120)[0])
+                image = load_photo(Path(row["path"]), 1120)[0]
+                faces = finder.find(image)
             except Exception as error:  # dañada o borrada hace un momento: se intentará la próxima vez
                 print(f"\n  Me salto {row['path']}: {error}")
                 summary["skipped"] += 1
                 continue
-            store.save_faces(db, row["id"], faces, FACES_MODEL)
+            drop_crops(db, data_dir, row["id"])
+            for face_id, face in zip(store.save_faces(db, row["id"], faces, FACES_MODEL), faces):
+                save_crop(image, face, crop_path(data_dir, face_id))
             db.commit()
             summary["photos"] += 1
             summary["faces"] += len(faces)
             print(f"\r  {done + 1}/{len(pending)} fotos, {summary['faces']} caras", end="", flush=True)
         print()
+        if summary["faces"]:
+            people.recognize(db)  # ¿sale alguien conocido en las fotos nuevas?
+            db.commit()
         summary["total"] = store.count_faces(db)
         return summary

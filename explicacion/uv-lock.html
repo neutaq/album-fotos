@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">uv.lock · 1858 líneas &nbsp;·&nbsp; .python-version · 1 línea</p>
+<p class="crumb">uv.lock · 1972 líneas &nbsp;·&nbsp; .python-version · 1 línea</p>
 <h1><code>uv.lock</code> y <code>.python-version</code></h1>
 <p class="lede">Dos ficheros que hacen que el proyecto se instale igual en cualquier máquina: las versiones exactas de todas las bibliotecas y la versión de Python.</p>
 <ul class="tags"><li>reproducibilidad</li><li>lockfile</li><li>hashes</li></ul>
@@ -24,7 +24,7 @@
 <p>Le dice a <code>uv</code> qué versión de Python usar para crear el entorno virtual. Si no la tienes instalada, <code>uv</code> la descarga sola. Es compatible con el <code>requires-python = "&gt;=3.11"</code> de <code>pyproject.toml</code>: el mínimo es 3.11, pero el proyecto se desarrolla y prueba con 3.13.</p>
 
 <h2><code>uv.lock</code></h2>
-<p>Lo genera <code>uv</code> automáticamente; <strong>no se edita a mano</strong>. Mientras que <code>pyproject.toml</code> dice «quiero <code>torch&gt;=2.9</code>», el lockfile apunta la versión exacta que se resolvió y la de <em>todas</em> sus dependencias indirectas: 78 paquetes en total, aunque el proyecto solo pide 10.</p>
+<p>Lo genera <code>uv</code> automáticamente; <strong>no se edita a mano</strong>. Mientras que <code>pyproject.toml</code> dice «quiero <code>torch&gt;=2.9</code>», el lockfile apunta la versión exacta que se resolvió y la de <em>todas</em> sus dependencias indirectas: 85 paquetes en total, aunque el proyecto solo pide 13.</p>
 
 <h3>Qué contiene cada entrada</h3>
 <figure class="code">

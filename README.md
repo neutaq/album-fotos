@@ -13,7 +13,7 @@ Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que 
 ![JavaScript sin frameworks](https://img.shields.io/badge/JavaScript-sin_frameworks-F7DF1E?logo=javascript&logoColor=black)
 ![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-green)
 
-**En construcción:** encontrar las caras de las fotos y ponerles nombre. La versión terminada, solo con la búsqueda por texto, es [probando-embeddinggemma-2](https://github.com/neutaq/probando-embeddinggemma-2).
+**En construcción:** ya encuentra las caras y reconoce a las personas; falta buscar por texto y persona a la vez. La versión terminada, solo con la búsqueda por texto, es [probando-embeddinggemma-2](https://github.com/neutaq/probando-embeddinggemma-2).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/busqueda-oscuro.jpg">
@@ -41,10 +41,11 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 - **Buscar mientras escribes.** Las búsquedas traen todas las fotos, de más a menos parecida, y se van pintando al bajar. En el modo avanzado, con el deslizador «Parecido mínimo» escondes las que se parecen poco, y «Puntuaciones» muestra la de cada foto.
 - **Buscar por imagen:** arrastra una foto desde el escritorio, o abre una foto y pulsa «Más como esta».
 - **Navegar por carpetas:** a la izquierda está el árbol de `fotos/` (en el móvil, se abre con ☰). Al pulsar una carpeta ves sus fotos, ordenadas por fecha. «Todas las fotos» vuelve a las recientes, que se cargan de 60 en 60 al bajar.
+- **Poner nombre a las personas:** el álbum agrupa las caras que se parecen y pregunta «¿Quién es?». Con cada nombre, busca a esa persona en las demás fotos; si no está seguro, pregunta «¿Es Ana?», y en «Repasar dudas» avisa de los nombres que parecen equivocados. Nunca cambia lo que has puesto tú. A quien no conozcas lo puedes descartar. Después, a la izquierda, pulsas a una persona y ves todas sus fotos. Las caras y los nombres no salen de tu ordenador.
 - **Ver en grande:** al pulsar una foto se abre a pantalla completa. Pasa de foto con las flechas, las teclas ← →, la rueda del ratón o deslizando el dedo. Amplía con Ctrl + rueda, pellizcando o con doble clic, y arrastra para moverte por la foto ampliada. Esc o «Cerrar» vuelve a las miniaturas.
 - **A tu gusto:** las fotos se colocan en una rejilla justificada, sin recortarlas, agrupadas por meses. Arriba a la derecha eliges el tema: claro, oscuro o automático (como el sistema).
 - **Elegir cuánto detalle mira el modelo** (modo avanzado): en «Tokens por imagen» eliges 70, 140, 280, 560 o 1120. Con más tokens el modelo ve detalles más pequeños, como un texto en la foto, pero tarda mucho más. Cada opción tiene su propio índice: uno ya calculado se usa al momento, y uno sin calcular se calcula al elegirlo, después de avisar cuánto tardará en tu ordenador.
-- **Mantenerlo al día:** el botón «Actualizar fotos» indexa las fotos nuevas, quita las borradas y reconoce las que has movido o cambiado de nombre. Después busca las caras en segundo plano, mientras sigues usando el álbum (ponerles nombre llegará en una próxima versión). En el modo normal solo pone al día el índice de 70; en el avanzado, todos los calculados. Mientras trabaja, un aviso abajo a la derecha enseña la barra de progreso, el tiempo restante y un botón «Detener».
+- **Mantenerlo al día:** el botón «Actualizar fotos» indexa las fotos nuevas, quita las borradas y reconoce las que has movido o cambiado de nombre. Después busca las caras en segundo plano, mientras sigues usando el álbum. En el modo normal solo pone al día el índice de 70; en el avanzado, todos los calculados. Mientras trabaja, un aviso abajo a la derecha enseña la barra de progreso, el tiempo restante y un botón «Detener».
 
 <table>
   <tr>
@@ -75,7 +76,7 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 | IA | [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) con [sentence-transformers](https://sbert.net), [Transformers](https://huggingface.co/docs/transformers) y [PyTorch](https://pytorch.org) (+ torchvision). bfloat16 en GPU (CUDA o Apple Silicon) y float32 en CPU |
 | Datos | [SQLite](https://sqlite.org) (el `sqlite3` de Python) con la extensión [sqlite-vec](https://github.com/asg017/sqlite-vec): una tabla virtual `vec0` con distancia coseno. Sin servidor de base de datos |
 | Imágenes | [Pillow](https://python-pillow.org) y [pillow-heif](https://github.com/bigcat88/pillow_heif) (para las fotos HEIC del iPhone) |
-| Caras | YuNet (las encuentra) y [AuraFace](https://huggingface.co/fal/AuraFace-v1) (da un vector por cara), con [OpenCV](https://opencv.org). Siempre en el procesador, aunque haya tarjeta gráfica, para que vaya igual en un ordenador familiar sin ella |
+| Caras | YuNet (las encuentra) y [AuraFace](https://huggingface.co/fal/AuraFace-v1) (da un vector por cara), con [OpenCV](https://opencv.org); DBSCAN, de [scikit-learn](https://scikit-learn.org), las agrupa. Siempre en el procesador, aunque haya tarjeta gráfica, para que vaya igual en un ordenador familiar sin ella |
 | Backend | [FastAPI](https://fastapi.tiangolo.com) servido con [Uvicorn](https://www.uvicorn.org); la actualización de fotos corre en un hilo aparte y la web consulta su progreso |
 | Frontend | HTML, CSS y **JavaScript puro, sin frameworks ni paso de compilación**: rejilla justificada solo con CSS, tema claro y oscuro con variables CSS, iconos SVG de [Lucide](https://lucide.dev) en línea y la fuente [Inter](https://rsms.me/inter/) servida en local (sin CDN) |
 | Proyecto | Python 3.11 o superior gestionado con [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`) |
@@ -153,6 +154,7 @@ La primera vez quizá haga falta descargar el navegador que usa para imprimir: `
 | 4 | [`app.py`](src/photosearch/app.py) y [`static/`](src/photosearch/static) | La API con FastAPI y la web |
 | 5 | [`launcher.py`](src/photosearch/launcher.py) | El ejecutable de Windows: arranca la web con el modelo que lleva dentro y abre el navegador. Pruébalo con `uv run python -m photosearch.launcher --comprobar` |
 | 6 | [`faces.py`](src/photosearch/faces.py) | Encuentra las caras de cada foto y las convierte en vectores. Pruébalo con `uv run python -m photosearch.faces foto.jpg` |
+| 7 | [`people.py`](src/photosearch/people.py) | Agrupa las caras, les pone nombre, reconoce a cada persona y avisa de las dudas. Pruébalo con `uv run python -m photosearch.people` |
 
 ## Ajustes que importan
 

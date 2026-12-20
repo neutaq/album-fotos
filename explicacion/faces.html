@@ -22,7 +22,7 @@
 <ul>
   <li><strong>Lo usa</strong>: <code>scan_faces()</code> de <a href="indexer.html"><code>indexer.py</code></a>, después de «Actualizar fotos», y la comprobación de <a href="launcher.html"><code>launcher.py</code></a>.</li>
   <li><strong>Usa</strong>: OpenCV, que ejecuta los dos modelos en el procesador. No usa PyTorch ni la tarjeta gráfica.</li>
-  <li><strong>No sabe de personas</strong>: dice «aquí hay una cara y este es su vector». Poner nombres vendrá después, comparando vectores.</li>
+  <li><strong>No sabe de personas</strong>: dice «aquí hay una cara y este es su vector». De poner nombres se ocupa <a href="people.html"><code>people.py</code></a>, comparando vectores.</li>
 </ul>
 <p>¿Por qué no sirve EmbeddingGemma 2? Porque resume la <em>escena</em>: dos fotos de una playa se parecen aunque salga gente distinta. Para distinguir personas hace falta un modelo entrenado solo con caras.</p>
 

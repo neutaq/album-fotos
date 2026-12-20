@@ -34,20 +34,21 @@ Es la continuación de **Probando EmbeddingGemma 2** (`~/Documents/local-photo-s
 ```
 src/photosearch/
   embedder.py   Paso 1: carga el modelo (versión MODEL_REVISION, o la carpeta de PHOTOSEARCH_MODEL); embed_images() y embed_query()
-  db.py         Paso 2: esquema (photos con path, taken_at y ratio = ancho/alto; una tabla vec0 vectors_<tokens> por índice; index_stats con la velocidad por tokens y dispositivo; people, faces, face_rejections, face_scans y la tabla vec0 face_vectors), save_faces(), missing_faces(), add_photo() + add_vector(), search(), lecturas y árbol de carpetas (folder_tree, folder_photos)
+  db.py         Paso 2: esquema (photos con path, taken_at y ratio = ancho/alto; una tabla vec0 vectors_<tokens> por índice; index_stats con la velocidad por tokens y dispositivo; people, faces, face_rejections, face_scans y face_vectors, que es una tabla normal porque se leen todos a la vez), save_faces(), missing_faces(), add_photo() + add_vector(), search(), lecturas y árbol de carpetas (folder_tree, folder_photos)
   indexer.py    Paso 3: recorre la carpeta, quita las fotos que ya no existen, rellena las proporciones que falten, pone al día todos los índices calculados (y uno nuevo con tokens=) por lotes de embedder.batch_size(), mide la velocidad y crea miniaturas; se puede parar con stop. follow_moved() reconoce las fotos movidas por su huella y scan_faces() busca las caras que falten, foto a foto
   app.py        Paso 4: API FastAPI y ficheros estáticos, con defensas de Host, Origin y tamaño de subida; «Actualizar fotos» = POST /api/refresh (hilo en segundo plano: fotos y después caras) + GET /api/refresh (progreso; `phase` es `photos` o `faces`); árbol = GET /api/folders + GET /api/photos?folder=…; tokens = GET /api/tokens, ?tokens= en las búsquedas, POST /api/refresh?tokens=N (calcula un índice nuevo), ?all_indexes=false (solo el de partida, lo usa el modo normal) y POST /api/refresh/stop
   cli.py        comandos photosearch try | index | serve (--tokens en try e index; index busca también las caras, salvo con --no-faces)
   launcher.py   Paso 5: lo que ejecuta Album_fotos.exe; prepare() (carpeta del .exe, modelo de _internal/modelo, sin internet; si no se puede escribir en la carpeta, avisa con NO_WRITE), abre el navegador al arrancar; --comprobar = prueba de humo
   faces.py      Paso 6: FaceFinder.find() (caras de una foto: recuadro en proporción, confianza, tamaño y vector) y embed(); alignment() endereza la cara
+  people.py     Paso 7: agrupar caras sin nombre (DBSCAN), poner nombres, recognize() en las demás fotos, questions() («¿Es Ana?») y doubts() («Repasar dudas»); `hidden` = 1, apartada para «Más adelante» (se reconoce, pero no se pregunta por ella), o 2, descartada (ni una cosa ni la otra); `python -m photosearch.people` es su prueba sin modelos
   models/       YuNet (.onnx) y su licencia MIT
-  static/       index.html, app.js, style.css, LICENSE-lucide.txt (iconos, ISC) y fonts/ (Inter, con su licencia OFL)
+  static/       index.html, app.js, people.js (personas: usa funciones de app.js y se carga después), style.css, LICENSE-lucide.txt (iconos, ISC) y fonts/ (Inter, con su licencia OFL)
 scripts/download_sample_photos.py   400 fotos de prueba en fotos/
 scripts/manual_pdf.py              genera explicacion/manual.pdf con Chromium (Playwright); el PDF no está en git
 scripts/build_exe.py               genera en Windows dist/Album_fotos/ y su zip con PyInstaller (modelo dentro, LEEME.txt, licencias/ con los avisos de todas las bibliotecas sacados de importlib.metadata, --comprobar); build/ y dist/ no están en git
 scripts/readme_capturas.py         rehace docs/capturas/ con las fotos de ejemplo, en una carpeta temporal con su propio índice y servidor (puerto 8765)
 fotos/          fotos que se indexan, con subcarpetas; no está en git
-data/           photos.db y thumbs/<id>.jpg; se genera al indexar y no está en git
+data/           photos.db, thumbs/<id>.jpg y faces/<id>.jpg (recortes de caras); se genera al indexar y no está en git
 docs/capturas/  capturas del README (claro y oscuro, visor y móvil), hechas solo con las fotos de ejemplo
 docs/ejecutable-windows.md   guía paso a paso para generar el ejecutable en Windows, para quien no sabe Python (enlazada desde el README)
 
@@ -102,7 +103,8 @@ uv run --with playwright scripts/readme_capturas.py   # docs/capturas/: las capt
 - «Detener» (`stop`, un `threading.Event`) no guarda el lote a medias y borra el índice nuevo que se estaba calculando; un error o Ctrl+C lo deja a medias y la siguiente actualización lo completa.
 - Primero calcular y después escribir: nunca se llama a un modelo con una transacción abierta, porque dejaría la base de datos bloqueada y poner un nombre a la vez daría «database is locked».
 - Las fotos se siguen por su huella (`photos.fingerprint`): una foto movida conserva su id y, con él, sus vectores, sus caras y sus nombres. `follow_moved()` va siempre antes de `remove_missing()`.
-- Caras: si cambian los modelos, los umbrales o la forma de enderezar (`faces.py`), hay que cambiar `FACES_MODEL`, y se vuelven a mirar todas las fotos. Ojo: `save_faces()` borra las caras anteriores de la foto, **con los nombres puestos a mano**. Umbrales de AuraFace medidos en la fase 1: 0,376 (seguro, 1 % de confusiones) y 0,333 (dudoso, 5 %).
+- Caras: si cambian los modelos, los umbrales o la forma de enderezar (`faces.py`), hay que cambiar `FACES_MODEL`, y se vuelven a mirar todas las fotos. Ojo: `save_faces()` borra las caras anteriores de la foto, **con los nombres puestos a mano**.
+- Personas: solo se compara con las caras confirmadas (`source = 'user'`), nunca con las que puso el programa (`'auto'`), que `recognize()` rehace desde cero tras cada cambio. Lo puesto a mano no se cambia jamás: `doubts()` solo avisa. El parecido es la media entre la cara más parecida y la «cara media», con 0,40 (seguro) y 0,35 (preguntar); con el máximo solo, las confusiones pasaban del 1 % al 8 % al tener muchas caras confirmadas. Al borrar caras hay que borrar sus recortes (`drop_crops()`), porque SQLite reutiliza los id.
 - `ImageFile.LOAD_TRUNCATED_IMAGES = True` en `indexer.py`: una foto cortada (copiada a medias) se indexa con una franja gris en vez de saltarse en cada actualización.
 - El servidor añade `Cache-Control: no-cache` a todas las respuestas (middleware `no_cache`), para que el navegador no use versiones viejas de `static/`.
 - Seguridad del servidor: `TrustedHostMiddleware` solo acepta los `Host` de `LOCAL_HOSTS` (`127.0.0.1` y `localhost`), contra el DNS rebinding, y el middleware `same_origin` rechaza con 403 los `POST` con un `Origin` ajeno (CSRF). Si algún día se escucha en otra dirección (`--host`), hay que añadirla a `LOCAL_HOSTS`.

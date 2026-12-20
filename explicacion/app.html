@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/app.py · 218 líneas</p>
+<p class="crumb">src/photosearch/app.py · 363 líneas</p>
 <h1>Paso 4 · <code>app.py</code></h1>
 <p class="lede">El servidor web. Con FastAPI expone una pequeña API JSON para buscar, ver las fotos por carpetas, elegir los tokens por imagen y actualizar los índices, y sirve la web estática y las miniaturas. Es donde el modelo y la base de datos se encuentran con el usuario.</p>
 <ul class="tags"><li>FastAPI</li><li>lifespan</li><li>hilos y locks</li><li>servir modelos</li><li>tokens por imagen</li><li>tareas en segundo plano</li><li>detener un trabajo</li><li>middleware</li><li>seguridad en local</li><li>árbol de carpetas</li></ul>
@@ -33,6 +33,13 @@
   <tr><td><code>POST /api/search-by-image?tokens=70</code></td><td>Busca con una imagen subida o arrastrada</td><td>Sí (imagen → vector)</td></tr>
   <tr><td><code>GET /api/photos?limit=60&amp;offset=0</code></td><td>Las más recientes (pantalla inicial), por páginas, con el total</td><td>No</td></tr>
   <tr><td><code>GET /api/photos?folder=fotos/viajes</code></td><td>Las fotos que están justo en una carpeta del árbol, por fecha</td><td>No</td></tr>
+  <tr><td><code>GET /api/photos?person=3</code></td><td>Todas las fotos de una persona, por fecha</td><td>No</td></tr>
+  <tr><td><code>GET /api/people</code></td><td>Las personas, con su número de fotos</td><td>No</td></tr>
+  <tr><td><code>GET /api/people/groups</code>, <code>hidden</code>, <code>discarded</code>, <code>questions</code> y <code>doubts</code></td><td>Lo que enseña cada pestaña de «Poner nombres»</td><td>No: compara vectores ya guardados</td></tr>
+  <tr><td><code>POST /api/people/{id}/rename</code> y <code>forget</code></td><td>Cambiar el nombre, juntar a dos personas o quitar una</td><td>No</td></tr>
+  <tr><td><code>POST /api/faces/name</code>, <code>reject</code>, <code>hide</code>, <code>discard</code>, <code>restore</code> y <code>accept</code></td><td>Poner o corregir nombres</td><td>No</td></tr>
+  <tr><td><code>GET /api/photos/{id}/faces</code></td><td>Las caras de una foto, con su recuadro y su nombre</td><td>No</td></tr>
+  <tr><td><code>GET /faces/{id}.jpg</code></td><td>El recorte de una cara</td><td>No</td></tr>
   <tr><td><code>GET /api/tokens</code></td><td>Qué índices hay calculados, con cuántas fotos y a qué velocidad, y si hay tarjeta gráfica</td><td>No</td></tr>
   <tr><td><code>GET /api/folders</code></td><td>El árbol de carpetas de <code>fotos/</code></td><td>No</td></tr>
   <tr><td><code>GET /api/photos/{id}/original</code></td><td>La foto a tamaño completo</td><td>No</td></tr>
@@ -49,8 +56,8 @@
 
 <h3>Configuración global</h3>
 <figure class="code">
-<figcaption>líneas 20–32</figcaption>
-<pre data-start="20" data-hl="29,31-32"><code>DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
+<figcaption>líneas 23–35</figcaption>
+<pre data-start="23" data-hl="32,34-35"><code>DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
 PHOTOS_DIR = Path("fotos")
 STATIC_DIR = Path(__file__).parent / "static"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]  # los nombres con los que se abre la web en este ordenador
@@ -80,8 +87,8 @@ refresh_state: dict = {"running": False, "phase": "photos", "stopping": False, "
 
 <h3>Cargar una vez, al arrancar</h3>
 <figure class="code">
-<figcaption>líneas 35–43</figcaption>
-<pre data-start="35"><code>@asynccontextmanager
+<figcaption>líneas 38–46</figcaption>
+<pre data-start="38"><code>@asynccontextmanager
 async def lifespan(app: FastAPI):
     state["db"] = store.connect(DATA_DIR / "photos.db")
     fill_ratios(state["db"], DATA_DIR / "thumbs")  # las fotos indexadas antes de guardar su proporción
@@ -92,7 +99,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)</code></pre>
 </figure>
 <p>El <strong>lifespan</strong> de FastAPI es una función que se ejecuta al arrancar (antes del <code>yield</code>) y al apagar (después). Es el lugar correcto para cargar recursos caros. Si el modelo se cargara dentro de cada endpoint, cada búsqueda tardaría segundos en lugar de milisegundos.</p>
-<p>La línea 38 aprovecha el arranque para una tarea de mantenimiento: si la base de datos es de antes de guardar la proporción de cada foto, <code>fill_ratios()</code> la saca de las miniaturas. Así la rejilla justificada de la web funciona sin volver a indexar. Del mismo modo, <code>store.connect()</code> migra una base de datos antigua (la tabla <code>photo_vectors</code> pasa a llamarse <code>vectors_70</code>): lo explica <a href="db.html">db.py</a>.</p>
+<p>La línea 41 aprovecha el arranque para una tarea de mantenimiento: si la base de datos es de antes de guardar la proporción de cada foto, <code>fill_ratios()</code> la saca de las miniaturas. Así la rejilla justificada de la web funciona sin volver a indexar. Del mismo modo, <code>store.connect()</code> migra una base de datos antigua (la tabla <code>photo_vectors</code> pasa a llamarse <code>vectors_70</code>): lo explica <a href="db.html">db.py</a>.</p>
 
 <div class="box ai">
   <span class="label">Concepto de IA · servir modelos</span>
@@ -101,8 +108,8 @@ app = FastAPI(lifespan=lifespan)</code></pre>
 
 <h3>Solo esta web, en este ordenador</h3>
 <figure class="code">
-<figcaption>líneas 44–52</figcaption>
-<pre data-start="44" data-hl="44,50"><code>app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)  # contra el DNS rebinding
+<figcaption>líneas 47–55</figcaption>
+<pre data-start="47" data-hl="47,53"><code>app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)  # contra el DNS rebinding
 
 
 @app.middleware("http")
@@ -115,8 +122,8 @@ async def same_origin(request: Request, call_next):
 <p>Un <strong>middleware</strong> es una función que envuelve <em>todas</em> las peticiones: la ve antes que los endpoints y puede dejarla pasar (<code>call_next</code>) o contestar ella misma. Aquí hay dos, y los dos protegen la misma idea: <strong>tus fotos solo las ve la web de tu ordenador</strong>.</p>
 <p>Que el servidor escuche solo en <code>127.0.0.1</code> (<a href="cli.html">cli.py</a>) impide entrar desde otra máquina, pero no basta. La web que lo visita es tu propio navegador, y en él puede haber abierta otra página, de cualquiera:</p>
 <ol class="steps">
-  <li><strong>Leer tus fotos (DNS rebinding).</strong> Una página de <code>atacante.example</code> no puede leer las respuestas de <code>127.0.0.1:8001</code>, porque el navegador separa los orígenes. Pero si su dueño hace que el nombre <code>atacante.example</code> pase a apuntar a <code>127.0.0.1</code>, para el navegador las peticiones son ahora del mismo origen y podría descargar todas tus fotos. Lo que la delata es la cabecera <code>Host</code>, que sigue diciendo <code>atacante.example</code>. <code>TrustedHostMiddleware</code> (línea 44) responde <strong>400</strong> a cualquier <code>Host</code> que no sea <code>127.0.0.1</code> o <code>localhost</code>, con el puerto que sea.</li>
-  <li><strong>Darle a los botones (CSRF).</strong> Aunque no pueda leer la respuesta, otra web sí puede <em>enviar</em> un <code>POST</code> a tu servidor: lanzar «Actualizar fotos», empezar a calcular el índice de 1120 (horas de trabajo en un PC sin tarjeta gráfica) o subir imágenes. El navegador añade a esas peticiones la cabecera <code>Origin</code> con la web que las envía. <code>same_origin</code> (línea 50) compara su parte <code>servidor:puerto</code> (<code>urlsplit(origin).netloc</code>) con el <code>Host</code> y, si no coinciden, responde <strong>403 Forbidden</strong>. Las peticiones sin <code>Origin</code>, como las de <code>curl</code>, pasan: no vienen de una página web.</li>
+  <li><strong>Leer tus fotos (DNS rebinding).</strong> Una página de <code>atacante.example</code> no puede leer las respuestas de <code>127.0.0.1:8001</code>, porque el navegador separa los orígenes. Pero si su dueño hace que el nombre <code>atacante.example</code> pase a apuntar a <code>127.0.0.1</code>, para el navegador las peticiones son ahora del mismo origen y podría descargar todas tus fotos. Lo que la delata es la cabecera <code>Host</code>, que sigue diciendo <code>atacante.example</code>. <code>TrustedHostMiddleware</code> (línea 47) responde <strong>400</strong> a cualquier <code>Host</code> que no sea <code>127.0.0.1</code> o <code>localhost</code>, con el puerto que sea.</li>
+  <li><strong>Darle a los botones (CSRF).</strong> Aunque no pueda leer la respuesta, otra web sí puede <em>enviar</em> un <code>POST</code> a tu servidor: lanzar «Actualizar fotos», empezar a calcular el índice de 1120 (horas de trabajo en un PC sin tarjeta gráfica) o subir imágenes. El navegador añade a esas peticiones la cabecera <code>Origin</code> con la web que las envía. <code>same_origin</code> (línea 53) compara su parte <code>servidor:puerto</code> (<code>urlsplit(origin).netloc</code>) con el <code>Host</code> y, si no coinciden, responde <strong>403 Forbidden</strong>. Las peticiones sin <code>Origin</code>, como las de <code>curl</code>, pasan: no vienen de una página web.</li>
 </ol>
 <div class="box warn">
   <span class="label">Un servidor «local» también se defiende</span>
@@ -125,8 +132,8 @@ async def same_origin(request: Request, call_next):
 
 <h3>Que el navegador no use una versión vieja de la web</h3>
 <figure class="code">
-<figcaption>líneas 55–59</figcaption>
-<pre data-start="55"><code>@app.middleware("http")
+<figcaption>líneas 58–62</figcaption>
+<pre data-start="58"><code>@app.middleware("http")
 async def no_cache(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-cache"  # el navegador pregunta siempre si hay una versión nueva
@@ -137,19 +144,19 @@ async def no_cache(request: Request, call_next):
 
 <h3>Solo los tokens que admite el modelo</h3>
 <figure class="code">
-<figcaption>líneas 62–65</figcaption>
-<pre data-start="62"><code>def check_tokens(tokens: int) -&gt; int:
+<figcaption>líneas 65–68</figcaption>
+<pre data-start="65"><code>def check_tokens(tokens: int) -&gt; int:
     if tokens not in TOKEN_OPTIONS:
         raise HTTPException(400, f"El modelo solo admite {', '.join(map(str, TOKEN_OPTIONS))} tokens por imagen")
     return tokens</code></pre>
 </figure>
 <p>El modelo solo sabe trabajar con cinco tamaños de imagen, los de <code>TOKEN_OPTIONS</code>. Cualquier otro número que llegue en la URL (<code>tokens=100</code>) se rechaza aquí con <strong>400</strong> y un mensaje que dice cuáles valen, antes de tocar el modelo o la base de datos. Lo usan todos los endpoints que reciben <code>tokens</code>.</p>
-<p>Devuelve el mismo número que recibe para poder usarlo dentro de otra expresión, como en la línea 80: <code>tokens=check_tokens(tokens)</code> comprueba y pasa el valor de una vez.</p>
+<p>Devuelve el mismo número que recibe para poder usarlo dentro de otra expresión, como en la línea 83: <code>tokens=check_tokens(tokens)</code> comprueba y pasa el valor de una vez.</p>
 
 <h3>Respuesta común</h3>
 <figure class="code">
-<figcaption>líneas 68–71</figcaption>
-<pre data-start="68"><code>def respond(results: list[dict], start: float) -&gt; dict:
+<figcaption>líneas 71–74</figcaption>
+<pre data-start="71"><code>def respond(results: list[dict], start: float) -&gt; dict:
     for result in results:
         result["thumb"] = f"/thumbs/{result['id']}.jpg"
     return {"results": results, "ms": round((time.perf_counter() - start) * 1000)}</code></pre>
@@ -161,8 +168,8 @@ async def no_cache(request: Request, call_next):
 
 <h3>Buscar por texto</h3>
 <figure class="code">
-<figcaption>líneas 74–81</figcaption>
-<pre data-start="74" data-hl="77-80"><code>@app.get("/api/search")
+<figcaption>líneas 77–84</figcaption>
+<pre data-start="77" data-hl="80-83"><code>@app.get("/api/search")
 def search(q: str, k: int = 30, tokens: int = VISION_TOKENS) -&gt; dict:
     start = time.perf_counter()
     with model_lock:
@@ -182,8 +189,8 @@ def search(q: str, k: int = 30, tokens: int = VISION_TOKENS) -&gt; dict:
 
 <h3>«Más como esta»</h3>
 <figure class="code">
-<figcaption>líneas 84–92</figcaption>
-<pre data-start="84" data-hl="87,88"><code>@app.get("/api/similar/{photo_id}")
+<figcaption>líneas 87–95</figcaption>
+<pre data-start="87" data-hl="90,91"><code>@app.get("/api/similar/{photo_id}")
 def similar(photo_id: int, k: int = 30, tokens: int = VISION_TOKENS) -&gt; dict:
     start = time.perf_counter()
     with db_lock:
@@ -199,8 +206,8 @@ def similar(photo_id: int, k: int = 30, tokens: int = VISION_TOKENS) -&gt; dict:
 
 <h3>Buscar con una imagen subida</h3>
 <figure class="code">
-<figcaption>líneas 95–110</figcaption>
-<pre data-start="95" data-hl="98,103,107"><code>@app.post("/api/search-by-image")
+<figcaption>líneas 98–113</figcaption>
+<pre data-start="98" data-hl="101,106,110"><code>@app.post("/api/search-by-image")
 def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS) -&gt; dict:
     start = time.perf_counter()
     check_tokens(tokens)
@@ -228,15 +235,17 @@ def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS) 
 
 <div class="box ai">
   <span class="label">Concepto de IA · la consulta, igual que los documentos</span>
-  <p>La foto subida se prepara y se convierte en vector con los <strong>mismos tokens que el índice</strong> en el que se va a buscar (líneas 103 y 107). Si se buscara con un vector de 70 tokens en el índice de 1120, las dos fotos se habrían «mirado» con resoluciones distintas y los vectores serían menos comparables: la misma foto, con 70 y con 1120, da vectores con un coseno de 0,92 de media, no 1. En cualquier sistema de búsqueda con embeddings, la consulta tiene que pasar por el mismo modelo y el mismo preprocesado que los documentos guardados.</p>
+  <p>La foto subida se prepara y se convierte en vector con los <strong>mismos tokens que el índice</strong> en el que se va a buscar (líneas 106 y 110). Si se buscara con un vector de 70 tokens en el índice de 1120, las dos fotos se habrían «mirado» con resoluciones distintas y los vectores serían menos comparables: la misma foto, con 70 y con 1120, da vectores con un coseno de 0,92 de media, no 1. En cualquier sistema de búsqueda con embeddings, la consulta tiene que pasar por el mismo modelo y el mismo preprocesado que los documentos guardados.</p>
 </div>
 
 <h3>Las más recientes y las de una carpeta</h3>
 <figure class="code">
-<figcaption>líneas 113–120</figcaption>
-<pre data-start="113"><code>@app.get("/api/photos")
-def latest(limit: int = 60, offset: int = 0, folder: str | None = None) -&gt; dict:
+<figcaption>líneas 116–125</figcaption>
+<pre data-start="116"><code>@app.get("/api/photos")
+def latest(limit: int = 60, offset: int = 0, folder: str | None = None, person: int | None = None) -&gt; dict:
     with db_lock:
+        if person is not None:  # todas las de una persona
+            return respond(people.person_photos(state["db"], person), time.perf_counter())
         if folder is not None:  # las de una carpeta del árbol, en vez de las más recientes
             return respond(store.folder_photos(state["db"], folder), time.perf_counter())
         page = respond(store.latest(state["db"], limit, offset), time.perf_counter())
@@ -248,8 +257,8 @@ def latest(limit: int = 60, offset: int = 0, folder: str | None = None) -&gt; di
 
 <h3>Qué índices hay: <code>/api/tokens</code></h3>
 <figure class="code">
-<figcaption>líneas 123–135</figcaption>
-<pre data-start="123"><code>@app.get("/api/tokens")
+<figcaption>líneas 128–140</figcaption>
+<pre data-start="128"><code>@app.get("/api/tokens")
 def tokens_info() -&gt; dict:
     """Cada número de tokens: si su índice está calculado, cuántas fotos tiene y a qué velocidad se calculó."""
     embedder = state["embedder"]
@@ -275,8 +284,8 @@ def tokens_info() -&gt; dict:
 
 <h3>El árbol de carpetas</h3>
 <figure class="code">
-<figcaption>líneas 138–141</figcaption>
-<pre data-start="138"><code>@app.get("/api/folders")
+<figcaption>líneas 143–146</figcaption>
+<pre data-start="143"><code>@app.get("/api/folders")
 def folders() -&gt; dict:
     with db_lock:
         return store.folder_tree(state["db"], relative_path(PHOTOS_DIR))</code></pre>
@@ -289,8 +298,8 @@ def folders() -&gt; dict:
 
 <h3>El original</h3>
 <figure class="code">
-<figcaption>líneas 144–156</figcaption>
-<pre data-start="144"><code>@app.get("/api/photos/{photo_id}/original")
+<figcaption>líneas 149–161</figcaption>
+<pre data-start="149"><code>@app.get("/api/photos/{photo_id}/original")
 def original(photo_id: int) -&gt; Response:
     with db_lock:
         photo = store.get_photo(state["db"], photo_id)  # sin el candado, a veces llegaba otra foto o ninguna
@@ -307,10 +316,161 @@ def original(photo_id: int) -&gt; Response:
 <p><code>original</code> sirve la foto completa desde su ubicación original en disco (no se copia nada a <code>data/</code>). La ruta guardada es relativa, como <code>fotos/viajes/playa.jpg</code>, y <code>Path(photo["path"])</code> la resuelve respecto a la carpeta desde la que arrancaste el servidor. Por eso <code>photosearch serve</code> tiene que lanzarse desde la misma carpeta que <code>photosearch index</code>. Si es HEIC, la convierte a JPEG al vuelo porque la mayoría de navegadores no saben mostrar HEIC.</p>
 <p>Observa que el cliente pide la foto <em>por id</em>, no por ruta. Así el navegador no puede pedir ficheros arbitrarios del disco: solo los que están en la base de datos.</p>
 
+<h3>Las personas</h3>
+<figure class="code">
+<figcaption>líneas 164–301</figcaption>
+<pre data-start="164" data-hl="164,178,185,191,286"><code>class FaceList(BaseModel):
+    """Lo que envía la web al poner nombres: las caras y, según la acción, un nombre o una persona."""
+
+    faces: list[int]
+    name: str = ""
+    not_faces: list[int] = []  # caras del grupo que el usuario ha quitado antes de ponerle nombre
+    person: int | None = None
+
+
+class PersonName(BaseModel):
+    name: str
+    merge: bool = False
+
+
+def change(action: Callable, *args) -&gt; dict:
+    """Hace un cambio en las personas, entero o nada, y devuelve la lista al día."""
+    with db_lock:
+        db = state["db"]
+        try:
+            action(db, *args)
+            db.commit()
+        except FileExistsError as error:  # ya hay otra persona con ese nombre: la web pregunta si son la misma
+            db.rollback()
+            raise HTTPException(409, str(error))
+        except ValueError as error:
+            db.rollback()
+            raise HTTPException(400, str(error))
+        except Exception:
+            db.rollback()  # sin esto, lo que quedara a medias se guardaría con el siguiente cambio
+            raise
+        return {"people": people.list_people(db)}
+
+
+@app.get("/api/people")
+def people_list() -&gt; dict:
+    with db_lock:
+        return {"people": people.list_people(state["db"]), "faces": store.count_faces(state["db"])}
+
+
+@app.get("/api/people/groups")
+def people_groups(limit: int = 20) -&gt; dict:
+    with db_lock:
+        found = people.groups(state["db"])
+    return {"total": len(found), "groups": found[:limit]}
+
+
+@app.get("/api/people/hidden")
+def people_hidden(limit: int = 20) -&gt; dict:
+    with db_lock:
+        found = people.groups(state["db"], people.LATER)
+        discarded = people.count_discarded(state["db"])
+    return {"total": len(found), "groups": found[:limit], "discarded": discarded}
+
+
+@app.get("/api/people/discarded")
+def people_discarded(limit: int = 20) -&gt; dict:
+    with db_lock:
+        found = people.groups(state["db"], people.DISCARDED)
+    return {"total": len(found), "groups": found[:limit]}
+
+
+@app.get("/api/people/questions")
+def people_questions(limit: int = 200) -&gt; dict:
+    with db_lock:
+        found = people.questions(state["db"])
+    return {"total": len(found), "questions": found[:limit]}
+
+
+@app.get("/api/people/doubts")
+def people_doubts() -&gt; dict:
+    with db_lock:
+        return {"doubts": people.doubts(state["db"])}
+
+
+@app.post("/api/people/{person_id}/rename")
+def people_rename(person_id: int, body: PersonName) -&gt; dict:
+    return change(people.rename, person_id, body.name, body.merge)
+
+
+@app.post("/api/people/{person_id}/forget")
+def people_forget(person_id: int) -&gt; dict:
+    return change(people.forget, person_id)
+
+
+@app.post("/api/faces/name")
+def faces_name(body: FaceList) -&gt; dict:
+    return change(people.name_faces, body.faces, body.name, body.not_faces)
+
+
+@app.post("/api/faces/reject")
+def faces_reject(body: FaceList) -&gt; dict:
+    if body.person is None:
+        raise HTTPException(400, "Falta decir quién no es")
+    return change(people.reject, body.faces, body.person)
+
+
+@app.post("/api/faces/hide")
+def faces_hide(body: FaceList) -&gt; dict:
+    return change(people.hide, body.faces)
+
+
+@app.post("/api/faces/discard")
+def faces_discard(body: FaceList) -&gt; dict:
+    return change(people.discard, body.faces)
+
+
+@app.post("/api/faces/restore")
+def faces_restore(body: FaceList) -&gt; dict:
+    return change(people.restore, body.faces)
+
+
+@app.post("/api/faces/accept")
+def faces_accept(body: FaceList) -&gt; dict:
+    return change(people.accept, body.faces)
+
+
+@app.get("/api/photos/{photo_id}/faces")
+def faces_of_photo(photo_id: int) -&gt; dict:
+    with db_lock:
+        return {"faces": people.photo_faces(state["db"], photo_id)}
+
+
+@app.get("/faces/{face_id}.jpg")
+def face_crop(face_id: int) -&gt; FileResponse:
+    """El recorte de una cara. Si falta, se hacen los de todas las caras de su foto: abrirla es lo que más tarda."""
+    target = crop_path(DATA_DIR, face_id)
+    if not target.is_file():
+        with db_lock:
+            faces = people.faces_beside(state["db"], face_id)
+        if not faces:
+            raise HTTPException(404, "Cara no encontrada")
+        try:
+            image, _ = load_photo(Path(faces[0]["path"]), 1120)
+        except OSError:  # la foto se ha movido o borrado y aún no se ha actualizado
+            raise HTTPException(404, "No se encuentra la foto de esta cara")
+        for face in faces:
+            save_crop(image, face, crop_path(DATA_DIR, face["id"]))
+    return FileResponse(target)</code></pre>
+</figure>
+<p>Las rutas son cortas porque el trabajo está en <a href="people.html"><code>people.py</code></a>. Lo interesante es lo que comparten:</p>
+<ul>
+  <li><strong><code>FaceList</code> y <code>PersonName</code></strong> son modelos de Pydantic: describen qué JSON se espera. FastAPI lo comprueba antes de ejecutar nada, y un id que no sea un número da un error 422.</li>
+  <li><strong><code>change()</code></strong> hace cualquier cambio dentro de una transacción. Si algo falla, <code>rollback()</code> deja todo como estaba; sin él, lo que quedara a medias se guardaría con el siguiente cambio, porque la conexión es compartida.</li>
+  <li><strong>Los errores se traducen</strong>: un nombre vacío es un 400, y un nombre que ya existe, un 409 («conflicto»), que la web convierte en «¿son la misma persona?».</li>
+  <li><strong>Todo lo que cambia algo es <code>POST</code></strong>, porque el middleware <code>same_origin</code> vigila los <code>POST</code>. Con un <code>GET</code>, otra web podría borrar nombres con solo poner un enlace a una imagen.</li>
+  <li><strong>El recorte de una cara</strong> se sirve del disco y, si falta, se hace en el momento, con los de todas las caras de esa foto: abrirla es lo que más tarda.</li>
+</ul>
+
 <h3>Actualizar fotos, en segundo plano</h3>
 <figure class="code">
-<figcaption>líneas 159–199</figcaption>
-<pre data-start="159" data-hl="167,191,193-195"><code>def report_progress(done: int, total: int) -&gt; None:
+<figcaption>líneas 304–344</figcaption>
+<pre data-start="304" data-hl="312,336,338-340"><code>def report_progress(done: int, total: int) -&gt; None:
     refresh_state.update(done=done, total=total)
 
 
@@ -354,17 +514,17 @@ def refresh(tokens: int | None = None, all_indexes: bool = True) -&gt; dict:
 </figure>
 <p>Es lo que hacen el botón «Actualizar fotos» y el de calcular un índice nuevo. Toda la lógica de indexar está en <code>index_folder()</code>, la misma función que usa <code>photosearch index</code>: quita del índice las fotos de <code>fotos/</code> que ya no están en disco, da de alta las nuevas y calcula los vectores que falten en <strong>cada índice calculado</strong> (si tienes el de 70 y el de 1120, una foto nueva necesita los dos). Lo que añade este código es <strong>ejecutarla en segundo plano y contar cómo va</strong>, para que la web pueda enseñar un aviso con la barra de progreso.</p>
 <ol class="steps">
-  <li><strong><code>POST /api/refresh</code> responde al momento</strong> (líneas 183–199). Acepta dos parámetros opcionales: <code>tokens</code>, un índice nuevo que calcular, y <code>all_indexes</code>, que vale <code>true</code> si no se dice nada. El <strong>modo normal</strong> de la web pide <code>?all_indexes=false</code>, porque solo busca en el índice de partida y no tiene sentido que una actualización tarde más por poner al día índices que no usa. Si llega <code>tokens</code>, primero lo comprueba. Después coge el cerrojo <code>index_lock</code> sin esperar: si otra actualización ya lo tiene, responde <strong>409 Conflict</strong>. Si no, apunta en <code>computing</code> si se va a calcular un índice <em>nuevo</em> (línea 181: pedir <code>tokens=70</code> cuando el de 70 ya existe es solo ponerlo al día), baja la bandera de «Detener», deja <code>refresh_state</code> a cero, lanza <code>run_refresh</code> en un <strong>hilo aparte</strong> y devuelve <strong>202 Accepted</strong>, el código HTTP para «recibido, lo hago ahora».</li>
-  <li><strong>El hilo hace el trabajo</strong> (líneas 163–180). Llama a <code>index_folder()</code> con el modelo que el servidor ya tiene cargado, su cerrojo <code>model_lock</code> (para no chocar con las búsquedas), la función <code>report_progress</code>, los tokens del índice nuevo (o <code>None</code>), la bandera <code>stop_refresh</code> y <code>all_indexes</code>. Al terminar guarda el resumen en <code>refresh_state["result"]</code>; si algo falla, el mensaje en <code>refresh_state["error"]</code>.</li>
-  <li><strong><code>report_progress</code></strong> (líneas 159–160) es un <em>callback</em>: <code>index_folder()</code> la llama después de cada trozo con «llevo 16 de 48 vectores», y ella lo apunta en <code>refresh_state</code>. Cuenta vectores, no fotos: una foto nueva con dos índices calculados son dos vectores.</li>
-  <li><strong>El cerrojo se suelta siempre</strong> en el <code>finally</code> del hilo (líneas 178–180), también si hay un error. Si no, el botón respondería 409 para siempre.</li>
-  <li><strong>Después, las caras</strong> (líneas 170–175). El resultado de las fotos se publica <em>antes</em> de empezar, y <code>phase</code> pasa a <code>"faces"</code>: así la web enseña ya las fotos nuevas. Si buscar caras falla (por ejemplo, sin internet para descargar el modelo), el error va aparte, en <code>faces_error</code>: las fotos sí se han actualizado, y decir «ha fallado» sería mentira. Al calcular un índice nuevo no se buscan caras.</li>
+  <li><strong><code>POST /api/refresh</code> responde al momento</strong> (líneas 328–344). Acepta dos parámetros opcionales: <code>tokens</code>, un índice nuevo que calcular, y <code>all_indexes</code>, que vale <code>true</code> si no se dice nada. El <strong>modo normal</strong> de la web pide <code>?all_indexes=false</code>, porque solo busca en el índice de partida y no tiene sentido que una actualización tarde más por poner al día índices que no usa. Si llega <code>tokens</code>, primero lo comprueba. Después coge el cerrojo <code>index_lock</code> sin esperar: si otra actualización ya lo tiene, responde <strong>409 Conflict</strong>. Si no, apunta en <code>computing</code> si se va a calcular un índice <em>nuevo</em> (línea 326: pedir <code>tokens=70</code> cuando el de 70 ya existe es solo ponerlo al día), baja la bandera de «Detener», deja <code>refresh_state</code> a cero, lanza <code>run_refresh</code> en un <strong>hilo aparte</strong> y devuelve <strong>202 Accepted</strong>, el código HTTP para «recibido, lo hago ahora».</li>
+  <li><strong>El hilo hace el trabajo</strong> (líneas 308–325). Llama a <code>index_folder()</code> con el modelo que el servidor ya tiene cargado, su cerrojo <code>model_lock</code> (para no chocar con las búsquedas), la función <code>report_progress</code>, los tokens del índice nuevo (o <code>None</code>), la bandera <code>stop_refresh</code> y <code>all_indexes</code>. Al terminar guarda el resumen en <code>refresh_state["result"]</code>; si algo falla, el mensaje en <code>refresh_state["error"]</code>.</li>
+  <li><strong><code>report_progress</code></strong> (líneas 304–305) es un <em>callback</em>: <code>index_folder()</code> la llama después de cada trozo con «llevo 16 de 48 vectores», y ella lo apunta en <code>refresh_state</code>. Cuenta vectores, no fotos: una foto nueva con dos índices calculados son dos vectores.</li>
+  <li><strong>El cerrojo se suelta siempre</strong> en el <code>finally</code> del hilo (líneas 323–325), también si hay un error. Si no, el botón respondería 409 para siempre.</li>
+  <li><strong>Después, las caras</strong> (líneas 315–320). El resultado de las fotos se publica <em>antes</em> de empezar, y <code>phase</code> pasa a <code>"faces"</code>: así la web enseña ya las fotos nuevas. Si buscar caras falla (por ejemplo, sin internet para descargar el modelo), el error va aparte, en <code>faces_error</code>: las fotos sí se han actualizado, y decir «ha fallado» sería mentira. Al calcular un índice nuevo no se buscan caras.</li>
 </ol>
 
 <h3>Detener y preguntar cómo va</h3>
 <figure class="code">
-<figcaption>líneas 202–214</figcaption>
-<pre data-start="202" data-hl="207-208"><code>@app.post("/api/refresh/stop")
+<figcaption>líneas 347–359</figcaption>
+<pre data-start="347" data-hl="352-353"><code>@app.post("/api/refresh/stop")
 def refresh_stop() -&gt; dict:
     """Pide al hilo que pare. Responde enseguida; el hilo termina la foto (o el lote) en curso y lo deja todo en orden."""
     if not refresh_state["running"]:
@@ -380,11 +540,11 @@ def refresh_status() -&gt; dict:
 </figure>
 <p>Calcular el índice de 1120 puede llevar un cuarto de hora con tarjeta gráfica y horas sin ella. Si te has equivocado de botón, tiene que poder pararse. Pero un hilo de Python no se puede matar desde fuera: hay que <strong>pedirle</strong> que pare y que él lo haga cuando sea seguro.</p>
 <ol class="steps">
-  <li><strong><code>POST /api/refresh/stop</code></strong> levanta la bandera <code>stop_refresh</code> (línea 207), apunta <code>stopping</code> para que la web enseñe «Deteniendo…» y responde enseguida. Si no hay nada en marcha, <strong>409</strong>.</li>
+  <li><strong><code>POST /api/refresh/stop</code></strong> levanta la bandera <code>stop_refresh</code> (línea 352), apunta <code>stopping</code> para que la web enseñe «Deteniendo…» y responde enseguida. Si no hay nada en marcha, <strong>409</strong>.</li>
   <li><strong><code>index_folder()</code> mira la bandera entre trozo y trozo</strong> (en la GPU, un lote de 4 a 16 fotos según los tokens; en el procesador, una sola foto). Al verla levantada, deja sin guardar el lote a medias y, si estaba calculando un índice por primera vez, lo borra entero: pararlo es arrepentirse. Lo ya guardado de los índices que existían se queda. Lo cuenta <a href="indexer.html">indexer.py</a>.</li>
   <li><strong>El hilo termina con normalidad</strong>: <code>index_folder()</code> devuelve el resumen con <code>"stopped": true</code>, <code>run_refresh</code> lo guarda y el <code>finally</code> suelta el cerrojo.</li>
 </ol>
-<p><strong><code>GET /api/refresh</code></strong> (líneas 212–214) devuelve <code>refresh_state</code>. La web lo pregunta cada medio segundo y mueve la barra. Mientras se calcula el índice de 280 devuelve algo como <code>{"running": true, "stopping": false, "computing": 280, "done": 16, "total": 48, …}</code>; si se detiene, al acabar, <code>{"running": false, "stopping": true, "computing": 280, …, "result": {…, "stopped": true}}</code>, y la web dice «Cálculo del índice de 280 tokens detenido: no se ha guardado».</p>
+<p><strong><code>GET /api/refresh</code></strong> (líneas 357–359) devuelve <code>refresh_state</code>. La web lo pregunta cada medio segundo y mueve la barra. Mientras se calcula el índice de 280 devuelve algo como <code>{"running": true, "stopping": false, "computing": 280, "done": 16, "total": 48, …}</code>; si se detiene, al acabar, <code>{"running": false, "stopping": true, "computing": 280, …, "result": {…, "stopped": true}}</code>, y la web dice «Cálculo del índice de 280 tokens detenido: no se ha guardado».</p>
 <div class="box ai">
   <span class="label">Concepto de IA · trabajos largos detrás de una API</span>
   <p>Indexar con un modelo puede tardar minutos u horas, y una petición HTTP no debería quedarse esperando tanto. El patrón «empieza el trabajo y devuelve 202, consulta el estado y, si hace falta, cancélalo» es el habitual para tareas largas de IA: entrenamientos, transcripciones o procesar lotes de documentos. La cancelación siempre es <em>cooperativa</em>: el trabajo comprueba de vez en cuando si debe parar, en puntos donde puede dejarlo todo en orden. Aquí el estado vive en un diccionario en memoria; en un sistema grande estaría en una base de datos o en una cola de tareas.</p>
@@ -392,8 +552,8 @@ def refresh_status() -&gt; dict:
 
 <h3>Ficheros estáticos</h3>
 <figure class="code">
-<figcaption>líneas 217–218</figcaption>
-<pre data-start="217"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
+<figcaption>líneas 362–363</figcaption>
+<pre data-start="362"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code></pre>
 </figure>
 <p><code>mount</code> conecta una carpeta a una URL. El orden importa: <code>/</code> captura todo lo que no haya capturado una ruta anterior, por eso va al final. <code>html=True</code> hace que <code>/</code> sirva <code>index.html</code>.</p>

@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>people.py · Manual</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="layout">
+<nav class="side"></nav>
+<main class="content">
+
+<p class="crumb">src/photosearch/people.py · 317 líneas</p>
+<h1><code>people.py</code></h1>
+<p class="lede">Pasa de «aquí hay una cara» a «esta es Ana». Agrupa las caras que se parecen para ponerles nombre de una vez, busca a cada persona en las demás fotos, pregunta cuando no está seguro y avisa de los nombres que parecen equivocados.</p>
+<ul class="tags">
+  <li>agrupamiento</li><li>DBSCAN</li><li>clasificación con umbral</li><li>persona en el bucle</li><li>numpy</li>
+</ul>
+
+<h2>Dónde encaja</h2>
+<ul>
+  <li><strong>Usa</strong>: los vectores que calculó <a href="faces.html"><code>faces.py</code></a> y guardó <a href="db.html"><code>db.py</code></a>. Aquí no se carga ningún modelo ni se abre ninguna foto: solo se comparan números, y por eso es casi inmediato.</li>
+  <li><strong>Lo usan</strong>: <a href="app.html"><code>app.py</code></a>, con una ruta para cada acción de la web, y <code>scan_faces()</code> de <a href="indexer.html"><code>indexer.py</code></a>, que reconoce a la gente al terminar de buscar caras nuevas.</li>
+  <li><strong>Lo enseña</strong>: <a href="static-people.html"><code>static/people.js</code></a>.</li>
+</ul>
+<p>Todo gira alrededor de dos columnas de la tabla <code>faces</code>:</p>
+<div class="table-wrap"><table>
+  <tr><th>Columna</th><th>Valores</th></tr>
+  <tr><td><code>source</code></td><td><code>user</code>: el nombre lo puso o lo confirmó una persona. <code>auto</code>: lo puso el programa. Vacía: sin nombre</td></tr>
+  <tr><td><code>hidden</code></td><td>0: normal. 1: apartada para «Más adelante». 2: descartada</td></tr>
+</table></div>
+
+<h2>Recorrido por el código</h2>
+<h3>Los umbrales</h3>
+<figure class="code">
+<figcaption>líneas 11–16</figcaption>
+<pre data-start="11" data-hl="12,13,14"><code># Medido con caras etiquetadas a mano (ver el manual, Conceptos, §15)
+SURE = 0.40  # a partir de aquí se pone el nombre solo: una confusión de cada cien
+MAYBE = 0.35  # entre este y SURE, se pregunta
+MARGIN = 0.05  # si la segunda persona queda más cerca que esto, también se pregunta
+LATER, DISCARDED = 1, 2  # valores de faces.hidden: apartada para más adelante y descartada
+GROUP_DISTANCE = 0.40  # caras a menos de esta distancia van al mismo grupo; con 0,50 ya se mezclan personas</code></pre>
+</figure>
+<p>No están puestos a ojo: se midieron con caras etiquetadas a mano (<a href="conceptos.html#caras">Conceptos, §15</a>). Por encima de 0,40 se pone el nombre solo; entre 0,35 y 0,40 se pregunta; por debajo, no se dice nada. Y aunque la puntuación sea alta, si dos personas quedan casi empatadas (<code>MARGIN</code>) también se pregunta: es lo que pasa con los hermanos.</p>
+
+<h3>Cuánto se parece una cara a una persona</h3>
+<figure class="code">
+<figcaption>líneas 19–36</figcaption>
+<pre data-start="19" data-hl="36"><code>def load_faces(db: sqlite3.Connection) -&gt; tuple[list[sqlite3.Row], np.ndarray]:
+    """Todas las caras y una matriz con sus vectores, una fila por cara."""
+    faces = db.execute("SELECT * FROM faces ORDER BY id").fetchall()
+    stored = dict(db.execute("SELECT face_id, embedding FROM face_vectors").fetchall())
+    return faces, np.array([np.frombuffer(stored[face["id"]], np.float32) for face in faces])
+
+
+def center(vectors: np.ndarray) -&gt; np.ndarray:
+    mean = vectors.mean(axis=0)
+    return mean / np.linalg.norm(mean)
+
+
+def similarity(vectors: np.ndarray, known: np.ndarray) -&gt; np.ndarray:
+    """Parecido con una persona: la media entre su cara más parecida y su «cara media».
+
+    Solo con la más parecida, cuantas más caras confirmadas, más fácil es parecerse a alguna por casualidad.
+    """
+    return ((vectors @ known.T).max(axis=1) + vectors @ center(known)) / 2</code></pre>
+</figure>
+<p>De una persona hay muchas caras confirmadas, pero hace falta una sola puntuación. La primera idea fue quedarse con la cara <strong>más parecida</strong>. Funciona bien con pocas, pero empeora al confirmar más: con 60 caras de alguien, un desconocido tiene 60 oportunidades de parecerse a una por casualidad.</p>
+<p>La otra idea es la <strong>cara media</strong>: se promedian sus vectores y se compara con ese centro. Aguanta bien las casualidades, pero pierde los casos raros, como una foto de hace diez años. La solución es la media de las dos:</p>
+<div class="table-wrap"><table>
+  <tr><th>Cómo se puntúa (hasta 60 caras por persona)</th><th>Reconocidas</th><th>Confusiones</th></tr>
+  <tr><td>La más parecida</td><td>87 %</td><td>8,2 %</td></tr>
+  <tr><td>La cara media</td><td>85 %</td><td>4,7 %</td></tr>
+  <tr><td>La media de las dos</td><td>87 %</td><td>2,5 %</td></tr>
+</table></div>
+<p>Las tres filas usan el mismo umbral, 0,376, para ver qué cambia solo por la forma de puntuar. Después se subió a 0,40, que es donde las confusiones bajan al 1 %.</p>
+
+<h3>A quién se parece cada cara</h3>
+<figure class="code">
+<figcaption>líneas 39–78</figcaption>
+<pre data-start="39" data-hl="43,61,64,72,74"><code>def confirmed(faces: list[sqlite3.Row]) -&gt; dict[int, list[int]]:
+    """Persona → posiciones de sus caras confirmadas."""
+    known: dict[int, list[int]] = {}
+    for i, face in enumerate(faces):
+        if face["source"] == "user":
+            known.setdefault(face["person_id"], []).append(i)
+    return known
+
+
+def guesses(db: sqlite3.Connection) -&gt; list[dict]:
+    """Para cada cara sin confirmar que se parece a alguien: a quién, cuánto y si es seguro. De más a menos parecida."""
+    faces, vectors = load_faces(db)
+    known = confirmed(faces)
+    open_faces = [i for i, face in enumerate(faces) if face["source"] != "user" and face["hidden"] != DISCARDED]
+    if not known or not open_faces:
+        return []
+    people = list(known)
+    scores = np.column_stack([similarity(vectors[open_faces], vectors[known[person]]) for person in people])
+    column = {person: j for j, person in enumerate(people)}
+    row = {faces[i]["id"]: n for n, i in enumerate(open_faces)}
+    for face_id, person in db.execute("SELECT face_id, person_id FROM face_rejections"):
+        if face_id in row and person in column:
+            scores[row[face_id], column[person]] = -1  # «no es Ana»: no se vuelve a proponer
+    best = scores.argmax(axis=1)
+    top = scores.max(axis=1)
+    second = np.partition(scores, -2, axis=1)[:, -2] if len(people) &gt; 1 else np.full(len(top), -1.0)
+
+    taken = {(faces[i]["photo_id"], person) for person, positions in known.items() for i in positions}
+    found = []
+    for n in np.argsort(-top):
+        if top[n] &lt; MAYBE:
+            break  # van de más a menos parecida: las siguientes tampoco llegan
+        face, person = faces[open_faces[n]], people[best[n]]
+        if (face["photo_id"], person) in taken:
+            continue  # nadie sale dos veces en la misma foto: se queda con la cara más parecida
+        sure = bool(top[n] &gt;= SURE and top[n] - second[n] &gt;= MARGIN)
+        if sure:
+            taken.add((face["photo_id"], person))
+        found.append({**brief(face), "person_id": person, "score": round(float(top[n]), 3), "sure": sure, "hidden": bool(face["hidden"])})
+    return found</code></pre>
+</figure>
+<ol class="steps">
+  <li>Se junta, para cada persona, dónde están sus caras <strong>confirmadas</strong>.</li>
+  <li>Se calcula una tabla, <code>scores</code>, con una fila por cara sin confirmar y una columna por persona. De cada fila interesan la mejor puntuación y la segunda.</li>
+  <li>Los «no es Ana» se ponen a −1, el peor valor posible: esa pareja no vuelve a salir.</li>
+  <li>Se recorren de más a menos parecidas. <strong>Nadie sale dos veces en la misma foto</strong>: cuando Ana ya tiene una cara en una foto, las demás caras de esa foto no pueden ser ella. Como se empieza por la más parecida, se queda con la buena.</li>
+</ol>
+<div class="box ai">
+  <span class="label">Concepto de IA · no aprender de uno mismo</span>
+  <p>Solo se compara con las caras que confirmó una persona. Si también valieran las que puso el programa, una confusión traería otras: un desconocido con el nombre de Ana serviría de ejemplo para encontrar más desconocidos parecidos a él. Es un problema clásico de los sistemas que se alimentan de sus propias respuestas.</p>
+</div>
+
+<h3>Poner los nombres automáticos</h3>
+<figure class="code">
+<figcaption>líneas 81–96</figcaption>
+<pre data-start="81" data-hl="84,89"><code>def recognize(db: sqlite3.Connection) -&gt; int:
+    """Vuelve a poner, desde cero, los nombres que pone el programa. Los del usuario no se tocan."""
+    sure = [guess for guess in guesses(db) if guess["sure"]]
+    db.execute("UPDATE faces SET person_id = NULL, source = NULL WHERE source = 'auto'")
+    db.executemany(
+        "UPDATE faces SET person_id = ?, source = 'auto' WHERE id = ? AND source IS NULL",
+        [(guess["person_id"], guess["id"]) for guess in sure],
+    )
+    db.execute("DELETE FROM people WHERE id NOT IN (SELECT person_id FROM faces WHERE source = 'user')")  # ya no le queda ninguna cara
+    db.execute("DELETE FROM face_rejections WHERE person_id NOT IN (SELECT id FROM people)")
+    return len(sure)
+
+
+def questions(db: sqlite3.Connection) -&gt; list[dict]:
+    """Las caras por las que hay que preguntar: «¿Es Ana?». Por las apartadas para más adelante no se pregunta."""
+    return [guess for guess in guesses(db) if not guess["sure"] and not guess["hidden"]]</code></pre>
+</figure>
+<p><code>recognize()</code> se ejecuta después de cada cambio y <strong>empieza siempre de cero</strong>: quita todos los nombres automáticos y los vuelve a poner con lo que se sabe ahora. Parece un derroche, pero son unos 100 milisegundos con 6.000 caras, y evita una clase entera de fallos: no queda nunca un nombre viejo que dependía de una respuesta ya corregida.</p>
+<p>Si a una persona no le queda ninguna cara confirmada, se borra: no habría con qué compararla.</p>
+
+<h3>Agrupar las caras sin nombre</h3>
+<figure class="code">
+<figcaption>líneas 99–119</figcaption>
+<pre data-start="99" data-hl="109,119"><code>def groups(db: sqlite3.Connection, hidden: int = 0) -&gt; list[list[dict]]:
+    """Caras sin nombre que parecen de la misma persona, empezando por quien más sale. Con `hidden`, las apartadas o las descartadas."""
+    faces, vectors = load_faces(db)
+    unnamed = [i for i, face in enumerate(faces) if face["person_id"] is None and face["hidden"] == hidden]
+    if not unnamed:
+        return []
+    from sklearn.cluster import DBSCAN  # tarda en cargar
+
+    # DBSCAN no pide cuántas personas hay: une las caras cercanas, y las que no tienen a nadie cerca se quedan fuera (-1)
+    # Entre las apartadas y las descartadas, también salen las sueltas: si no, no habría forma de recuperarlas
+    labels = DBSCAN(eps=GROUP_DISTANCE, min_samples=1 if hidden else 2, metric="cosine").fit_predict(vectors[unnamed])
+    together: dict[int, list[int]] = {}
+    for i, label in zip(unnamed, labels):
+        if label &gt;= 0:
+            together.setdefault(label, []).append(i)
+    found = []
+    for members in together.values():
+        typical = vectors[members] @ center(vectors[members])
+        found.append([brief(faces[members[n]]) for n in np.argsort(-typical)])  # las más típicas, delante
+    # Primero los grupos con más caras grandes: las de 30 píxeles suelen ser gente del fondo
+    return sorted(found, key=lambda group: (sum(face["size"] &gt;= 60 for face in group), len(group)), reverse=True)</code></pre>
+</figure>
+<p>Nombrar 6.000 caras una a una no lo hace nadie. Agrupadas, con un nombre se resuelven 50 de golpe. Para eso se usa <strong>DBSCAN</strong>, un algoritmo de agrupamiento (<em>clustering</em>) de scikit-learn.</p>
+<div class="box ai">
+  <span class="label">Concepto de IA · por qué DBSCAN</span>
+  <p>El algoritmo más conocido, k-means, pide de antemano cuántos grupos hay, y aquí nadie lo sabe. DBSCAN pide solo una distancia: une las caras que están a menos de <code>GROUP_DISTANCE</code>, y las amigas de sus amigas también. Las que no tienen a nadie cerca se quedan fuera, en vez de forzarlas a entrar en un grupo ajeno. La distancia también se midió: con 0,40 no mezcló a nadie en las caras etiquetadas; con 0,50 ya juntaba a personas distintas.</p>
+</div>
+<p>Es preferible que una persona salga en dos grupos (se escribe el mismo nombre dos veces) a que un grupo mezcle a dos. Por eso la distancia es prudente.</p>
+
+<h3>Repasar dudas</h3>
+<figure class="code">
+<figcaption>líneas 122–149</figcaption>
+<pre data-start="122" data-hl="134,138,143"><code>def doubts(db: sqlite3.Connection) -&gt; list[dict]:
+    """Nombres que parecen equivocados. Solo avisa: decide quien conoce a las personas."""
+    faces, vectors = load_faces(db)
+    known = confirmed(faces)
+    found = []
+    seen: dict[tuple[int, int], int] = {}
+    for face in faces:
+        if face["person_id"] is not None:
+            key = (face["photo_id"], face["person_id"])
+            seen[key] = seen.get(key, 0) + 1
+    scores = {person: similarity(vectors, vectors[positions]) for person, positions in known.items()}
+    for i, face in enumerate(faces):
+        if face["reviewed"]:  # ya se miró y estaba bien
+            continue
+        person, reason, other = face["person_id"], None, None
+        if person is not None and seen[face["photo_id"], person] &gt; 1:
+            reason = "repeated"
+        elif face["source"] == "user":
+            rivals = {p: s[i] for p, s in scores.items() if p != person}
+            rival = max(rivals, key=rivals.get, default=None)
+            if rival is not None and rivals[rival] &gt;= SURE:
+                rest = [j for j in known.get(person, []) if j != i]  # sin ella misma, que siempre se parece un 100 %
+                own = float(similarity(vectors[[i]], vectors[rest])[0]) if rest else MAYBE
+                if rivals[rival] &gt; own + MARGIN:
+                    reason, other = "other", rival
+        if reason:
+            found.append({**brief(face), "person_id": person, "reason": reason, "other_id": other})
+    return sorted(found, key=lambda doubt: (doubt["reason"], doubt["photo_id"]))  # «other» va antes que «repeated»</code></pre>
+</figure>
+<p>También se equivocan las personas. Esta función busca dos señales: alguien que <strong>sale dos veces en la misma foto</strong>, y una cara puesta a mano que <strong>se parece bastante más a otra persona</strong>. Solo avisa. Quien conoce a la gente es quien decide, y «Está bien» (<code>reviewed</code>) hace que esa duda no vuelva.</p>
+<p>El detalle fino es comparar la cara con las <em>demás</em> de su persona. Si se incluyera a ella misma, el parecido con su nombre sería siempre del 100 % y no habría dudas nunca.</p>
+
+<h3>Los cambios que pide la web</h3>
+<figure class="code">
+<figcaption>líneas 152–238</figcaption>
+<pre data-start="152" data-hl="171,184,192,199,206,213,220,235"><code>def brief(face: sqlite3.Row) -&gt; dict:
+    """Lo que necesita la web para enseñar una cara."""
+    return {key: face[key] for key in ("id", "photo_id", "x", "y", "w", "h", "size")}
+
+
+def find_person(db: sqlite3.Connection, name: str) -&gt; int | None:
+    for row in db.execute("SELECT id, name FROM people"):  # en Python: SQLite no sabe que «Á» y «á» son la misma letra
+        if row["name"].casefold() == name.casefold():
+            return row["id"]
+    return None
+
+
+def clean_name(name: str) -&gt; str:
+    name = " ".join(name.split())
+    if not 1 &lt;= len(name) &lt;= 60:
+        raise ValueError("El nombre tiene que tener entre 1 y 60 letras")
+    return name
+
+
+def name_faces(db: sqlite3.Connection, face_ids: list[int], name: str, not_ids: list[int] = []) -&gt; int:
+    """Pone nombre a unas caras. Las de `not_ids` estaban en el grupo, pero el usuario ha dicho que no son esa persona."""
+    name = clean_name(name)
+    person = find_person(db, name)
+    if person is None:
+        person = db.execute("INSERT INTO people (name) VALUES (?)", (name,)).lastrowid
+    for face_id in face_ids:
+        db.execute("UPDATE faces SET person_id = ?, source = 'user', hidden = 0, reviewed = 0 WHERE id = ?", (person, face_id))
+        db.execute("DELETE FROM face_rejections WHERE face_id = ? AND person_id = ?", (face_id, person))
+    reject(db, not_ids, person)
+    return person
+
+
+def reject(db: sqlite3.Connection, face_ids: list[int], person: int) -&gt; None:
+    """«No es Ana»: se le quita el nombre, si lo tenía, y no se vuelve a proponer."""
+    for face_id in face_ids:
+        db.execute("INSERT OR IGNORE INTO face_rejections (face_id, person_id) VALUES (?, ?)", (face_id, person))
+        db.execute("UPDATE faces SET person_id = NULL, source = NULL, reviewed = 0 WHERE id = ? AND person_id = ?", (face_id, person))
+    recognize(db)
+
+
+def hide(db: sqlite3.Connection, face_ids: list[int]) -&gt; None:
+    """«Más adelante»: se apartan de «¿Quién es?». Si luego se reconoce a esa persona, reciben su nombre como las demás."""
+    for face_id in face_ids:
+        db.execute("UPDATE faces SET person_id = NULL, source = NULL, hidden = ?, reviewed = 0 WHERE id = ?", (LATER, face_id))
+    recognize(db)
+
+
+def discard(db: sqlite3.Connection, face_ids: list[int]) -&gt; None:
+    """«Descartar»: desconocidos, carteles, estatuas… Ni salen en las listas ni se les pone nombre solos."""
+    for face_id in face_ids:
+        db.execute("UPDATE faces SET person_id = NULL, source = NULL, hidden = ?, reviewed = 0 WHERE id = ?", (DISCARDED, face_id))
+    recognize(db)
+
+
+def restore(db: sqlite3.Connection, face_ids: list[int]) -&gt; None:
+    """Deshace «Más adelante» o «Descartar»: las caras vuelven a salir al poner nombres."""
+    for face_id in face_ids:
+        db.execute("UPDATE faces SET hidden = 0 WHERE id = ?", (face_id,))
+    recognize(db)
+
+
+def accept(db: sqlite3.Connection, face_ids: list[int]) -&gt; None:
+    """«Está bien»: la duda no vuelve a salir, y un nombre puesto por el programa queda confirmado."""
+    for face_id in face_ids:
+        db.execute("UPDATE faces SET reviewed = 1, source = CASE WHEN person_id IS NULL THEN NULL ELSE 'user' END WHERE id = ?", (face_id,))
+    recognize(db)
+
+
+def rename(db: sqlite3.Connection, person: int, name: str, merge: bool = False) -&gt; int:
+    """Cambia el nombre. Si ya lo tiene otra persona, con `merge` se juntan las dos. Devuelve con cuál se queda."""
+    name = clean_name(name)
+    other = find_person(db, name)
+    if other is None or other == person:
+        db.execute("UPDATE people SET name = ? WHERE id = ?", (name, person))
+        return person
+    if not merge:
+        raise FileExistsError(f"Ya hay una persona que se llama {name}")
+    db.execute("UPDATE faces SET person_id = ? WHERE person_id = ?", (other, person))
+    db.execute("UPDATE OR REPLACE face_rejections SET person_id = ? WHERE person_id = ?", (other, person))
+    recognize(db)
+    return other
+
+
+def forget(db: sqlite3.Connection, person: int) -&gt; None:
+    """Quita la persona: sus caras vuelven a estar sin nombre."""
+    db.execute("UPDATE faces SET person_id = NULL, source = NULL, reviewed = 0 WHERE person_id = ?", (person,))
+    recognize(db)</code></pre>
+</figure>
+<div class="table-wrap"><table>
+  <tr><th>En la web</th><th>Función</th><th>Qué queda apuntado</th></tr>
+  <tr><td>Guardar, o «Sí»</td><td><code>name_faces()</code></td><td>Nombre con <code>source = 'user'</code>; las que se quitaron del grupo, como rechazo</td></tr>
+  <tr><td>«No», «No es Ana»</td><td><code>reject()</code></td><td>Un rechazo: esa cara y esa persona no se vuelven a proponer</td></tr>
+  <tr><td>Más adelante</td><td><code>hide()</code></td><td><code>hidden = 1</code>: no se pregunta, pero si se reconoce recibe su nombre</td></tr>
+  <tr><td>Descartar</td><td><code>discard()</code></td><td><code>hidden = 2</code>: ni se pregunta ni se reconoce</td></tr>
+  <tr><td>Deshacer, Recuperar</td><td><code>restore()</code></td><td><code>hidden = 0</code></td></tr>
+  <tr><td>Está bien</td><td><code>accept()</code></td><td><code>reviewed = 1</code></td></tr>
+</table></div>
+<p>Ninguna hace <code>commit()</code>: lo hace <code>app.py</code> al final, así cada acción se guarda entera o no se guarda. <code>rename()</code> no junta a dos personas sin permiso: si el nombre ya existe, lanza un error que la web convierte en una pregunta.</p>
+
+<h3>Lo que lee la web</h3>
+<figure class="code">
+<figcaption>líneas 241–288</figcaption>
+<pre data-start="241"><code>def count_discarded(db: sqlite3.Connection) -&gt; int:
+    return db.execute("SELECT COUNT(*) FROM faces WHERE hidden = ?", (DISCARDED,)).fetchone()[0]
+
+
+def list_people(db: sqlite3.Connection) -&gt; list[dict]:
+    rows = db.execute(
+        """
+        SELECT people.id, people.name, COUNT(DISTINCT photo_id) AS photos,
+               (SELECT id FROM faces WHERE person_id = people.id ORDER BY source = 'user' DESC, size DESC LIMIT 1) AS cover
+        FROM people JOIN faces ON faces.person_id = people.id
+        GROUP BY people.id
+        """
+    ).fetchall()
+    return sorted((dict(row) for row in rows), key=lambda person: person["name"].casefold())
+
+
+def person_photos(db: sqlite3.Connection, person: int) -&gt; list[dict]:
+    rows = db.execute(
+        """
+        SELECT id, path, taken_at, ratio FROM photos
+        WHERE id IN (SELECT photo_id FROM faces WHERE person_id = ?)
+        ORDER BY taken_at IS NULL, taken_at DESC, id DESC
+        """,
+        (person,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def photo_faces(db: sqlite3.Connection, photo_id: int) -&gt; list[dict]:
+    rows = db.execute(
+        """
+        SELECT faces.id, photo_id, x, y, w, h, size, person_id, source, hidden, name
+        FROM faces LEFT JOIN people ON people.id = person_id WHERE photo_id = ? ORDER BY x
+        """,
+        (photo_id,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def faces_beside(db: sqlite3.Connection, face_id: int) -&gt; list[sqlite3.Row]:
+    """Las caras de la misma foto que esta (ella incluida), con la ruta de la foto."""
+    return db.execute(
+        """
+        SELECT faces.id, x, y, w, h, path FROM faces JOIN photos ON photos.id = photo_id
+        WHERE photo_id = (SELECT photo_id FROM faces WHERE id = ?)
+        """,
+        (face_id,),
+    ).fetchall()</code></pre>
+</figure>
+<p>Consultas SQL normales. <code>COUNT(DISTINCT photo_id)</code> cuenta fotos y no caras, y la portada (<code>cover</code>) es la cara confirmada más grande.</p>
+
+<h3>Una prueba con respuesta conocida</h3>
+<figure class="code">
+<figcaption>líneas 291–317</figcaption>
+<pre data-start="291"><code>if __name__ == "__main__":
+    from . import db as store
+
+    # Prueba sin modelos: tres personas inventadas, cada una con 12 caras alrededor de un vector al azar, y 10 desconocidos
+    db = store.connect(":memory:")
+    rng = np.random.default_rng(0)
+    unit = lambda vector: vector / np.linalg.norm(vector)
+    real: dict[int, int] = {}  # cara → persona de verdad (-1, desconocido)
+    bases = [unit(rng.normal(size=store.FACE_DIMS)) for _ in range(3)]
+    for who in [n % 3 for n in range(36)] + [-1] * 10:
+        base = bases[who] if who &gt;= 0 else unit(rng.normal(size=store.FACE_DIMS))
+        vector = unit(base + 0.7 * unit(rng.normal(size=store.FACE_DIMS)))
+        photo = store.add_photo(db, f"fotos/{len(real)}.jpg", None)
+        store.save_faces(db, photo, [{"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "score": 0.9, "size": 100.0, "vector": vector}], "prueba")
+        real[len(real) + 1] = who
+
+    found = groups(db)
+    print("grupos:", [len(group) for group in found], "· mezclados:", sum(len({real[f["id"]] for f in group}) &gt; 1 for group in found))
+    for group, name in zip(found, ("Ana", "Luis", "Eva")):
+        name_faces(db, [face["id"] for face in group[:5]], name)  # solo cinco caras de cada uno: las demás, el programa
+    print([(person["name"], person["photos"]) for person in list_people(db)], "· preguntas:", len(questions(db)))
+    luis = find_person(db, "luis")
+    wrong = next(face["id"] for face in found[0] if face["id"] not in [f["id"] for f in found[0][:5]])
+    name_faces(db, [wrong], "Luis")  # una cara de Ana con el nombre de Luis
+    print("dudas:", [(doubt["id"] == wrong, doubt["reason"]) for doubt in doubts(db)])
+    reject(db, [wrong], luis)
+    print("tras corregirla:", len(doubts(db)), "dudas ·", [(person["name"], person["photos"]) for person in list_people(db)])</code></pre>
+</figure>
+<p>Inventa a tres personas: cada una es un vector al azar, y sus caras, ese vector con algo de ruido. Como se sabe quién es quién, se puede comprobar el resultado sin modelos, sin fotos y sin datos de nadie.</p>
+
+<h2>Pruébalo</h2>
+<pre class="shell">uv run python -m photosearch.people
+# grupos: [12, 12, 12] · mezclados: 0
+# [('Ana', 12), ('Eva', 12), ('Luis', 12)] · preguntas: 0
+# dudas: [(True, 'other')]
+# tras corregirla: 0 dudas · [('Ana', 12), ('Eva', 12), ('Luis', 12)]</pre>
+<p>Con cinco caras confirmadas de cada uno, encuentra las otras siete. Después se le pone a propósito un nombre equivocado a una cara, y la detecta.</p>
+
+<h2>Para pensar</h2>
+<ul>
+  <li>Sube el ruido de la prueba de 0,7 a 1,5. ¿Qué falla antes, los grupos o el reconocimiento?</li>
+  <li>¿Qué pasaría con un álbum de dos gemelos? ¿Qué parte del código lo notaría?</li>
+  <li>La cara media de alguien con fotos de bebé y de adulto cae en medio de ninguna parte. ¿Cómo lo mejorarías? Pista: más de un centro por persona.</li>
+</ul>
+
+</main>
+</div>
+<script src="manual.js"></script>
+</body>
+</html>

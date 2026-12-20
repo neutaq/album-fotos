@@ -11,13 +11,15 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/app.js · 727 líneas</p>
+<p class="crumb">src/photosearch/static/app.js · 732 líneas</p>
 <h1><code>static/app.js</code></h1>
 <p class="lede">La lógica del navegador, en JavaScript sin frameworks. Llama a la API, pinta la rejilla, abre el visor a pantalla completa (con flechas, teclado, rueda, zoom y gestos) gestiona la búsqueda mientras escribes y el arrastrar y soltar, elige en qué índice de tokens se busca y sigue (y detiene) los trabajos largos del servidor.</p>
 <ul class="tags"><li>fetch</li><li>debounce</li><li>condiciones de carrera</li><li>drag &amp; drop</li><li>FormData</li><li>&lt;details&gt;</li><li>recursividad</li><li>paginación</li><li>IntersectionObserver</li><li>umbral de parecido</li><li>sondeo (polling)</li><li>estimar tiempos</li><li>promesas y &lt;dialog&gt;</li></ul>
 
 <h2>Dónde encaja</h2>
 <p>Lo carga <code>index.html</code>. Habla con los endpoints de <a href="app.html"><code>app.py</code></a>: <code>/api/photos</code> (también con <code>?folder=</code>), <code>/api/folders</code>, <code>/api/search</code>, <code>/api/similar/{id}</code>, <code>/api/search-by-image</code>, <code>/api/photos/{id}/original</code>, <code>/api/tokens</code>, <code>/api/refresh</code> y <code>/api/refresh/stop</code>.</p>
+
+<p>No sabe nada de personas: de eso se ocupa <a href="static-people.html"><code>people.js</code></a>. Solo avisa con eventos propios (<code>photos-view</code>, <code>photo</code>, <code>zoom</code> y <code>updated</code>) cuando cambia algo que a aquel le interesa.</p>
 
 <h2>Recorrido por el código</h2>
 
@@ -331,8 +333,8 @@ chip.querySelector("button").onclick = () =&gt; {
 
 <h3>El visor a pantalla completa</h3>
 <figure class="code">
-<figcaption>líneas 213–274</figcaption>
-<pre data-start="213" data-hl="216,219,225-230,232-236,238-240,249-257,260-274"><code>// Visor a pantalla completa
+<figcaption>líneas 213–275</figcaption>
+<pre data-start="213" data-hl="216,219,226-231,233-237,239-241,250-258,261-275"><code>// Visor a pantalla completa
 const original = (photo) =&gt; `/api/photos/${photo.id}/original`;
 
 function showPhoto(index) {
@@ -340,6 +342,7 @@ function showPhoto(index) {
   const photo = shown[index];
   resetZoom(); // cada foto empieza ajustada a la ventana
   photoImg.src = original(photo);
+  viewer.dispatchEvent(new CustomEvent("photo", { detail: photo }));
   $("#viewer-date").textContent = photo.taken_at
     ? new Date(photo.taken_at).toLocaleDateString("es-ES", { dateStyle: "long" })
     : "";
@@ -373,7 +376,7 @@ viewer.addEventListener("click", (event) =&gt; {
   if (event.target === viewer || event.target === stage) viewer.close(); // clic en el fondo, fuera de la foto
 });
 document.addEventListener("keydown", (event) =&gt; { // en document: funciona tenga el foco quien lo tenga
-  if (!viewer.open || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  if (!viewer.open || $(".ask[open]") || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
   event.preventDefault();
   step(event.key === "ArrowLeft" ? -1 : 1);
 });
@@ -397,15 +400,15 @@ viewer.addEventListener("wheel", (event) =&gt; {
 </figure>
 <p>El visor ocupa toda la ventana y se puede recorrer con las flechas de los lados, con <kbd>←</kbd> <kbd>→</kbd>, con la rueda del ratón y, en el móvil, deslizando el dedo (lo verás en «Gestos»). Para salir, <kbd>Esc</kbd> o «Cerrar». Todas las formas de pasar de foto acaban en la misma función, <code>step</code>.</p>
 <ul>
-  <li><strong><code>showPhoto(index)</code></strong> (líneas 216–230) enseña la foto que está en esa posición de <code>shown</code>. Carga la <strong>original</strong> (no la miniatura) y formatea la fecha EXIF en español, por ejemplo «15 de julio de 2026». Aquí se ve por qué <code>indexer.py</code> convertía la fecha a formato ISO: <code>new Date()</code> la entiende sin más. También escribe el contador «3 / 30».</li>
-  <li>Líneas 225–226: en la primera foto se desactiva la flecha de la izquierda y en la última, la de la derecha. No se da la vuelta: así sabes que has llegado al final. «La última» se mide con <code>total</code>, no con <code>shown.length</code>: en las recientes puede haber más fotos que aún no han llegado. El contador también usa <code>total</code> («59 / 2096»). El CSS esconde los botones desactivados.</li>
-  <li>Líneas 227–229: <strong>precarga</strong>. Crear un <code>new Image()</code> y darle un <code>src</code> hace que el navegador descargue la foto aunque no se pinte en ningún sitio. Cuando pases a la vecina, ya estará en memoria y el cambio será instantáneo, aunque sea una foto grande.</li>
-  <li><strong><code>step(delta)</code></strong> (líneas 232–236) suma <code>-1</code> o <code>+1</code> a la posición y comprueba que no se sale de la lista. Por eso pulsar <kbd>→</kbd> en la última foto no hace nada. Es <code>async</code> por la línea 234: en las recientes, si la siguiente foto aún no ha llegado del servidor, pide la página siguiente con <code>grow()</code>, la espera y entonces la enseña. Así puedes recorrer todas las fotos en el visor sin cerrarlo.</li>
+  <li><strong><code>showPhoto(index)</code></strong> (líneas 216–231) enseña la foto que está en esa posición de <code>shown</code>. Carga la <strong>original</strong> (no la miniatura) y formatea la fecha EXIF en español, por ejemplo «15 de julio de 2026». Aquí se ve por qué <code>indexer.py</code> convertía la fecha a formato ISO: <code>new Date()</code> la entiende sin más. También escribe el contador «3 / 30».</li>
+  <li>Líneas 226–227: en la primera foto se desactiva la flecha de la izquierda y en la última, la de la derecha. No se da la vuelta: así sabes que has llegado al final. «La última» se mide con <code>total</code>, no con <code>shown.length</code>: en las recientes puede haber más fotos que aún no han llegado. El contador también usa <code>total</code> («59 / 2096»). El CSS esconde los botones desactivados.</li>
+  <li>Líneas 228–230: <strong>precarga</strong>. Crear un <code>new Image()</code> y darle un <code>src</code> hace que el navegador descargue la foto aunque no se pinte en ningún sitio. Cuando pases a la vecina, ya estará en memoria y el cambio será instantáneo, aunque sea una foto grande.</li>
+  <li><strong><code>step(delta)</code></strong> (líneas 233–237) suma <code>-1</code> o <code>+1</code> a la posición y comprueba que no se sale de la lista. Por eso pulsar <kbd>→</kbd> en la última foto no hace nada. Es <code>async</code> por la línea 235: en las recientes, si la siguiente foto aún no ha llegado del servidor, pide la página siguiente con <code>grow()</code>, la espera y entonces la enseña. Así puedes recorrer todas las fotos en el visor sin cerrarlo.</li>
   <li><strong><code>openViewer(index)</code></strong> enseña la foto y abre el <code>&lt;dialog&gt;</code> con <code>showModal()</code>. <kbd>Esc</kbd> no necesita código: un diálogo modal se cierra solo con esa tecla.</li>
   <li>«Más como esta» usa <code>shown[current]</code>, la foto que estás viendo, que puede no ser la que abriste.</li>
-  <li>El clic en el fondo cierra el visor (líneas 249–252): al pulsar fuera de la imagen, el objetivo del clic es el propio <code>&lt;dialog&gt;</code> o el escenario <code>#stage</code>, y no la foto. La línea 250 se explica más abajo, en «Gestos».</li>
-  <li><strong>Teclado</strong> (líneas 253–257): el <code>keydown</code> se escucha en todo el <code>document</code>, pero solo hace algo si el visor está abierto (<code>viewer.open</code>). Se escucha en <code>document</code> y no en el visor por el <strong>foco</strong>: las teclas van al elemento que lo tiene, y si es la flecha de la derecha y llegas a la última foto, al desactivarse el botón el navegador le quita el foco y lo manda al <code>&lt;body&gt;</code>, fuera del visor. Escuchando solo en el visor, desde ahí las teclas dejaban de funcionar. <code>preventDefault()</code> evita que el navegador use además las flechas para desplazar algo.</li>
-  <li><strong>Rueda</strong> (líneas 258–274): <code>preventDefault()</code> evita que se desplace la página de detrás, y para eso hace falta <code>{ passive: false }</code>: por defecto, el navegador da por hecho que un <code>wheel</code> no lo va a impedir. Se usa el eje con más movimiento, para que también vaya el gesto horizontal de un touchpad. Las líneas 262–267 son del zoom y se explican en el apartado siguiente.</li>
+  <li>El clic en el fondo cierra el visor (líneas 250–253): al pulsar fuera de la imagen, el objetivo del clic es el propio <code>&lt;dialog&gt;</code> o el escenario <code>#stage</code>, y no la foto. La línea 251 se explica más abajo, en «Gestos».</li>
+  <li><strong>Teclado</strong> (líneas 254–258): el <code>keydown</code> se escucha en todo el <code>document</code>, pero solo hace algo si el visor está abierto (<code>viewer.open</code>). Se escucha en <code>document</code> y no en el visor por el <strong>foco</strong>: las teclas van al elemento que lo tiene, y si es la flecha de la derecha y llegas a la última foto, al desactivarse el botón el navegador le quita el foco y lo manda al <code>&lt;body&gt;</code>, fuera del visor. Escuchando solo en el visor, desde ahí las teclas dejaban de funcionar. <code>preventDefault()</code> evita que el navegador use además las flechas para desplazar algo.</li>
+  <li><strong>Rueda</strong> (líneas 259–275): <code>preventDefault()</code> evita que se desplace la página de detrás, y para eso hace falta <code>{ passive: false }</code>: por defecto, el navegador da por hecho que un <code>wheel</code> no lo va a impedir. Se usa el eje con más movimiento, para que también vaya el gesto horizontal de un touchpad. Las líneas 263–268 son del zoom y se explican en el apartado siguiente.</li>
 </ul>
 <div class="box tip">
   <span class="label">Un paso por gesto, no por evento</span>
@@ -415,8 +418,8 @@ viewer.addEventListener("wheel", (event) =&gt; {
 <h3>El zoom</h3>
 <p>La foto del visor ya es la original, con todos sus píxeles. Para ampliarla no hay que pedir nada al servidor: basta con agrandarla en pantalla con <code>transform</code> de CSS y recortar lo que sobresalga. El recorte lo hace <code>#stage</code>, el «escenario» que envuelve la foto y ocupa todo el visor salvo la barra de abajo.</p>
 <figure class="code">
-<figcaption>líneas 276–333</figcaption>
-<pre data-start="276" data-hl="280,283,295,308-309,323-324,331"><code>// Zoom: la foto ya es la original, así que basta con ampliarla con transform
+<figcaption>líneas 277–335</figcaption>
+<pre data-start="277" data-hl="281,284,297,310-311,325-326,333"><code>// Zoom: la foto ya es la original, así que basta con ampliarla con transform
 const stage = $("#stage");
 const photoImg = $("#viewer-img");
 const MAX_ZOOM = 8;
@@ -425,6 +428,7 @@ let zoom = { s: 1, x: 0, y: 0 }; // escala y desplazamiento en píxeles
 function applyZoom() {
   photoImg.style.transform = `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
   viewer.classList.toggle("zoomed", zoom.s &gt; 1);
+  stage.dispatchEvent(new Event("zoom")); // los recuadros de las caras siguen a la foto
 }
 
 function resetZoom() {
@@ -476,24 +480,24 @@ function toggleZoom(clientX, clientY) {
 }</code></pre>
 </figure>
 <ul>
-  <li><strong>El estado</strong> (línea 280) son tres números: la escala <code>s</code> y el desplazamiento <code>x</code>, <code>y</code> en píxeles. <code>applyZoom</code> los convierte en <code>translate(…) scale(…)</code>. Con <code>transform-origin: 0 0</code> en el CSS, un punto de la foto que estaba a <code>q</code> píxeles de su esquina acaba en <code>esquina + desplazamiento + s · q</code>. Toda la geometría sale de esa fórmula.</li>
-  <li><strong><code>layout()</code></strong> (líneas 293–303) averigua dónde está la foto <em>sin</em> zoom. <code>getBoundingClientRect()</code> devuelve el rectángulo ya transformado, así que se le resta el desplazamiento y se divide por la escala.</li>
-  <li><strong><code>limit()</code></strong> (líneas 306–310) impide perder la foto. Si ampliada no cabe en el escenario, sus bordes no pueden entrar: siempre hay foto hasta el borde de la pantalla. Si cabe, va centrada. Se aplica igual en horizontal y en vertical.</li>
-  <li><strong><code>zoomTo()</code></strong> (líneas 318–327) amplía <em>hacia</em> un punto, el del ratón o el centro de los dedos. La línea 323 despeja de la fórmula de arriba el desplazamiento nuevo para que ese punto se quede quieto: <code>x' = c − (c − x) · s' / s</code>. Sin esto, la foto crecería desde su esquina y lo que señalas se iría de la pantalla.</li>
-  <li><strong><code>toggleZoom()</code></strong> (líneas 329–333) es el doble clic: si hay zoom, vuelve a ajustarse a la ventana; si no, amplía a tamaño real (un píxel de la foto, un píxel de pantalla), o al doble si la foto es pequeña.</li>
+  <li><strong>El estado</strong> (línea 281) son tres números: la escala <code>s</code> y el desplazamiento <code>x</code>, <code>y</code> en píxeles. <code>applyZoom</code> los convierte en <code>translate(…) scale(…)</code>. Con <code>transform-origin: 0 0</code> en el CSS, un punto de la foto que estaba a <code>q</code> píxeles de su esquina acaba en <code>esquina + desplazamiento + s · q</code>. Toda la geometría sale de esa fórmula.</li>
+  <li><strong><code>layout()</code></strong> (líneas 295–305) averigua dónde está la foto <em>sin</em> zoom. <code>getBoundingClientRect()</code> devuelve el rectángulo ya transformado, así que se le resta el desplazamiento y se divide por la escala.</li>
+  <li><strong><code>limit()</code></strong> (líneas 308–312) impide perder la foto. Si ampliada no cabe en el escenario, sus bordes no pueden entrar: siempre hay foto hasta el borde de la pantalla. Si cabe, va centrada. Se aplica igual en horizontal y en vertical.</li>
+  <li><strong><code>zoomTo()</code></strong> (líneas 320–329) amplía <em>hacia</em> un punto, el del ratón o el centro de los dedos. La línea 325 despeja de la fórmula de arriba el desplazamiento nuevo para que ese punto se quede quieto: <code>x' = c − (c − x) · s' / s</code>. Sin esto, la foto crecería desde su esquina y lo que señalas se iría de la pantalla.</li>
+  <li><strong><code>toggleZoom()</code></strong> (líneas 331–335) es el doble clic: si hay zoom, vuelve a ajustarse a la ventana; si no, amplía a tamaño real (un píxel de la foto, un píxel de pantalla), o al doble si la foto es pequeña.</li>
   <li>El zoom vuelve a 1 en cada <code>showPhoto</code> (línea 219): al pasar de foto, la nueva empieza entera.</li>
 </ul>
-<p>Lo pide la rueda (líneas 262–267 del bloque anterior). Si viene con <kbd>Ctrl</kbd>, amplía en vez de pasar de foto. Cada «clic» de rueda multiplica la escala por <code>e<sup>0,5</sup></code> ≈ 1,65, y los pequeños desplazamientos de un touchpad dan un zoom suave. Con la foto ampliada, la rueda sin <kbd>Ctrl</kbd> la mueve (línea 267), para no saltar de foto sin querer.</p>
+<p>Lo pide la rueda (líneas 263–268 del bloque anterior). Si viene con <kbd>Ctrl</kbd>, amplía en vez de pasar de foto. Cada «clic» de rueda multiplica la escala por <code>e<sup>0,5</sup></code> ≈ 1,65, y los pequeños desplazamientos de un touchpad dan un zoom suave. Con la foto ampliada, la rueda sin <kbd>Ctrl</kbd> la mueve (línea 268), para no saltar de foto sin querer.</p>
 <div class="box info">
   <span class="label">El pellizco del touchpad llega como Ctrl + rueda</span>
-  <p>Los navegadores no tienen un evento para el pellizco en el touchpad del PC: lo envían como un <code>wheel</code> con <code>ctrlKey</code> a <code>true</code>, aunque no pulses <kbd>Ctrl</kbd>. Por eso una sola comprobación vale para los dos gestos. Y por eso, en la feature 6, pellizcar pasaba de foto: el visor trataba todos los <code>wheel</code> igual. El <code>preventDefault()</code> de la línea 261 evita además que el navegador amplíe la página entera.</p>
+  <p>Los navegadores no tienen un evento para el pellizco en el touchpad del PC: lo envían como un <code>wheel</code> con <code>ctrlKey</code> a <code>true</code>, aunque no pulses <kbd>Ctrl</kbd>. Por eso una sola comprobación vale para los dos gestos. Y por eso, en la feature 6, pellizcar pasaba de foto: el visor trataba todos los <code>wheel</code> igual. El <code>preventDefault()</code> de la línea 262 evita además que el navegador amplíe la página entera.</p>
 </div>
 
 <h3>Gestos: arrastrar, deslizar, pellizcar y doble toque</h3>
 <p>Ratón, dedo y lápiz se manejan con los mismos <strong>Pointer Events</strong> (<code>pointerdown</code>, <code>pointermove</code>, <code>pointerup</code>). Cada dedo tiene su <code>pointerId</code>, así que con dos dedos llegan dos series de eventos a la vez.</p>
 <figure class="code">
-<figcaption>líneas 335–388</figcaption>
-<pre data-start="335" data-hl="336-337,345-349,356-363,366-369,373-385"><code>// Gestos con el ratón o los dedos: arrastrar, deslizar, pellizcar y doble toque
+<figcaption>líneas 337–390</figcaption>
+<pre data-start="337" data-hl="338-339,347-351,358-365,368-371,375-387"><code>// Gestos con el ratón o los dedos: arrastrar, deslizar, pellizcar y doble toque
 const pointers = new Map(); // los dedos (o el ratón) apoyados: id → última posición
 let gesture = null; // el gesto en curso: dónde empezó y qué ha pasado
 let lastTap = 0;
@@ -549,14 +553,14 @@ stage.addEventListener("pointerup", (event) =&gt; {
 stage.addEventListener("pointercancel", (event) =&gt; pointers.delete(event.pointerId));</code></pre>
 </figure>
 <ul>
-  <li><strong><code>pointers</code></strong> (línea 336) es un <code>Map</code> con los dedos apoyados y su última posición. Su tamaño dice qué gesto es: uno es arrastrar o deslizar; dos, pellizcar.</li>
+  <li><strong><code>pointers</code></strong> (línea 338) es un <code>Map</code> con los dedos apoyados y su última posición. Su tamaño dice qué gesto es: uno es arrastrar o deslizar; dos, pellizcar.</li>
   <li><strong><code>gesture</code></strong> guarda dónde empezó el gesto, si empezó sobre la foto, si se ha movido más de 8 px (por debajo es un toque, porque un dedo nunca está quieto del todo) y si en algún momento hubo dos dedos.</li>
-  <li><strong>Pellizcar</strong> (líneas 356–361): se compara la distancia entre los dos dedos antes y después del movimiento. Si ha pasado de 100 a 150 px, la escala se multiplica por 1,5, hacia el punto medio de los dedos. Si los dos se mueven a la vez, la foto los sigue.</li>
-  <li><strong>Arrastrar</strong> (líneas 362–363): con un dedo o el ratón, y la foto ampliada, se mueve lo mismo que el puntero.</li>
-  <li>Línea 368: <code>setPointerCapture</code> hace que los eventos sigan llegando aunque el dedo salga del escenario. Se pide solo cuando el gesto ya se ha movido: si se pidiera al apoyar, el <code>click</code> iría al escenario en vez de a la foto, y un clic en la foto cerraría el visor.</li>
-  <li><strong>Al soltar</strong> (líneas 372–385) se decide qué ha sido. Sin moverse y sobre la foto, es un toque: dos en menos de 300 ms son un doble toque y cambian el zoom. Movido sobre todo en horizontal más de 50 px, sin zoom y sin pellizco, es deslizar: hacia la izquierda trae la siguiente, como al pasar página.</li>
+  <li><strong>Pellizcar</strong> (líneas 358–363): se compara la distancia entre los dos dedos antes y después del movimiento. Si ha pasado de 100 a 150 px, la escala se multiplica por 1,5, hacia el punto medio de los dedos. Si los dos se mueven a la vez, la foto los sigue.</li>
+  <li><strong>Arrastrar</strong> (líneas 364–365): con un dedo o el ratón, y la foto ampliada, se mueve lo mismo que el puntero.</li>
+  <li>Línea 370: <code>setPointerCapture</code> hace que los eventos sigan llegando aunque el dedo salga del escenario. Se pide solo cuando el gesto ya se ha movido: si se pidiera al apoyar, el <code>click</code> iría al escenario en vez de a la foto, y un clic en la foto cerraría el visor.</li>
+  <li><strong>Al soltar</strong> (líneas 374–387) se decide qué ha sido. Sin moverse y sobre la foto, es un toque: dos en menos de 300 ms son un doble toque y cambian el zoom. Movido sobre todo en horizontal más de 50 px, sin zoom y sin pellizco, es deslizar: hacia la izquierda trae la siguiente, como al pasar página.</li>
   <li>El doble toque se programa a mano y no con <code>dblclick</code>: en el móvil ese evento no es fiable, y así un mismo código sirve para el ratón y el dedo.</li>
-  <li>Después de arrastrar, el navegador lanza igualmente un <code>click</code> al soltar. La línea 250 lo ignora si <code>gesture.moved</code>; si no, arrastrar hasta el fondo cerraría el visor.</li>
+  <li>Después de arrastrar, el navegador lanza igualmente un <code>click</code> al soltar. La línea 251 lo ignora si <code>gesture.moved</code>; si no, arrastrar hasta el fondo cerraría el visor.</li>
 </ul>
 <div class="box tip">
   <span class="label">touch-action: none</span>
@@ -565,8 +569,8 @@ stage.addEventListener("pointercancel", (event) =&gt; pointers.delete(event.poin
 
 <h3>Arrastrar y soltar</h3>
 <figure class="code">
-<figcaption>líneas 390–409</figcaption>
-<pre data-start="390" data-hl="392,403,405-408"><code>// Arrastrar una foto: un fichero desde el ordenador o una miniatura de la propia rejilla
+<figcaption>líneas 392–411</figcaption>
+<pre data-start="392" data-hl="394,405,407-410"><code>// Arrastrar una foto: un fichero desde el ordenador o una miniatura de la propia rejilla
 const drop = $("#drop");
 let dragged = null; // la foto de la rejilla que se está arrastrando, si es de aquí
 addEventListener("dragover", (event) =&gt; {
@@ -591,20 +595,21 @@ addEventListener("drop", (event) =&gt; {
   <li>Los eventos se escuchan en toda la ventana (<code>addEventListener</code> sin objeto es <code>window.addEventListener</code>).</li>
   <li><code>preventDefault()</code> en <code>dragover</code> y <code>drop</code> es obligatorio: si no, el navegador abriría la imagen en la pestaña.</li>
   <li><code>dragleave</code> salta también al pasar de un elemento a otro dentro de la página. Solo cuando <code>relatedTarget</code> es <code>null</code> has salido de verdad de la ventana.</li>
-  <li>Línea 403: si lo soltado es una miniatura de la propia rejilla (<code>dragged</code>, que apuntó la tarjeta al empezar a arrastrarla), no hace falta subir nada: la foto ya está indexada y su vector, guardado. Se busca como con «Más como esta», sin pasar por el modelo.</li>
-  <li>Línea 405: si es un fichero del ordenador, se comprueba que sea una imagen antes de enviarlo. <code>file.type</code> es el tipo MIME que dice el sistema (<code>image/jpeg</code>), pero algunos sistemas no conocen el HEIC del iPhone y lo dejan vacío; por eso también se acepta por la extensión, con la expresión regular <code>/\.hei[cf]$/i</code> (termina en <code>.heic</code> o <code>.heif</code>; la <code>i</code> ignora mayúsculas).</li>
-  <li>Líneas 406–408: si no sirve, se dice por qué en la barra de estado, en vez de no hacer nada. Si había fichero, no es una foto; si no lo había, lo soltado era otra cosa: arrastrar una imagen desde otra web solo trae su enlace, no el fichero.</li>
+  <li>Línea 405: si lo soltado es una miniatura de la propia rejilla (<code>dragged</code>, que apuntó la tarjeta al empezar a arrastrarla), no hace falta subir nada: la foto ya está indexada y su vector, guardado. Se busca como con «Más como esta», sin pasar por el modelo.</li>
+  <li>Línea 407: si es un fichero del ordenador, se comprueba que sea una imagen antes de enviarlo. <code>file.type</code> es el tipo MIME que dice el sistema (<code>image/jpeg</code>), pero algunos sistemas no conocen el HEIC del iPhone y lo dejan vacío; por eso también se acepta por la extensión, con la expresión regular <code>/\.hei[cf]$/i</code> (termina en <code>.heic</code> o <code>.heif</code>; la <code>i</code> ignora mayúsculas).</li>
+  <li>Líneas 408–410: si no sirve, se dice por qué en la barra de estado, en vez de no hacer nada. Si había fichero, no es una foto; si no lo había, lo soltado era otra cosa: arrastrar una imagen desde otra web solo trae su enlace, no el fichero.</li>
   <li>La foto que arrastras desde el ordenador <strong>no necesita estar indexada</strong>: se envía al servidor, el modelo la convierte en vector en el momento y se buscan las parecidas. No se guarda nada.</li>
 </ul>
 
 <h3>El árbol de carpetas</h3>
 <figure class="code">
-<figcaption>líneas 411–466</figcaption>
-<pre data-start="411" data-hl="416,426,429,435,439-443,446,450-454,457-460,464"><code>// Árbol de carpetas: un &lt;details&gt; por carpeta, que el navegador abre y cierra sin JavaScript
+<figcaption>líneas 413–469</figcaption>
+<pre data-start="413" data-hl="419,429,432,438,442-446,449,453-457,460-463,467"><code>// Árbol de carpetas: un &lt;details&gt; por carpeta, que el navegador abre y cierra sin JavaScript
 const tree = $("#tree");
 const allPhotos = $("#all");
 
-function selectFolder(summary) {
+function selectFolder(summary) { // la llaman todas las vistas de fotos: la de personas se entera aquí de que ya no toca
+  document.dispatchEvent(new Event("photos-view"));
   allPhotos.classList.remove("current");
   currentFolder?.classList.remove("current");
   currentFolder = summary;
@@ -659,26 +664,26 @@ async function loadTree() {
 </figure>
 <p>El árbol de la izquierda se construye con dos etiquetas de HTML pensadas justo para esto: <code>&lt;details&gt;</code> es un bloque que se abre y se cierra, y su primer hijo, <code>&lt;summary&gt;</code>, es el título en el que se pulsa. El navegador se encarga solo de abrir, cerrar, recordar el estado (atributo <code>open</code>) y manejarlo con el teclado. Un <code>&lt;details&gt;</code> dentro de otro es una subcarpeta.</p>
 <ul>
-  <li><strong><code>folderNode(folder, open)</code></strong> (líneas 432–448) convierte una carpeta del JSON de <code>/api/folders</code> en su <code>&lt;details&gt;</code>. Es <strong>recursiva</strong>: en la línea 446, <code>folder.children.map(...)</code> llama a <code>folderNode</code> para cada subcarpeta, y cada una hace lo mismo con las suyas. Así, una sola llamada con la raíz construye el árbol entero, tenga la profundidad que tenga. <code>...</code> (el operador de propagación) pasa la lista de hijos a <code>append</code> como argumentos sueltos.</li>
-  <li>Línea 435: el <code>&lt;summary&gt;</code> lleva dos iconos, la flecha (<code>chev</code>, que el CSS gira al abrir la carpeta) y la carpeta, más un <code>&lt;span&gt;</code> para el nombre y un <code>&lt;small&gt;</code> para el número. Los iconos no se dibujan aquí: <code>&lt;use href="#i-folder"/&gt;</code> reutiliza un símbolo SVG definido una sola vez en <a href="static-index.html"><code>index.html</code></a>.</li>
+  <li><strong><code>folderNode(folder, open)</code></strong> (líneas 435–451) convierte una carpeta del JSON de <code>/api/folders</code> en su <code>&lt;details&gt;</code>. Es <strong>recursiva</strong>: en la línea 449, <code>folder.children.map(...)</code> llama a <code>folderNode</code> para cada subcarpeta, y cada una hace lo mismo con las suyas. Así, una sola llamada con la raíz construye el árbol entero, tenga la profundidad que tenga. <code>...</code> (el operador de propagación) pasa la lista de hijos a <code>append</code> como argumentos sueltos.</li>
+  <li>Línea 438: el <code>&lt;summary&gt;</code> lleva dos iconos, la flecha (<code>chev</code>, que el CSS gira al abrir la carpeta) y la carpeta, más un <code>&lt;span&gt;</code> para el nombre y un <code>&lt;small&gt;</code> para el número. Los iconos no se dibujan aquí: <code>&lt;use href="#i-folder"/&gt;</code> reutiliza un símbolo SVG definido una sola vez en <a href="static-index.html"><code>index.html</code></a>.</li>
   <li>El nombre se pone con <code>textContent</code> y no dentro de <code>innerHTML</code>: si una carpeta se llamara <code>&lt;b&gt;fiesta</code>, se vería tal cual y no se interpretaría como HTML. Es la defensa básica contra la inyección de HTML.</li>
   <li>El número es <code>count</code>, las fotos que hay <em>justo</em> en esa carpeta. Si es 0 (una carpeta que solo tiene subcarpetas), <code>folder.count || ""</code> no escribe nada.</li>
   <li><code>summary.title</code> muestra la ruta completa al dejar el ratón encima, útil cuando el nombre no cabe y se corta con «…».</li>
   <li>Las carpetas sin subcarpetas llevan la clase <code>leaf</code> (hoja, como en los árboles de verdad). El CSS les quita la flecha.</li>
-  <li><strong>El clic</strong> (líneas 439–443): un clic en un <code>&lt;summary&gt;</code> abre o cierra su carpeta, y además aquí la elige y pide sus fotos. Pero si al elegir una carpeta abierta se cerrara, al pulsar «fotos» se plegaría el árbol entero. Por eso:
+  <li><strong>El clic</strong> (líneas 442–446): un clic en un <code>&lt;summary&gt;</code> abre o cierra su carpeta, y además aquí la elige y pide sus fotos. Pero si al elegir una carpeta abierta se cerrara, al pulsar «fotos» se plegaría el árbol entero. Por eso:
     <ul>
       <li>si la carpeta ya estaba elegida, el clic solo abre o cierra (<code>return</code> antes de hacer nada más);</li>
       <li>si no estaba elegida y ya estaba abierta, <code>event.preventDefault()</code> cancela el cierre y solo se elige.</li>
     </ul>
   </li>
   <li><strong><code>showFolder</code></strong> vacía la búsqueda y la pastilla, marca la carpeta y llama a la misma <code>load</code> de siempre con <code>/api/photos?folder=…</code>. La rejilla, el visor y «Más como esta» funcionan igual que con una búsqueda. Y, como todo pasa por <code>load</code>, si pulsas varias carpetas muy deprisa, <code>lastRequest</code> descarta las respuestas que lleguen tarde.</li>
-  <li>Línea 427: <code>again = null</code>, porque las fotos de una carpeta no dependen de los tokens: si cambias de índice con una carpeta en pantalla, no hay nada que repetir.</li>
-  <li><code>showFolder</code> pasa <code>true</code> como último argumento de <code>load</code> (línea 429): las fotos de una carpeta van por fecha y se agrupan por meses. En el móvil, además, cierra el panel lateral (<code>closeDrawer()</code>, línea 426) para que se vean las fotos.</li>
-  <li><strong><code>selectFolder</code></strong> mueve la clase <code>current</code> de una carpeta a otra y se la quita a «Todas las fotos» (línea 416). Con <code>null</code> no marca ninguna carpeta: lo llaman <code>showLatest</code>, <code>searchText</code>, <code>searchSimilar</code> y <code>searchByImage</code>, porque el árbol y el buscador son independientes y manda lo último que hayas hecho.</li>
-  <li><strong>«Todas las fotos»</strong> (<code>#all</code>, líneas 450–454) es el botón que hay encima del árbol: vacía la búsqueda y vuelve a las recientes. <code>showLatest</code> lo marca como elegido.</li>
-  <li><strong><code>loadTree</code></strong> pide el árbol y sustituye el anterior con <code>replaceChildren</code>. La raíz <code>fotos</code> empieza abierta y el resto, cerrado. Solo olvida la carpeta elegida (<code>currentFolder = null</code>, línea 464), sin llamar a <code>selectFolder(null)</code>, que también desmarcaría «Todas las fotos».</li>
+  <li>Línea 430: <code>again = null</code>, porque las fotos de una carpeta no dependen de los tokens: si cambias de índice con una carpeta en pantalla, no hay nada que repetir.</li>
+  <li><code>showFolder</code> pasa <code>true</code> como último argumento de <code>load</code> (línea 432): las fotos de una carpeta van por fecha y se agrupan por meses. En el móvil, además, cierra el panel lateral (<code>closeDrawer()</code>, línea 429) para que se vean las fotos.</li>
+  <li><strong><code>selectFolder</code></strong> mueve la clase <code>current</code> de una carpeta a otra y se la quita a «Todas las fotos» (línea 419). Con <code>null</code> no marca ninguna carpeta: lo llaman <code>showLatest</code>, <code>searchText</code>, <code>searchSimilar</code> y <code>searchByImage</code>, porque el árbol y el buscador son independientes y manda lo último que hayas hecho.</li>
+  <li><strong>«Todas las fotos»</strong> (<code>#all</code>, líneas 453–457) es el botón que hay encima del árbol: vacía la búsqueda y vuelve a las recientes. <code>showLatest</code> lo marca como elegido.</li>
+  <li><strong><code>loadTree</code></strong> pide el árbol y sustituye el anterior con <code>replaceChildren</code>. La raíz <code>fotos</code> empieza abierta y el resto, cerrado. Solo olvida la carpeta elegida (<code>currentFolder = null</code>, línea 467), sin llamar a <code>selectFolder(null)</code>, que también desmarcaría «Todas las fotos».</li>
 </ul>
-<p><strong>El botón ☰</strong> (líneas 456–460) hace cosas distintas según el tamaño de la pantalla, y <code>matchMedia</code> lo pregunta con la misma condición que usa el CSS (<code>max-width: 760px</code>):</p>
+<p><strong>El botón ☰</strong> (líneas 459–463) hace cosas distintas según el tamaño de la pantalla, y <code>matchMedia</code> lo pregunta con la misma condición que usa el CSS (<code>max-width: 760px</code>):</p>
 <ul>
   <li>En el PC, la columna del árbol está siempre a la vista, y ☰ la esconde o la enseña con la clase <code>hide-side</code> en <code>&lt;body&gt;</code>. Las fotos ganan ese ancho.</li>
   <li>En el móvil no cabe una columna, así que el árbol es un <strong>panel lateral</strong> (en inglés, <em>drawer</em>, cajón) que entra desde la izquierda por encima de las fotos. ☰ pone la clase <code>drawer</code>, y un fondo oscuro (<code>#scrim</code>) cubre el resto: tocarlo cierra el panel, igual que elegir una carpeta.</li>
@@ -691,8 +696,8 @@ async function loadTree() {
 
 <h3>Actualizar fotos y calcular índices: el aviso con «Detener»</h3>
 <figure class="code">
-<figcaption>líneas 468–580</figcaption>
-<pre data-start="468" data-hl="473,478-483,486-490,507-508,520-522,524,527,530,533-534,540,543-548,571,577-580"><code>// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
+<figcaption>líneas 471–585</figcaption>
+<pre data-start="471" data-hl="476,481-486,489-493,511-512,524-526,528,531,534,537-538,544,547-552,576,582-585"><code>// Actualizar fotos: el servidor indexa en segundo plano y aquí se pregunta cada medio segundo cómo va
 const refresh = $("#refresh");
 const job = $("#job");
 const progress = $("#progress");
@@ -725,6 +730,7 @@ async function followRefresh() {
   const summary = ({ added, removed, moved, total }) =&gt;
     [plural(added, "nueva"), plural(removed, "quitada"), ...(moved ? [plural(moved, "movida")] : []), plural(total, "foto")].join(" · ");
   const showChanges = () =&gt; {
+    if (document.body.classList.contains("naming")) return loadTree(); // poniendo nombres: no se le quita de delante
     query.value = "";
     return Promise.all([showLatest(), loadTree()]);
   };
@@ -786,6 +792,7 @@ async function followRefresh() {
     status.textContent = "No se ha podido actualizar";
   } finally {
     working = false;
+    document.dispatchEvent(new Event("updated")); // people.js: puede haber caras nuevas
     refresh.disabled = false;
     job.hidden = true;
   }
@@ -808,19 +815,19 @@ stopButton.onclick = () =&gt; {
 </figure>
 <p>Lo mismo sirve para dos cosas: el botón «Actualizar fotos» (poner al día los índices que ya hay) y calcular un índice nuevo al elegir unos tokens sin calcular. En los dos casos, el servidor trabaja en segundo plano y la web enseña el aviso <code>#job</code> abajo a la derecha, con la barra, el tiempo restante y «Detener».</p>
 <ul>
-  <li><strong>Dos pasos.</strong> <code>startRefresh()</code> (líneas 568–573) hace el <code>POST /api/refresh</code>, con <code>?tokens=</code> si hay que calcular un índice nuevo, o con <code>?all_indexes=false</code> en el modo normal, que solo pone al día el índice de partida; el servidor responde al momento. Después, <code>followRefresh()</code> pregunta con <code>GET /api/refresh</code> cada medio segundo cómo va. Esta técnica se llama <strong>sondeo</strong> (<em>polling</em>). Si el <code>POST</code> responde <strong>409</strong> (ya había algo en marcha, quizá desde otra pestaña), no es un error: se sigue eso mismo. <code>.catch(() =&gt; null)</code> convierte un fallo de red en <code>null</code>, y <code>response?.ok</code> no falla con <code>null</code> gracias al encadenamiento opcional.</li>
-  <li><code>wait(ms)</code> (línea 473) convierte <code>setTimeout</code> en una promesa, para poder escribir <code>await wait(500)</code> dentro de un bucle. Es el «dormir» de JavaScript: no bloquea la página, que sigue respondiendo mientras espera.</li>
+  <li><strong>Dos pasos.</strong> <code>startRefresh()</code> (líneas 573–578) hace el <code>POST /api/refresh</code>, con <code>?tokens=</code> si hay que calcular un índice nuevo, o con <code>?all_indexes=false</code> en el modo normal, que solo pone al día el índice de partida; el servidor responde al momento. Después, <code>followRefresh()</code> pregunta con <code>GET /api/refresh</code> cada medio segundo cómo va. Esta técnica se llama <strong>sondeo</strong> (<em>polling</em>). Si el <code>POST</code> responde <strong>409</strong> (ya había algo en marcha, quizá desde otra pestaña), no es un error: se sigue eso mismo. <code>.catch(() =&gt; null)</code> convierte un fallo de red en <code>null</code>, y <code>response?.ok</code> no falla con <code>null</code> gracias al encadenamiento opcional.</li>
+  <li><code>wait(ms)</code> (línea 476) convierte <code>setTimeout</code> en una promesa, para poder escribir <code>await wait(500)</code> dentro de un bucle. Es el «dormir» de JavaScript: no bloquea la página, que sigue respondiendo mientras espera.</li>
   <li><strong><code>working</code></strong> dice si hay un trabajo en marcha. Lo consulta el selector de tokens para no lanzar un segundo cálculo encima del primero.</li>
-  <li>Líneas 507–508: <code>computing</code> dice si se está calculando un índice nuevo (lo responde el servidor) y cambia el título: «Calculando el índice de 280 tokens» o «Actualizando fotos». Mientras dure, la etiqueta de ese botón de tokens dice «calculando…» (línea 519).</li>
-  <li><strong>Dentro del bucle</strong> (líneas 509–535), tres casos:
+  <li>Líneas 511–512: <code>computing</code> dice si se está calculando un índice nuevo (lo responde el servidor) y cambia el título: «Calculando el índice de 280 tokens» o «Actualizando fotos». Mientras dure, la etiqueta de ese botón de tokens dice «calculando…» (línea 523).</li>
+  <li><strong>Dentro del bucle</strong> (líneas 513–539), tres casos:
     <ul>
       <li>se ha pedido parar (<code>stopping</code>): se desactiva «Detener» y se avisa de que está terminando lo que tiene a medias;</li>
-      <li>el servidor ya sabe cuánto trabajo hay (<code>total</code>): se ponen <code>max</code> y <code>value</code> en la barra y el texto «48 de 400 fotos · tiempo restante: unos 3 minutos». Cuando solo se ponen al día los índices, se cuentan <em>vectores</em> y no fotos (una foto nueva con dos índices son dos), por eso la línea 527 solo añade «fotos» al calcular un índice;</li>
+      <li>el servidor ya sabe cuánto trabajo hay (<code>total</code>): se ponen <code>max</code> y <code>value</code> en la barra y el texto «48 de 400 fotos · tiempo restante: unos 3 minutos». Cuando solo se ponen al día los índices, se cuentan <em>vectores</em> y no fotos (una foto nueva con dos índices son dos), por eso la línea 531 solo añade «fotos» al calcular un índice;</li>
       <li>todavía no lo sabe, porque está buscando cambios: se quita <code>value</code> para que la barra indique «trabajando, sin saber cuánto falta».</li>
     </ul>
   </li>
   <li><strong>De las fotos a las caras</strong>: cuando <code>phase</code> pasa a <code>"faces"</code>, se recargan ya las recientes, el árbol y los tokens, cambia el título a «Buscando caras» y se vuelve a contar el tiempo restante, porque el ritmo es otro. Al acabar las caras no se toca la rejilla: puede que estés en mitad de una búsqueda.</li>
-  <li><strong>Al terminar</strong> (<code>running</code> es <code>false</code>), la línea 540 vuelve a pedir <code>/api/tokens</code> para que cada botón diga cuántas fotos tiene ahora su índice y a qué velocidad se calculó. Va <em>antes</em> de mirar si hubo un error: un cálculo que falla a mitad deja el índice a medias, y el botón tiene que decirlo («1200 de 2096 fotos») en vez de quedarse en «calculando…». Este orden se cambió al revisar el código para este manual (<a href="comprobaciones.html">Cómo se ha comprobado</a>). Después, según cómo acabó:
+  <li><strong>Al terminar</strong> (<code>running</code> es <code>false</code>), la línea 544 vuelve a pedir <code>/api/tokens</code> para que cada botón diga cuántas fotos tiene ahora su índice y a qué velocidad se calculó. Va <em>antes</em> de mirar si hubo un error: un cálculo que falla a mitad deja el índice a medias, y el botón tiene que decirlo («1200 de 2096 fotos») en vez de quedarse en «calculando…». Este orden se cambió al revisar el código para este manual (<a href="comprobaciones.html">Cómo se ha comprobado</a>). Después, según cómo acabó:
     <ul>
       <li>índice nuevo calculado: pasa a ser el elegido y, si había una búsqueda, se repite en él con <code>again()</code>. Solo en el modo avanzado: si mientras tanto has salido al normal, se queda apuntado como elegido, pero se sigue buscando en el de partida;</li>
       <li>índice nuevo detenido: «Cálculo del índice de 280 tokens detenido: no se ha guardado»;</li>
@@ -828,17 +835,17 @@ stopButton.onclick = () =&gt; {
     </ul>
     <code>const { total, stopped } = data.result</code> es <strong>desestructuración</strong>: crea dos variables con esas claves del objeto.</li>
   <li><code>finally</code> vuelve a activar el botón y oculta el aviso pase lo que pase, también tras los <code>return</code>.</li>
-  <li><strong>«Detener»</strong> (líneas 577–580) solo hace el <code>POST /api/refresh/stop</code> y desactiva el botón para no pulsarlo dos veces. No espera la respuesta ni toca el aviso: <code>followRefresh()</code> se enterará en su siguiente consulta, cuando el servidor diga <code>stopping</code> y, al acabar, <code>stopped</code>. Así hay un solo sitio que decide qué se ve.</li>
+  <li><strong>«Detener»</strong> (líneas 582–585) solo hace el <code>POST /api/refresh/stop</code> y desactiva el botón para no pulsarlo dos veces. No espera la respuesta ni toca el aviso: <code>followRefresh()</code> se enterará en su siguiente consulta, cuando el servidor diga <code>stopping</code> y, al acabar, <code>stopped</code>. Así hay un solo sitio que decide qué se ve.</li>
 </ul>
 <div class="box ai">
   <span class="label">Concepto de IA · cuánto falta</span>
-  <p><code>remaining()</code> (líneas 486–490) estima el tiempo restante con una regla de tres: si en <code>seconds</code> segundos se han hecho <code>done</code>, lo que falta tardará <code>(total − done) · seconds / done</code>. Los primeros segundos no dice nada, porque el ritmo aún no es fiable: el primer lote incluye preparar la GPU para ese tamaño de imagen y va más lento (lo mismo que hace <code>index_folder()</code> al medir la velocidad, <a href="conceptos.html#velocidad">Conceptos, §11</a>). Y empieza a contar desde el primer avance (línea 524), no desde que se pulsó el botón, para no sumar el rato en que el servidor buscaba fotos nuevas. <code>duration()</code> (líneas 478–483) lo dice como una persona: «un minuto o menos», «unos 12 minutos», «unas 3 horas», sin falsa precisión.</p>
+  <p><code>remaining()</code> (líneas 489–493) estima el tiempo restante con una regla de tres: si en <code>seconds</code> segundos se han hecho <code>done</code>, lo que falta tardará <code>(total − done) · seconds / done</code>. Los primeros segundos no dice nada, porque el ritmo aún no es fiable: el primer lote incluye preparar la GPU para ese tamaño de imagen y va más lento (lo mismo que hace <code>index_folder()</code> al medir la velocidad, <a href="conceptos.html#velocidad">Conceptos, §11</a>). Y empieza a contar desde el primer avance (línea 528), no desde que se pulsó el botón, para no sumar el rato en que el servidor buscaba fotos nuevas. <code>duration()</code> (líneas 481–486) lo dice como una persona: «un minuto o menos», «unos 12 minutos», «unas 3 horas», sin falsa precisión.</p>
 </div>
 
 <h3>Preferencias, puntuaciones y tema</h3>
 <figure class="code">
-<figcaption>líneas 582–613</figcaption>
-<pre data-start="582" data-hl="583-587,588-594,598-600,603,608-610"><code>// Preferencias de quien mira: se guardan en el navegador. Si no se puede (modo privado), se olvidan al cerrar
+<figcaption>líneas 587–618</figcaption>
+<pre data-start="587" data-hl="588-592,593-599,603-605,608,613-615"><code>// Preferencias de quien mira: se guardan en el navegador. Si no se puede (modo privado), se olvidan al cerrar
 function remember(key, value) {
   try {
     value ? localStorage.setItem(key, value) : localStorage.removeItem(key);
@@ -872,15 +879,15 @@ for (const button of themes) button.onclick = () =&gt; setTheme(button.dataset.v
 setTheme(document.documentElement.dataset.theme || "");</code></pre>
 </figure>
 <ul>
-  <li><strong>Preferencias</strong> (líneas 582–594): las puntuaciones, el tema y los tokens elegidos se recuerdan en el navegador con <code>localStorage</code>, un almacén de textos por web que sobrevive a cerrar la pestaña. <code>remember</code> guarda un valor (o lo borra si es vacío) y <code>recall</code> lo lee. Las dos van dentro de <code>try</code>/<code>catch</code> porque <code>localStorage</code> puede lanzar una excepción, por ejemplo en algunos modos privados; entonces simplemente no se recuerda nada y la web sigue funcionando.</li>
-  <li><strong>Puntuaciones</strong> (líneas 596–603): un botón que se queda pulsado. <code>aria-pressed</code> dice a los lectores de pantalla si está activo, y el CSS lo usa también para pintarlo de otro color. <code>showScores</code> pone o quita una clase en <code>&lt;body&gt;</code> y el CSS hace el resto. <code>classList.toggle(clase, condición)</code> la pone si la condición es verdadera y la quita si es falsa. Al abrir la página, la línea 603 recupera lo que elegiste la última vez. Antes era una casilla, y Firefox la restauraba al recargar sin avisar; con el valor guardado a mano ese problema desaparece.</li>
-  <li><strong>Tema</strong> (líneas 605–613): tres botones, «Claro», «Oscuro» y «Auto». <code>setTheme</code> escribe el valor en el atributo <code>data-theme</code> de <code>&lt;html&gt;</code> (<code>dataset.theme</code>), marca el botón elegido con <code>aria-checked</code> y lo recuerda. Con «Auto» el valor es <code>""</code> y se siguen los colores del sistema. Todo el cambio de colores lo hace <a href="static-style.html"><code>style.css</code></a> mirando ese atributo. El tema guardado se aplica antes, en un <code>&lt;script&gt;</code> de <code>&lt;head&gt;</code> (lo verás en <a href="static-index.html"><code>index.html</code></a>); aquí solo se marca el botón que toca.</li>
+  <li><strong>Preferencias</strong> (líneas 587–599): las puntuaciones, el tema y los tokens elegidos se recuerdan en el navegador con <code>localStorage</code>, un almacén de textos por web que sobrevive a cerrar la pestaña. <code>remember</code> guarda un valor (o lo borra si es vacío) y <code>recall</code> lo lee. Las dos van dentro de <code>try</code>/<code>catch</code> porque <code>localStorage</code> puede lanzar una excepción, por ejemplo en algunos modos privados; entonces simplemente no se recuerda nada y la web sigue funcionando.</li>
+  <li><strong>Puntuaciones</strong> (líneas 601–608): un botón que se queda pulsado. <code>aria-pressed</code> dice a los lectores de pantalla si está activo, y el CSS lo usa también para pintarlo de otro color. <code>showScores</code> pone o quita una clase en <code>&lt;body&gt;</code> y el CSS hace el resto. <code>classList.toggle(clase, condición)</code> la pone si la condición es verdadera y la quita si es falsa. Al abrir la página, la línea 608 recupera lo que elegiste la última vez. Antes era una casilla, y Firefox la restauraba al recargar sin avisar; con el valor guardado a mano ese problema desaparece.</li>
+  <li><strong>Tema</strong> (líneas 610–618): tres botones, «Claro», «Oscuro» y «Auto». <code>setTheme</code> escribe el valor en el atributo <code>data-theme</code> de <code>&lt;html&gt;</code> (<code>dataset.theme</code>), marca el botón elegido con <code>aria-checked</code> y lo recuerda. Con «Auto» el valor es <code>""</code> y se siguen los colores del sistema. Todo el cambio de colores lo hace <a href="static-style.html"><code>style.css</code></a> mirando ese atributo. El tema guardado se aplica antes, en un <code>&lt;script&gt;</code> de <code>&lt;head&gt;</code> (lo verás en <a href="static-index.html"><code>index.html</code></a>); aquí solo se marca el botón que toca.</li>
 </ul>
 
 <h3>El selector de tokens</h3>
 <figure class="code">
-<figcaption>líneas 615–698</figcaption>
-<pre data-start="615" data-hl="618,623-632,642-645,647-652,656-661,663-677,680-690,695-698"><code>// Tokens por imagen: cada opción tiene su índice. Uno sin calcular se calcula al elegirlo, si se confirma
+<figcaption>líneas 620–703</figcaption>
+<pre data-start="620" data-hl="623,628-637,647-650,652-657,661-666,668-682,685-695,700-703"><code>// Tokens por imagen: cada opción tiene su índice. Uno sin calcular se calcula al elegirlo, si se confirma
 const tokenButtons = document.querySelectorAll("#tokens button");
 const compute = $("#compute");
 let tokenInfo = { options: [], total: 0, default: 70, device: null, device_name: null }; // lo rellena loadTokens()
@@ -967,23 +974,23 @@ loadTokens().then(() =&gt; {
 </figure>
 <p>Cada número de tokens tiene su propio índice en la base de datos (<a href="conceptos.html#tokens">Conceptos, §7</a>). Elegir uno calculado cambia en cuál se busca; elegir uno sin calcular propone calcularlo, porque puede tardar de un minuto a varias horas.</p>
 <ul>
-  <li><strong><code>tokenInfo</code></strong> (línea 618) guarda lo último que respondió <code>/api/tokens</code>: para cada opción, si está calculada, cuántas fotos tiene y a qué velocidad se calculó en este ordenador; cuántas fotos hay en total y con qué se calcula (<code>device</code>). Empieza con una lista vacía hasta que llega la respuesta.</li>
-  <li><strong><code>loadTokens</code></strong> (líneas 623–632) la pide y rellena el <code>&lt;small&gt;</code> de cada botón: «2096 fotos · 89,6 fotos/s», «1200 de 2096 fotos» si el índice está a medias, o «sin calcular». El <code>title</code> repite lo mismo, porque en pantallas medianas el CSS oculta la línea pequeña. La línea 626 usa desestructuración con <strong>renombrado</strong>: <code>{ tokens: value }</code> saca la clave <code>tokens</code> pero la llama <code>value</code>, porque <code>tokens</code> ya es la variable global con el índice elegido.</li>
-  <li><strong><code>deviceText</code></strong> (líneas 635–639) traduce <code>"cuda"</code>, <code>"mps"</code> o <code>"cpu"</code> a algo que se entiende: «la tarjeta gráfica (NVIDIA GeForce RTX 5070 Ti)», «la tarjeta gráfica del Mac» o «el procesador».</li>
-  <li><strong><code>setTokens</code></strong> (líneas 647–652) cambia el índice elegido (<code>chosenTokens</code>), marca su botón y lo recuerda. El índice en el que se busca (<code>tokens</code>) solo cambia en el modo avanzado; en el normal se queda en el de partida. Si es el de partida (70), borra lo guardado en vez de guardarlo: así, si algún día cambiara el valor por defecto, quien nunca eligió nada recibiría el nuevo.</li>
+  <li><strong><code>tokenInfo</code></strong> (línea 623) guarda lo último que respondió <code>/api/tokens</code>: para cada opción, si está calculada, cuántas fotos tiene y a qué velocidad se calculó en este ordenador; cuántas fotos hay en total y con qué se calcula (<code>device</code>). Empieza con una lista vacía hasta que llega la respuesta.</li>
+  <li><strong><code>loadTokens</code></strong> (líneas 628–637) la pide y rellena el <code>&lt;small&gt;</code> de cada botón: «2096 fotos · 89,6 fotos/s», «1200 de 2096 fotos» si el índice está a medias, o «sin calcular». El <code>title</code> repite lo mismo, porque en pantallas medianas el CSS oculta la línea pequeña. La línea 631 usa desestructuración con <strong>renombrado</strong>: <code>{ tokens: value }</code> saca la clave <code>tokens</code> pero la llama <code>value</code>, porque <code>tokens</code> ya es la variable global con el índice elegido.</li>
+  <li><strong><code>deviceText</code></strong> (líneas 640–644) traduce <code>"cuda"</code>, <code>"mps"</code> o <code>"cpu"</code> a algo que se entiende: «la tarjeta gráfica (NVIDIA GeForce RTX 5070 Ti)», «la tarjeta gráfica del Mac» o «el procesador».</li>
+  <li><strong><code>setTokens</code></strong> (líneas 652–657) cambia el índice elegido (<code>chosenTokens</code>), marca su botón y lo recuerda. El índice en el que se busca (<code>tokens</code>) solo cambia en el modo avanzado; en el normal se queda en el de partida. Si es el de partida (70), borra lo guardado en vez de guardarlo: así, si algún día cambiara el valor por defecto, quien nunca eligió nada recibiría el nuevo.</li>
 </ul>
-<p><strong>Estimar cuánto tardará</strong> (líneas 656–661). Si ese índice ya tiene una velocidad medida en este ordenador (porque se calculó antes, se borró y se vuelve a pedir), se usa tal cual. Si no, se parte de la de otro índice y se ajusta: medido en la GPU y en el procesador, con el doble de tokens va unas 2,4 veces más lento, que es 2 elevado a 1,25. Por eso la línea 659 hace <code>per_second · (tokens_conocidos / tokens_nuevos) ** 1,25</code>. Con 89,6 fotos/s medidas para 70, el de 280 saldría a 89,6 · (70 / 280)<sup>1,25</sup> ≈ 15,8 fotos/s (medido: unas 22). Es una estimación, y el diálogo lo dice: «(aproximado)». Si aún no hay ninguna velocidad medida, no se inventa: devuelve <code>null</code> y el diálogo no da tiempo.</p>
+<p><strong>Estimar cuánto tardará</strong> (líneas 661–666). Si ese índice ya tiene una velocidad medida en este ordenador (porque se calculó antes, se borró y se vuelve a pedir), se usa tal cual. Si no, se parte de la de otro índice y se ajusta: medido en la GPU y en el procesador, con el doble de tokens va unas 2,4 veces más lento, que es 2 elevado a 1,25. Por eso la línea 664 hace <code>per_second · (tokens_conocidos / tokens_nuevos) ** 1,25</code>. Con 89,6 fotos/s medidas para 70, el de 280 saldría a 89,6 · (70 / 280)<sup>1,25</sup> ≈ 15,8 fotos/s (medido: unas 22). Es una estimación, y el diálogo lo dice: «(aproximado)». Si aún no hay ninguna velocidad medida, no se inventa: devuelve <code>null</code> y el diálogo no da tiempo.</p>
 <ul>
-  <li><strong><code>askCompute</code></strong> (líneas 663–677) rellena el diálogo <code>#compute</code> y lo abre. El aviso ámbar aparece si va con el procesador («unas 65 veces más lento») o si tardará más de media hora; si no hay estimación, se avisa solo cuando va con el procesador.</li>
-  <li>La línea 676 convierte el diálogo en una <strong>promesa</strong>: se resuelve cuando el diálogo se cierra, con <code>true</code> si se pulsó «Calcular». Así, quien lo llama puede escribir <code>if (!(await askCompute(value))) return;</code>, como si preguntar fuera una función normal que devuelve sí o no. <code>{ once: true }</code> quita el escuchador después de usarlo, para que no se acumulen uno por cada vez que se abre. Y la línea 674 vacía <code>returnValue</code> antes de abrir: si se cierra con <kbd>Esc</kbd>, se queda vacío y cuenta como «Cancelar», aunque la vez anterior se hubiera pulsado «Calcular».</li>
-  <li><strong><code>chooseTokens</code></strong> (líneas 679–691) es lo que hace cada botón:
+  <li><strong><code>askCompute</code></strong> (líneas 668–682) rellena el diálogo <code>#compute</code> y lo abre. El aviso ámbar aparece si va con el procesador («unas 65 veces más lento») o si tardará más de media hora; si no hay estimación, se avisa solo cuando va con el procesador.</li>
+  <li>La línea 681 convierte el diálogo en una <strong>promesa</strong>: se resuelve cuando el diálogo se cierra, con <code>true</code> si se pulsó «Calcular». Así, quien lo llama puede escribir <code>if (!(await askCompute(value))) return;</code>, como si preguntar fuera una función normal que devuelve sí o no. <code>{ once: true }</code> quita el escuchador después de usarlo, para que no se acumulen uno por cada vez que se abre. Y la línea 679 vacía <code>returnValue</code> antes de abrir: si se cierra con <kbd>Esc</kbd>, se queda vacío y cuenta como «Cancelar», aunque la vez anterior se hubiera pulsado «Calcular».</li>
+  <li><strong><code>chooseTokens</code></strong> (líneas 684–696) es lo que hace cada botón:
     <ul>
       <li>si aún no ha llegado <code>/api/tokens</code>, no se sabe qué hay calculado y no hace nada (antes, pulsar en ese instante daba un error de JavaScript; también se arregló al revisar el código para este manual);</li>
       <li>si el índice está calculado, lo elige y repite la búsqueda en curso con <code>again?.()</code>: el <code>?.</code> llama a la función solo si existe;</li>
       <li>si no lo está, y no hay otro trabajo en marcha, pregunta con el diálogo y, si se confirma, lanza el cálculo. Mientras se calcula, se sigue buscando en el índice que había; al terminar, <code>followRefresh()</code> pasa al nuevo.</li>
     </ul>
   </li>
-  <li><strong>Al abrir</strong> (líneas 695–698): se recupera la opción guardada, pero solo si su índice sigue existiendo; si no (por ejemplo, la base de datos es otra), se usa la de partida.</li>
+  <li><strong>Al abrir</strong> (líneas 700–703): se recupera la opción guardada, pero solo si su índice sigue existiendo; si no (por ejemplo, la base de datos es otra), se usa la de partida.</li>
 </ul>
 <div class="box ai">
   <span class="label">Concepto de IA · cambiar de índice es cambiar de escala</span>
@@ -992,8 +999,8 @@ loadTokens().then(() =&gt; {
 
 <h3>El modo avanzado</h3>
 <figure class="code">
-<figcaption>líneas 700–720</figcaption>
-<pre data-start="700" data-hl="706,708-709,710-713,716-719"><code>// Modo avanzado: siempre se pregunta antes de entrar; para salir basta con volver a pulsar
+<figcaption>líneas 705–725</figcaption>
+<pre data-start="705" data-hl="711,713-714,715-718,721-724"><code>// Modo avanzado: siempre se pregunta antes de entrar; para salir basta con volver a pulsar
 const advancedButton = $("#advanced");
 const advancedAsk = $("#advanced-ask");
 function setAdvanced(on) {
@@ -1017,18 +1024,18 @@ advancedButton.onclick = () =&gt; {
 </figure>
 <p>La web arranca siempre en el <strong>modo normal</strong>: buscar, mirar las fotos, «Actualizar fotos» y el tema. El <strong>avanzado</strong> añade los tokens, las puntuaciones y el parecido mínimo, que son para hacer pruebas. La idea es que la web pueda usarla alguien que no sabe qué es un token, en un ordenador cualquiera, sin riesgo de lanzar un cálculo de horas por accidente.</p>
 <ul>
-  <li><strong>JavaScript solo pone una clase</strong> (línea 706): <code>advanced</code> en <code>&lt;body&gt;</code>. Qué se ve en cada modo lo decide <a href="static-style.html"><code>style.css</code></a> con una regla. Es el mismo reparto que con el tema o el panel de carpetas.</li>
-  <li><strong>El índice cambia con el modo</strong> (líneas 707–709): en el avanzado se busca en la opción elegida; en el normal, en la de partida. Si eso cambia el índice y hay una búsqueda en pantalla, se repite con <code>again?.()</code>; <code>loadSearch</code> deja además el deslizador a la izquierda.</li>
-  <li><strong>Al salir, sin filtro</strong> (líneas 710–713): si el índice no cambia (por ejemplo, ya estabas en 70) pero habías movido el deslizador, en el normal ya no se vería y seguiría cortando fotos sin que se supiera por qué. Por eso se devuelve a la izquierda y se vuelve a pintar con <code>applyThreshold()</code>.</li>
-  <li><strong>Entrar pregunta siempre</strong> (líneas 715–720): el botón abre el aviso <code>#advanced-ask</code> y solo entra si se cierra con «Entrar». Es el mismo truco que en <code>askCompute</code>: <code>returnValue</code> se vacía antes de abrir, así que <kbd>Esc</kbd> cuenta como «Cancelar», y <code>{ once: true }</code> quita el escuchador después de usarlo. <code>a &amp;&amp; b()</code> es un atajo de «si <code>a</code>, haz <code>b</code>». Salir no pregunta.</li>
+  <li><strong>JavaScript solo pone una clase</strong> (línea 711): <code>advanced</code> en <code>&lt;body&gt;</code>. Qué se ve en cada modo lo decide <a href="static-style.html"><code>style.css</code></a> con una regla. Es el mismo reparto que con el tema o el panel de carpetas.</li>
+  <li><strong>El índice cambia con el modo</strong> (líneas 712–714): en el avanzado se busca en la opción elegida; en el normal, en la de partida. Si eso cambia el índice y hay una búsqueda en pantalla, se repite con <code>again?.()</code>; <code>loadSearch</code> deja además el deslizador a la izquierda.</li>
+  <li><strong>Al salir, sin filtro</strong> (líneas 715–718): si el índice no cambia (por ejemplo, ya estabas en 70) pero habías movido el deslizador, en el normal ya no se vería y seguiría cortando fotos sin que se supiera por qué. Por eso se devuelve a la izquierda y se vuelve a pintar con <code>applyThreshold()</code>.</li>
+  <li><strong>Entrar pregunta siempre</strong> (líneas 720–725): el botón abre el aviso <code>#advanced-ask</code> y solo entra si se cierra con «Entrar». Es el mismo truco que en <code>askCompute</code>: <code>returnValue</code> se vacía antes de abrir, así que <kbd>Esc</kbd> cuenta como «Cancelar», y <code>{ once: true }</code> quita el escuchador después de usarlo. <code>a &amp;&amp; b()</code> es un atajo de «si <code>a</code>, haz <code>b</code>». Salir no pregunta.</li>
   <li><strong>No se recuerda</strong>: <code>advanced</code> empieza en <code>false</code> y no se guarda en <code>localStorage</code>, así que recargar la página vuelve al modo normal. Si alguien activa el avanzado en el ordenador de otra persona, no se queda activado. Lo que sí se recuerda es la opción de tokens elegida, para cuando vuelvas a entrar.</li>
   <li><strong>Es solo lo que se ve</strong>: la API sigue aceptando <code>?tokens=1120</code> aunque estés en el modo normal. Para una familia sobra; si hiciera falta impedirlo de verdad, tendría que decidirlo el servidor.</li>
 </ul>
 
 <h3>La altura de la cabecera y el arranque</h3>
 <figure class="code">
-<figcaption>líneas 722–727</figcaption>
-<pre data-start="722" data-hl="723,725-727"><code>// La cabecera cambia de alto (el deslizador, el móvil): los títulos de mes y el árbol se pegan justo debajo
+<figcaption>líneas 727–732</figcaption>
+<pre data-start="727" data-hl="728,730-732"><code>// La cabecera cambia de alto (el deslizador, el móvil): los títulos de mes y el árbol se pegan justo debajo
 new ResizeObserver(() =&gt; document.documentElement.style.setProperty("--top", `${$("#top").offsetHeight}px`)).observe($("#top"));
 
 showLatest();
@@ -1036,8 +1043,8 @@ loadTree();
 refreshState().then((data) =&gt; data.running &amp;&amp; followRefresh()); // si al abrir la página ya se estaba actualizando</code></pre>
 </figure>
 <ul>
-  <li><strong>La altura de la cabecera</strong> (línea 723): los títulos de mes y la columna del árbol se quedan pegados justo debajo de la barra superior, y para eso el CSS necesita saber cuánto mide. No es fija: cambia cuando la franja de abajo se parte en dos filas o cuando en el móvil se reparte en varias. Un <code>ResizeObserver</code> avisa cada vez que cambia de tamaño, y entonces se copia su alto en la variable CSS <code>--top</code>.</li>
-  <li><strong>Arranque</strong> (líneas 725–727): se cargan las fotos recientes y el árbol, y se pregunta si ya hay una actualización en marcha. Si recargas en mitad de una, el aviso reaparece donde iba. <code>data.running &amp;&amp; followRefresh()</code> es un atajo de «si está en marcha, síguela».</li>
+  <li><strong>La altura de la cabecera</strong> (línea 728): los títulos de mes y la columna del árbol se quedan pegados justo debajo de la barra superior, y para eso el CSS necesita saber cuánto mide. No es fija: cambia cuando la franja de abajo se parte en dos filas o cuando en el móvil se reparte en varias. Un <code>ResizeObserver</code> avisa cada vez que cambia de tamaño, y entonces se copia su alto en la variable CSS <code>--top</code>.</li>
+  <li><strong>Arranque</strong> (líneas 730–732): se cargan las fotos recientes y el árbol, y se pregunta si ya hay una actualización en marcha. Si recargas en mitad de una, el aviso reaparece donde iba. <code>data.running &amp;&amp; followRefresh()</code> es un atajo de «si está en marcha, síguela».</li>
 </ul>
 
 <h2>Para pensar</h2>
@@ -1056,7 +1063,7 @@ refreshState().then((data) =&gt; data.running &amp;&amp; followRefresh()); // si
   <li>Una foto sin fecha EXIF cae en el grupo «Sin fecha». ¿Dónde aparece ese grupo en las recientes, y por qué? (Pista: mira el <code>ORDER BY</code> de <code>latest</code> en <a href="db.html"><code>db.py</code></a>.)</li>
   <li>Los meses salen como «marzo de 2024» porque lo decide <code>toLocaleDateString</code> con <code>"es-ES"</code>. ¿Qué cambiarías para que sobre una foto de este año solo ponga «marzo»?</li>
   <li>Cambia los 200 ms de la rueda por 50 y por 600, y prueba con un touchpad y con un ratón. ¿Qué falla en cada caso?</li>
-  <li>Al pellizcar, la foto se amplía hacia el punto medio de los dedos <em>de antes</em> del movimiento. ¿Qué notarías si usaras el de después? Prueba a cambiar <code>from</code> por <code>to</code> en la línea 360.</li>
+  <li>Al pellizcar, la foto se amplía hacia el punto medio de los dedos <em>de antes</em> del movimiento. ¿Qué notarías si usaras el de después? Prueba a cambiar <code>from</code> por <code>to</code> en la línea 362.</li>
   <li>Con la foto ampliada, ¿cómo pasarías a la siguiente sin tener que quitar antes el zoom? ¿Te parece buena idea?</li>
   <li>Abre el visor, pulsa <kbd>Tab</kbd> varias veces y mira qué elemento tiene el foco en cada momento (<code>document.activeElement</code> en la consola). ¿Qué pasa cuando le toca a una flecha desactivada?</li>
 </ul>

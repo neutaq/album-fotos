@@ -5,6 +5,7 @@ por cada número de tokens que se haya calculado. Las caras, igual: una tabla co
 y otra con sus vectores. Todo vive en un único archivo, sin servidor.
 """
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -228,24 +229,33 @@ def token_stats(db: sqlite3.Connection, device: str) -> list[dict]:
 
 
 def search(
-    db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None, tokens: int = VISION_TOKENS
+    db: sqlite3.Connection, vector: np.ndarray, k: int = 30, exclude: int | None = None, tokens: int = VISION_TOKENS,
+    among: list[int] | None = None,
 ) -> list[dict]:
-    """Las k fotos más cercanas al vector en el índice de esos tokens. Distancia coseno: 0 es idéntico."""
+    """Las k fotos más cercanas al vector en el índice de esos tokens. Distancia coseno: 0 es idéntico.
+
+    Con `among`, solo compite esa lista de fotos (las de una persona, por ejemplo).
+    """
     if tokens not in computed_tokens(db):
         return []  # ese índice aún no se ha calculado
+    # Se filtra dentro de la búsqueda, no después: entre las k más cercanas de todo el álbum podría no haber ninguna de la lista
+    only = "AND photo_id IN (SELECT value FROM json_each(?))" if among is not None else ""
+    values = [vector.astype(np.float32), min(k + 1, MAX_K)]  # +1 por si hay que quitar la propia foto
+    if among is not None:
+        values.append(json.dumps(among))  # una lista de cualquier longitud en un solo «?»
     rows = db.execute(
         f"""
         WITH nearest AS (
             SELECT photo_id, distance
             FROM {vectors_table(tokens)}
-            WHERE embedding MATCH ? AND k = ?
+            WHERE embedding MATCH ? AND k = ? {only}
         )
         SELECT photos.id, photos.path, photos.taken_at, photos.ratio, nearest.distance
         FROM nearest
         JOIN photos ON photos.id = nearest.photo_id
         ORDER BY nearest.distance
         """,
-        (vector.astype(np.float32), min(k + 1, MAX_K)),  # +1 por si hay que quitar la propia foto
+        values,
     ).fetchall()
     results = [
         {"id": r["id"], "path": r["path"], "taken_at": r["taken_at"], "ratio": r["ratio"], "score": round(1 - r["distance"], 4)}

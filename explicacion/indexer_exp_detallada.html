@@ -82,7 +82,7 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True  # fotos cortadas (una copia a medias): m
 <h2>2. Constantes: un set y números en hexadecimal</h2>
 <figure class="code">
 <figcaption>líneas 26–32</figcaption>
-<pre data-start="26"><code>EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
+<pre data-start="26"><code>EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff", ".bmp"}
 BATCH_SIZE = 16
 THUMB_SIZE = 512
 CROP_SIZE = 220  # píxeles del recorte de una cara
@@ -92,7 +92,8 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
 </figure>
 <dl class="lines">
   <dt>26</dt>
-  <dd><p>Un <strong>set literal</strong> (llaves con elementos sueltos, no parejas clave: valor). Sirve para preguntar <code>sufijo in EXTENSIONS</code> rápido. Cuidado: <code>{}</code> vacío es un <em>diccionario</em>; un set vacío se escribe <code>set()</code>, como en la línea 190.</p></dd>
+  <dd><p>Un <strong>set literal</strong> (llaves con elementos sueltos, no parejas clave: valor). Sirve para preguntar <code>sufijo in EXTENSIONS</code> rápido. Cuidado: <code>{}</code> vacío es un <em>diccionario</em>; un set vacío se escribe <code>set()</code>, como en la línea 190.</p>
+  <p>Todas en minúsculas, porque se compara con <code>path.suffix.lower()</code> (línea 41): así <code>FOTO.JPG</code> y <code>escaneo.TIF</code> también entran. <code>.tif</code> y <code>.tiff</code> son la misma cosa con dos nombres, y hay que poner los dos.</p></dd>
   <dt>27</dt>
   <dd><p>Cuántas fotos se abren y se guardan juntas. No es lo mismo que el tamaño de los trozos que van al modelo, que da <code>embedder.batch_size()</code> (apartado 14).</p></dd>
   <dt>31</dt>
@@ -801,7 +802,7 @@ def drop_crops(db: sqlite3.Connection, data_dir: Path, photo_id: int) -&gt; None
 
 <h2>19. <code>scan_faces()</code>: foto a foto</h2>
 <figure class="code">
-<figcaption>líneas 285–330</figcaption>
+<figcaption>líneas 285–332</figcaption>
 <pre data-start="285"><code>def scan_faces(
     data_dir: Path,
     finder: "FaceFinder | None" = None,
@@ -842,6 +843,8 @@ def drop_crops(db: sqlite3.Connection, data_dir: Path, photo_id: int) -&gt; None
             summary["photos"] += 1
             summary["faces"] += len(faces)
             print(f"\r  {done + 1}/{len(pending)} fotos, {summary['faces']} caras", end="", flush=True)
+        if progress and not summary["stopped"]:
+            progress(len(pending), len(pending))  # se avisa antes de cada foto: sin esto, se quedaba en «92 de 93»
         print()
         if summary["faces"]:
             people.recognize(db)  # ¿sale alguien conocido en las fotos nuevas?
@@ -862,12 +865,15 @@ def drop_crops(db: sqlite3.Connection, data_dir: Path, photo_id: int) -&gt; None
   <dd><p>Aquí basta <code>break</code>: hay un solo bucle, al contrario que en <code>index_folder()</code>.</p></dd>
   <dt>318–321</dt>
   <dd><p>Guardar, recortar y confirmar, foto a foto. <code>zip</code> empareja los id que devuelve <code>save_faces()</code> con sus caras. Entre una foto y otra, la base de datos está libre.</p></dd>
+  <dt>325–326</dt>
+  <dd><p>Un <code>if</code> <strong>después</strong> del <code>for</code>, no dentro: se ejecuta una sola vez, al acabar el bucle. Dentro del bucle, <code>progress(done, …)</code> avisa antes de cada foto con las que ya estaban hechas, así que el último aviso era «92 de 93». Este cierra la cuenta. Si se ha parado, no: la web enseñaría una barra llena para un trabajo a medias.</p></dd>
 </dl>
 <h2>Qué pasaría si…</h2>
 <ul>
   <li><strong>…pulsas <kbd>Ctrl</kbd>+<kbd>C</kbd> a mitad de un <code>--tokens 280</code></strong>: se lanza <code>KeyboardInterrupt</code>, que no capturan ni <code>except Exception</code> ni <code>except Stopped</code>. El <code>with closing</code> cierra la conexión y se pierde solo el lote en curso. El índice de 280 se queda a medias, y la próxima vez que indexes, aunque sea sin <code>--tokens</code>, se completa. Comprobado: «32 vectores por calcular (70, 140, 280 tokens)» tras cortar con 16 hechos.</li>
   <li><strong>…quitas el <code>closing</code> de la línea 154</strong> (como estaba antes) y el indexado falla a mitad dentro del servidor: la conexión sigue viva hasta que pase el recolector de basura, con el lote sin confirmar, y la siguiente actualización falla con <code>database is locked</code>. En la terminal no se nota, porque el programa termina y el sistema suelta el bloqueo.</li>
   <li><strong>…pones el <code>raise Stopped</code> dentro del <code>try</code> de la línea 196</strong>: <code>Stopped</code> hereda de <code>Exception</code>, así que el <code>except Exception</code> lo capturaría como si fuera una foto rota («Me salto…») y el indexado seguiría. Un <code>except</code> amplio se traga todo lo que pase dentro de su <code>try</code>; por eso conviene que el <code>try</code> envuelva lo mínimo.</li>
+  <li><strong>…pones <code>progress(done + 1, …)</code> al final de cada vuelta en vez del aviso final</strong>: parece lo mismo, pero el <code>continue</code> de las fotos que no se pueden abrir se saltaría el aviso, y la barra se quedaría corta otra vez cuando la última foto estuviera dañada.</li>
   <li><strong>…escribes <code>dict.fromkeys(targets, [])</code></strong> para guardar listas por índice: todas las claves compartirían la misma lista, y añadir a una añadiría a todas.</li>
   <li><strong>…cronometras también el primer trozo</strong>: la velocidad guardada saldría más baja que la real, sobre todo con pocas fotos, y la web estimaría tiempos más largos de la cuenta.</li>
   <li><strong>…mueves <code>image.thumbnail(...)</code> antes de la línea 215</strong>: el modelo recibiría imágenes de 512 px. Con 70 tokens apenas cambiaría; con 1120, el modelo perdería justo el detalle por el que se eligen.</li>

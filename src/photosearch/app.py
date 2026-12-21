@@ -7,9 +7,10 @@ import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -74,29 +75,37 @@ def respond(results: list[dict], start: float) -> dict:
     return {"results": results, "ms": round((time.perf_counter() - start) * 1000)}
 
 
+Together = Annotated[list[int], Query()]  # ?person=3&person=5: solo las fotos en las que salen todas
+
+
+def among(together: list[int]) -> list[int] | None:
+    """Las fotos entre las que se busca: None, todas. Hay que llamarla con db_lock cogido."""
+    return people.photos_with(state["db"], together) if together else None
+
+
 @app.get("/api/search")
-def search(q: str, k: int = 30, tokens: int = VISION_TOKENS) -> dict:
+def search(q: str, k: int = 30, tokens: int = VISION_TOKENS, person: Together = []) -> dict:
     start = time.perf_counter()
     with model_lock:
         vector = state["embedder"].embed_query(q)  # el texto no usa tokens de imagen: vale para cualquier índice
     with db_lock:
-        results = store.search(state["db"], vector, k, tokens=check_tokens(tokens))
+        results = store.search(state["db"], vector, k, tokens=check_tokens(tokens), among=among(person))
     return respond(results, start)
 
 
 @app.get("/api/similar/{photo_id}")
-def similar(photo_id: int, k: int = 30, tokens: int = VISION_TOKENS) -> dict:
+def similar(photo_id: int, k: int = 30, tokens: int = VISION_TOKENS, person: Together = []) -> dict:
     start = time.perf_counter()
     with db_lock:
         vector = store.get_vector(state["db"], photo_id, check_tokens(tokens))  # ya está guardado: no hace falta el modelo
         if vector is None:
             raise HTTPException(404, "Foto no encontrada en este índice")
-        results = store.search(state["db"], vector, k, exclude=photo_id, tokens=tokens)
+        results = store.search(state["db"], vector, k, exclude=photo_id, tokens=tokens, among=among(person))
     return respond(results, start)
 
 
 @app.post("/api/search-by-image")
-def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS) -> dict:
+def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS, person: Together = []) -> dict:
     start = time.perf_counter()
     check_tokens(tokens)
     data = file.file.read(MAX_UPLOAD + 1)  # un byte de más basta para saber si se pasa
@@ -109,14 +118,14 @@ def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS) 
     with model_lock:
         vector = state["embedder"].embed_images([image], tokens)[0]  # con los mismos tokens que el índice
     with db_lock:
-        results = store.search(state["db"], vector, k, tokens=tokens)
+        results = store.search(state["db"], vector, k, tokens=tokens, among=among(person))
     return respond(results, start)
 
 
 @app.get("/api/photos")
-def latest(limit: int = 60, offset: int = 0, folder: str | None = None, person: int | None = None) -> dict:
+def latest(limit: int = 60, offset: int = 0, folder: str | None = None, person: Together = []) -> dict:
     with db_lock:
-        if person is not None:  # todas las de una persona
+        if person:  # todas las de una persona, o en las que salen varias juntas
             return respond(people.person_photos(state["db"], person), time.perf_counter())
         if folder is not None:  # las de una carpeta del árbol, en vez de las más recientes
             return respond(store.folder_photos(state["db"], folder), time.perf_counter())
@@ -153,9 +162,9 @@ def original(photo_id: int) -> Response:
     if photo is None:
         raise HTTPException(404, "Foto no encontrada")
     path = Path(photo["path"])
-    if path.suffix.lower() != ".heic":
+    if path.suffix.lower() not in {".heic", ".tif", ".tiff"}:
         return FileResponse(path)
-    image, _ = load_photo(path)  # los navegadores no muestran HEIC: la servimos como JPEG
+    image, _ = load_photo(path)  # los navegadores no muestran HEIC ni TIFF: la servimos como JPEG
     buffer = io.BytesIO()
     image.save(buffer, "JPEG", quality=90)
     return Response(buffer.getvalue(), media_type="image/jpeg")
@@ -198,6 +207,12 @@ def change(action: Callable, *args) -> dict:
 def people_list() -> dict:
     with db_lock:
         return {"people": people.list_people(state["db"]), "faces": store.count_faces(state["db"])}
+
+
+@app.get("/api/people/together")
+def people_together(person: Together) -> dict:
+    with db_lock:
+        return {"people": people.companions(state["db"], person)}
 
 
 @app.get("/api/people/groups")

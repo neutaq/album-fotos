@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/index.html · 204 líneas</p>
+<p class="crumb">src/photosearch/static/index.html · 206 líneas</p>
 <h1><code>static/index.html</code></h1>
 <p class="lede">El esqueleto de la web. Define la estructura: una barra superior con el buscador, los botones y el selector de tokens; la columna de carpetas, la rejilla de fotos, el visor, el diálogo para calcular un índice, el aviso del trabajo en marcha y la zona para soltar imágenes. Todo el comportamiento lo pone <code>app.js</code> y todo el aspecto, <code>style.css</code>.</p>
 <ul class="tags"><li>HTML semántico</li><li>iconos SVG con &lt;symbol&gt;</li><li>&lt;dialog&gt;</li><li>&lt;form method="dialog"&gt;</li><li>atributo hidden</li><li>ARIA</li><li>role="status"</li></ul>
@@ -177,8 +177,8 @@
 
 <h3>Carpetas y rejilla</h3>
 <figure class="code">
-<figcaption>líneas 85–118</figcaption>
-<pre data-start="85" data-hl="86-96,97,98,118"><code>  &lt;div class="layout"&gt;
+<figcaption>líneas 85–120</figcaption>
+<pre data-start="85" data-hl="86-96,97,98,120"><code>  &lt;div class="layout"&gt;
     &lt;aside id="side"&gt;
       &lt;button id="all" class="current" type="button"&gt;&lt;svg&gt;&lt;use href="#i-images"/&gt;&lt;/svg&gt;Todas las fotos&lt;/button&gt;
       &lt;section id="people-side" hidden&gt;
@@ -200,11 +200,13 @@
           &lt;button type="button" role="tab" data-tab="hidden"&gt;Más adelante&lt;/button&gt;
         &lt;/div&gt;
         &lt;p id="people-help"&gt;&lt;/p&gt;
+        &lt;p id="scanning" role="status" hidden&gt;Se están buscando caras en las fotos nuevas. Hasta que termine no se reconocen, así que aquí pueden salir personas que ya tienen nombre: al acabar, el álbum se lo pondrá solo.&lt;/p&gt;
         &lt;div id="people-cards"&gt;&lt;/div&gt;
         &lt;div id="undo" role="status" hidden&gt;&lt;span&gt;&lt;/span&gt;&lt;button class="tool" type="button"&gt;Deshacer&lt;/button&gt;&lt;/div&gt;
       &lt;/section&gt;
       &lt;div id="person-bar" hidden&gt;
-        &lt;img alt=""&gt;&lt;strong&gt;&lt;/strong&gt;
+        &lt;div id="chosen"&gt;&lt;/div&gt;
+        &lt;select id="person-add" aria-label="Añadir otra persona"&gt;&lt;/select&gt;
         &lt;button id="person-rename" class="tool" type="button"&gt;Cambiar nombre&lt;/button&gt;
         &lt;button id="person-forget" class="tool" type="button"&gt;Quitar persona&lt;/button&gt;
       &lt;/div&gt;
@@ -218,7 +220,7 @@
   <li><strong><code>&lt;aside id="side"&gt;</code></strong>: <code>&lt;aside&gt;</code> es la etiqueta de HTML para un contenido «al lado» del principal, como un menú lateral. Lleva el botón «Todas las fotos» (<code>#all</code>), que vuelve a las recientes y empieza marcado (<code>class="current"</code>), un título y <code>&lt;nav id="tree"&gt;</code>. Este empieza vacío: <code>app.js</code> pide el árbol a <code>/api/folders</code> y lo construye dentro. <code>&lt;nav&gt;</code> indica que es navegación, y <code>aria-label="Carpetas"</code> le da nombre para los lectores de pantalla.</li>
   <li><strong><code>&lt;p class="hint"&gt;</code></strong>: una nota fija bajo el árbol. El árbol no mira el disco: sale de la base de datos (las rutas de las fotos indexadas), así que una carpeta que acabas de copiar en <code>fotos/</code> no aparece hasta que «Actualizar fotos» la indexa. La nota lo dice donde se nota la falta, para que nadie piense que el álbum se ha roto.</li>
   <li><strong><code>#people-side</code></strong>: la sección «Personas», con «Poner nombres» y la lista. Empieza oculta (<code>hidden</code>) hasta que se han buscado caras.</li>
-  <li><strong><code>.content</code></strong> agrupa lo que puede ocupar la parte derecha: el modo «Poner nombres» (<code>#people-view</code>, con sus pestañas), la barra de la persona elegida (<code>#person-bar</code>) y la rejilla. Lo llena <a href="static-people.html"><code>people.js</code></a>.</li>
+  <li><strong><code>.content</code></strong> agrupa lo que puede ocupar la parte derecha: el modo «Poner nombres» (<code>#people-view</code>, con sus pestañas), la barra de las personas elegidas (<code>#person-bar</code>) y la rejilla. Lo llena <a href="static-people.html"><code>people.js</code></a>. En la barra, <code>#chosen</code> empieza vacío y recibe una etiqueta por persona, y <code>&lt;select id="person-add"&gt;</code> es el menú «Añadir a…». Un <code>&lt;select&gt;</code> no tiene texto visible que lo nombre, así que <code>aria-label</code> le da uno para los lectores de pantalla. Bajo la ayuda de las pestañas, <code>#scanning</code> es el aviso de que se están buscando caras: lleva <code>role="status"</code>, para que un lector de pantalla lo lea al aparecer, y empieza con <code>hidden</code>.</li>
   <li><strong><code>#scrim</code></strong>: un fondo oscuro que solo existe en el móvil, cuando el panel de carpetas está abierto. Tocarlo cierra el panel. En el PC el CSS lo oculta.</li>
   <li><strong><code>&lt;main id="grid"&gt;</code></strong> empieza vacío: <code>app.js</code> lo rellena con las fotos que devuelve la API, agrupadas por mes cuando van por fecha.</li>
   <li><strong><code>#sentinel</code></strong>: un <code>&lt;div&gt;</code> vacío justo debajo de la rejilla. No se ve, pero <code>app.js</code> lo vigila: cuando se acerca a la pantalla, pinta otro trozo de fotos (desplazamiento infinito).</li>
@@ -226,8 +228,8 @@
 
 <h3>El visor</h3>
 <figure class="code">
-<figcaption>líneas 120–134</figcaption>
-<pre data-start="120" data-hl="121-127,128-131,132-133"><code>  &lt;dialog id="viewer"&gt;
+<figcaption>líneas 122–136</figcaption>
+<pre data-start="122" data-hl="123-129,130-133,134-135"><code>  &lt;dialog id="viewer"&gt;
     &lt;div class="viewer-bar"&gt;
       &lt;button id="close" class="icon" type="button" aria-label="Cerrar" title="Cerrar"&gt;&lt;svg&gt;&lt;use href="#i-x"/&gt;&lt;/svg&gt;&lt;/button&gt;
       &lt;span id="viewer-date"&gt;&lt;/span&gt;
@@ -252,8 +254,8 @@
 
 <h3>Los diálogos de las personas</h3>
 <figure class="code">
-<figcaption>líneas 136–162</figcaption>
-<pre data-start="136" data-hl="140,162"><code>  &lt;!-- Corregir una cara suelta, desde el visor --&gt;
+<figcaption>líneas 138–164</figcaption>
+<pre data-start="138" data-hl="142,164"><code>  &lt;!-- Corregir una cara suelta, desde el visor --&gt;
   &lt;dialog id="face-ask" class="ask"&gt;
     &lt;form method="dialog"&gt;
       &lt;h2&gt;¿Quién es?&lt;/h2&gt;
@@ -288,8 +290,8 @@
 
 <h3>El diálogo «Calcular el índice»</h3>
 <figure class="code">
-<figcaption>líneas 164–175</figcaption>
-<pre data-start="164" data-hl="164-165,168,171-172"><code>  &lt;dialog id="compute" class="ask"&gt;
+<figcaption>líneas 166–177</figcaption>
+<pre data-start="166" data-hl="166-167,170,173-174"><code>  &lt;dialog id="compute" class="ask"&gt;
     &lt;form method="dialog"&gt;
       &lt;h2&gt;&lt;/h2&gt;
       &lt;p id="compute-text"&gt;&lt;/p&gt;
@@ -313,8 +315,8 @@
 
 <h3>El aviso del modo avanzado</h3>
 <figure class="code">
-<figcaption>líneas 177–188</figcaption>
-<pre data-start="177" data-hl="178,180-182,184-185"><code>  &lt;!-- Al entrar en el modo avanzado: siempre se pregunta, y la web arranca siempre en el normal --&gt;
+<figcaption>líneas 179–190</figcaption>
+<pre data-start="179" data-hl="180,182-184,186-187"><code>  &lt;!-- Al entrar en el modo avanzado: siempre se pregunta, y la web arranca siempre en el normal --&gt;
   &lt;dialog id="advanced-ask" class="ask"&gt;
     &lt;form method="dialog"&gt;
       &lt;h2&gt;Modo avanzado&lt;/h2&gt;
@@ -336,8 +338,8 @@
 
 <h3>El aviso del trabajo en marcha, la zona de soltar y el script</h3>
 <figure class="code">
-<figcaption>líneas 190–204</figcaption>
-<pre data-start="190" data-hl="191,194,196,199,201"><code>  &lt;!-- Aviso mientras se actualizan las fotos o se calcula un índice: puede durar horas, así que se ve y se puede parar --&gt;
+<figcaption>líneas 192–206</figcaption>
+<pre data-start="192" data-hl="193,196,198,201,203"><code>  &lt;!-- Aviso mientras se actualizan las fotos o se calcula un índice: puede durar horas, así que se ve y se puede parar --&gt;
   &lt;section id="job" role="status" hidden&gt;
     &lt;strong id="job-title"&gt;&lt;/strong&gt;
     &lt;span id="job-device"&gt;&lt;/span&gt;

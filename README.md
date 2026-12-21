@@ -13,7 +13,7 @@ Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que 
 ![JavaScript sin frameworks](https://img.shields.io/badge/JavaScript-sin_frameworks-F7DF1E?logo=javascript&logoColor=black)
 ![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-green)
 
-**En construcción:** ya encuentra las caras y reconoce a las personas; falta buscar por texto y persona a la vez. La versión terminada, solo con la búsqueda por texto, es [probando-embeddinggemma-2](https://github.com/neutaq/probando-embeddinggemma-2).
+**En construcción:** ya encuentra las caras, reconoce a las personas y busca por texto y persona a la vez; falta el ejecutable de Windows con las caras. La versión terminada, solo con la búsqueda por texto, es [probando-embeddinggemma-2](https://github.com/neutaq/probando-embeddinggemma-2).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/busqueda-oscuro.jpg">
@@ -41,7 +41,8 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 - **Buscar mientras escribes.** Las búsquedas traen todas las fotos, de más a menos parecida, y se van pintando al bajar. En el modo avanzado, con el deslizador «Parecido mínimo» escondes las que se parecen poco, y «Puntuaciones» muestra la de cada foto.
 - **Buscar por imagen:** arrastra una foto desde el escritorio, o abre una foto y pulsa «Más como esta».
 - **Navegar por carpetas:** a la izquierda está el árbol de `fotos/` (en el móvil, se abre con ☰). Al pulsar una carpeta ves sus fotos, ordenadas por fecha. «Todas las fotos» vuelve a las recientes, que se cargan de 60 en 60 al bajar.
-- **Poner nombre a las personas:** el álbum agrupa las caras que se parecen y pregunta «¿Quién es?». Con cada nombre, busca a esa persona en las demás fotos; si no está seguro, pregunta «¿Es Ana?», y en «Repasar dudas» avisa de los nombres que parecen equivocados. Nunca cambia lo que has puesto tú. A quien no conozcas lo puedes descartar. Después, a la izquierda, pulsas a una persona y ves todas sus fotos. Las caras y los nombres no salen de tu ordenador.
+- **Poner nombre a las personas:** el álbum agrupa las caras que se parecen y pregunta «¿Quién es?». Con cada nombre, busca a esa persona en las demás fotos; si no está seguro, pregunta «¿Es Ana?», y en «Repasar dudas» avisa de los nombres que parecen equivocados. Nunca cambia lo que has puesto tú. A quien no conozcas lo puedes descartar. Las caras y los nombres no salen de tu ordenador.
+- **Buscar por persona:** a la izquierda, pulsas a una persona y ves todas sus fotos. Con «Añadir a…» eliges a otra más y ves las fotos en las que salen juntas (solo ofrece a quien sale con ella en alguna foto). Y si escribes algo, como «en la playa», busca solo entre esas fotos. Da igual el orden: primero la persona y después el texto, o al revés.
 - **Ver en grande:** al pulsar una foto se abre a pantalla completa. Pasa de foto con las flechas, las teclas ← →, la rueda del ratón o deslizando el dedo. Amplía con Ctrl + rueda, pellizcando o con doble clic, y arrastra para moverte por la foto ampliada. Esc o «Cerrar» vuelve a las miniaturas.
 - **A tu gusto:** las fotos se colocan en una rejilla justificada, sin recortarlas, agrupadas por meses. Arriba a la derecha eliges el tema: claro, oscuro o automático (como el sistema).
 - **Elegir cuánto detalle mira el modelo** (modo avanzado): en «Tokens por imagen» eliges 70, 140, 280, 560 o 1120. Con más tokens el modelo ve detalles más pequeños, como un texto en la foto, pero tarda mucho más. Cada opción tiene su propio índice: uno ya calculado se usa al momento, y uno sin calcular se calcula al elegirlo, después de avisar cuánto tardará en tu ordenador.
@@ -97,7 +98,7 @@ uv run photosearch index                    # indexa fotos/ y todas sus subcarpe
 uv run photosearch serve                    # http://127.0.0.1:8001
 ```
 
-Pon tus fotos dentro de `fotos/`, organizadas en las subcarpetas que quieras. En la base de datos se guardan rutas relativas con `/` (`fotos/viajes/playa.jpg`), que valen igual en Linux, macOS y Windows. Por eso hay que lanzar `index` y `serve` desde la carpeta que contiene `fotos/` y `data/`.
+Pon tus fotos dentro de `fotos/`, organizadas en las subcarpetas que quieras. Se indexan las JPEG, PNG, WebP, HEIC, TIFF y BMP; los vídeos y los demás ficheros se ignoran. En la base de datos se guardan rutas relativas con `/` (`fotos/viajes/playa.jpg`), que valen igual en Linux, macOS y Windows. Por eso hay que lanzar `index` y `serve` desde la carpeta que contiene `fotos/` y `data/`.
 
 `fotos/` y `data/` (el índice y las miniaturas) están en `.gitignore`: tus fotos nunca se suben al repositorio.
 

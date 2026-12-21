@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/people.py · 317 líneas</p>
+<p class="crumb">src/photosearch/people.py · 344 líneas</p>
 <h1><code>people.py</code></h1>
 <p class="lede">Pasa de «aquí hay una cara» a «esta es Ana». Agrupa las caras que se parecen para ponerles nombre de una vez, busca a cada persona en las demás fotos, pregunta cuando no está seguro y avisa de los nombres que parecen equivocados.</p>
 <ul class="tags">
@@ -34,8 +34,8 @@
 <h2>Recorrido por el código</h2>
 <h3>Los umbrales</h3>
 <figure class="code">
-<figcaption>líneas 11–16</figcaption>
-<pre data-start="11" data-hl="12,13,14"><code># Medido con caras etiquetadas a mano (ver el manual, Conceptos, §15)
+<figcaption>líneas 12–17</figcaption>
+<pre data-start="12" data-hl="13,14,15"><code># Medido con caras etiquetadas a mano (ver el manual, Conceptos, §15)
 SURE = 0.40  # a partir de aquí se pone el nombre solo: una confusión de cada cien
 MAYBE = 0.35  # entre este y SURE, se pregunta
 MARGIN = 0.05  # si la segunda persona queda más cerca que esto, también se pregunta
@@ -46,8 +46,8 @@ GROUP_DISTANCE = 0.40  # caras a menos de esta distancia van al mismo grupo; con
 
 <h3>Cuánto se parece una cara a una persona</h3>
 <figure class="code">
-<figcaption>líneas 19–36</figcaption>
-<pre data-start="19" data-hl="36"><code>def load_faces(db: sqlite3.Connection) -&gt; tuple[list[sqlite3.Row], np.ndarray]:
+<figcaption>líneas 20–37</figcaption>
+<pre data-start="20" data-hl="37"><code>def load_faces(db: sqlite3.Connection) -&gt; tuple[list[sqlite3.Row], np.ndarray]:
     """Todas las caras y una matriz con sus vectores, una fila por cara."""
     faces = db.execute("SELECT * FROM faces ORDER BY id").fetchall()
     stored = dict(db.execute("SELECT face_id, embedding FROM face_vectors").fetchall())
@@ -78,8 +78,8 @@ def similarity(vectors: np.ndarray, known: np.ndarray) -&gt; np.ndarray:
 
 <h3>A quién se parece cada cara</h3>
 <figure class="code">
-<figcaption>líneas 39–78</figcaption>
-<pre data-start="39" data-hl="43,61,64,72,74"><code>def confirmed(faces: list[sqlite3.Row]) -&gt; dict[int, list[int]]:
+<figcaption>líneas 40–79</figcaption>
+<pre data-start="40" data-hl="44,62,65,73,75"><code>def confirmed(faces: list[sqlite3.Row]) -&gt; dict[int, list[int]]:
     """Persona → posiciones de sus caras confirmadas."""
     known: dict[int, list[int]] = {}
     for i, face in enumerate(faces):
@@ -133,8 +133,8 @@ def guesses(db: sqlite3.Connection) -&gt; list[dict]:
 
 <h3>Poner los nombres automáticos</h3>
 <figure class="code">
-<figcaption>líneas 81–96</figcaption>
-<pre data-start="81" data-hl="84,89"><code>def recognize(db: sqlite3.Connection) -&gt; int:
+<figcaption>líneas 82–97</figcaption>
+<pre data-start="82" data-hl="85,90"><code>def recognize(db: sqlite3.Connection) -&gt; int:
     """Vuelve a poner, desde cero, los nombres que pone el programa. Los del usuario no se tocan."""
     sure = [guess for guess in guesses(db) if guess["sure"]]
     db.execute("UPDATE faces SET person_id = NULL, source = NULL WHERE source = 'auto'")
@@ -156,8 +156,8 @@ def questions(db: sqlite3.Connection) -&gt; list[dict]:
 
 <h3>Agrupar las caras sin nombre</h3>
 <figure class="code">
-<figcaption>líneas 99–119</figcaption>
-<pre data-start="99" data-hl="109,119"><code>def groups(db: sqlite3.Connection, hidden: int = 0) -&gt; list[list[dict]]:
+<figcaption>líneas 100–120</figcaption>
+<pre data-start="100" data-hl="110,120"><code>def groups(db: sqlite3.Connection, hidden: int = 0) -&gt; list[list[dict]]:
     """Caras sin nombre que parecen de la misma persona, empezando por quien más sale. Con `hidden`, las apartadas o las descartadas."""
     faces, vectors = load_faces(db)
     unnamed = [i for i, face in enumerate(faces) if face["person_id"] is None and face["hidden"] == hidden]
@@ -188,8 +188,8 @@ def questions(db: sqlite3.Connection) -&gt; list[dict]:
 
 <h3>Repasar dudas</h3>
 <figure class="code">
-<figcaption>líneas 122–149</figcaption>
-<pre data-start="122" data-hl="134,138,143"><code>def doubts(db: sqlite3.Connection) -&gt; list[dict]:
+<figcaption>líneas 123–150</figcaption>
+<pre data-start="123" data-hl="135,139,144"><code>def doubts(db: sqlite3.Connection) -&gt; list[dict]:
     """Nombres que parecen equivocados. Solo avisa: decide quien conoce a las personas."""
     faces, vectors = load_faces(db)
     known = confirmed(faces)
@@ -223,8 +223,8 @@ def questions(db: sqlite3.Connection) -&gt; list[dict]:
 
 <h3>Los cambios que pide la web</h3>
 <figure class="code">
-<figcaption>líneas 152–238</figcaption>
-<pre data-start="152" data-hl="171,184,192,199,206,213,220,235"><code>def brief(face: sqlite3.Row) -&gt; dict:
+<figcaption>líneas 153–239</figcaption>
+<pre data-start="153" data-hl="172,185,193,200,207,214,221,236"><code>def brief(face: sqlite3.Row) -&gt; dict:
     """Lo que necesita la web para enseñar una cara."""
     return {key: face[key] for key in ("id", "photo_id", "x", "y", "w", "h", "size")}
 
@@ -325,8 +325,8 @@ def forget(db: sqlite3.Connection, person: int) -&gt; None:
 
 <h3>Lo que lee la web</h3>
 <figure class="code">
-<figcaption>líneas 241–288</figcaption>
-<pre data-start="241"><code>def count_discarded(db: sqlite3.Connection) -&gt; int:
+<figcaption>líneas 242–315</figcaption>
+<pre data-start="242"><code>def count_discarded(db: sqlite3.Connection) -&gt; int:
     return db.execute("SELECT COUNT(*) FROM faces WHERE hidden = ?", (DISCARDED,)).fetchone()[0]
 
 
@@ -342,16 +342,42 @@ def list_people(db: sqlite3.Connection) -&gt; list[dict]:
     return sorted((dict(row) for row in rows), key=lambda person: person["name"].casefold())
 
 
-def person_photos(db: sqlite3.Connection, person: int) -&gt; list[dict]:
+def photos_with(db: sqlite3.Connection, together: list[int]) -&gt; list[int]:
+    """Los id de las fotos en las que salen todas estas personas a la vez."""
     rows = db.execute(
         """
-        SELECT id, path, taken_at, ratio FROM photos
-        WHERE id IN (SELECT photo_id FROM faces WHERE person_id = ?)
+        SELECT photo_id FROM faces WHERE person_id IN (SELECT value FROM json_each(?))
+        GROUP BY photo_id HAVING COUNT(DISTINCT person_id) = ?
+        """,
+        (json.dumps(together), len(set(together))),
+    ).fetchall()
+    return [row["photo_id"] for row in rows]
+
+
+def person_photos(db: sqlite3.Connection, together: list[int]) -&gt; list[dict]:
+    """Esas mismas fotos, por fecha, para la rejilla."""
+    rows = db.execute(
+        """
+        SELECT id, path, taken_at, ratio FROM photos WHERE id IN (SELECT value FROM json_each(?))
         ORDER BY taken_at IS NULL, taken_at DESC, id DESC
         """,
-        (person,),
+        (json.dumps(photos_with(db, together)),),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def companions(db: sqlite3.Connection, together: list[int]) -&gt; list[dict]:
+    """Quién más sale en esas fotos, y en cuántas: así la web solo ofrece combinaciones que existen."""
+    rows = db.execute(
+        """
+        SELECT people.id, people.name, COUNT(DISTINCT photo_id) AS photos
+        FROM faces JOIN people ON people.id = person_id
+        WHERE photo_id IN (SELECT value FROM json_each(?)) AND person_id NOT IN (SELECT value FROM json_each(?))
+        GROUP BY people.id
+        """,
+        (json.dumps(photos_with(db, together)), json.dumps(together)),
+    ).fetchall()
+    return sorted((dict(row) for row in rows), key=lambda person: person["name"].casefold())
 
 
 def photo_faces(db: sqlite3.Connection, photo_id: int) -&gt; list[dict]:
@@ -376,11 +402,21 @@ def faces_beside(db: sqlite3.Connection, face_id: int) -&gt; list[sqlite3.Row]:
     ).fetchall()</code></pre>
 </figure>
 <p>Consultas SQL normales. <code>COUNT(DISTINCT photo_id)</code> cuenta fotos y no caras, y la portada (<code>cover</code>) es la cara confirmada más grande.</p>
+<p>Tres de ellas sirven para buscar por <strong>varias personas a la vez</strong> («Ana y Luis», y además «en la playa»):</p>
+<ul>
+  <li><strong><code>photos_with()</code></strong> da los id de las fotos en las que salen <em>todas</em> las personas pedidas. Coge las caras de cualquiera de ellas, las junta por foto (<code>GROUP BY photo_id</code>) y se queda con las fotos en las que hay tantas personas distintas como se han pedido (<code>HAVING COUNT(DISTINCT person_id) = ?</code>). Con una sola persona, son sus fotos. Es la lista que <code>app.py</code> pasa a <code>search()</code> de <a href="db.html">db.py</a> para buscar texto solo entre ellas.</li>
+  <li><strong><code>person_photos()</code></strong> trae esas fotos ordenadas por fecha, para la rejilla.</li>
+  <li><strong><code>companions()</code></strong> dice quién más sale en esas fotos y en cuántas. La web lo usa para el menú «Añadir a…»: solo ofrece personas con las que hay al menos una foto juntos, así que nunca se llega a una rejilla vacía.</li>
+</ul>
+<div class="box tip">
+  <span class="label">Truco de SQL</span>
+  <p>«Las fotos en las que salen <em>todos</em>» no se puede escribir con un <code>WHERE</code> solo: <code>WHERE person_id = 3 AND person_id = 5</code> no lo cumple ninguna fila, porque cada cara es de una sola persona. El patrón <code>GROUP BY … HAVING COUNT(DISTINCT …) = n</code> mira los grupos en vez de las filas. En teoría de bases de datos se llama <strong>división relacional</strong>.</p>
+</div>
 
 <h3>Una prueba con respuesta conocida</h3>
 <figure class="code">
-<figcaption>líneas 291–317</figcaption>
-<pre data-start="291"><code>if __name__ == "__main__":
+<figcaption>líneas 318–344</figcaption>
+<pre data-start="318"><code>if __name__ == "__main__":
     from . import db as store
 
     # Prueba sin modelos: tres personas inventadas, cada una con 12 caras alrededor de un vector al azar, y 10 desconocidos

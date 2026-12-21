@@ -20,13 +20,14 @@
 
 <h2>1. Docstring, importaciones y constantes</h2>
 <figure class="code">
-<figcaption>líneas 1–16</figcaption>
+<figcaption>líneas 1–17</figcaption>
 <pre data-start="1"><code>"""Paso 7 · Las personas: agrupar caras, ponerles nombre, reconocerlas en las demás fotos y avisar de las dudas.
 
 Solo se compara con las caras confirmadas por el usuario, nunca con las que puso el programa: así un
 error no arrastra a otros. Y lo que el usuario ha puesto a mano no se cambia jamás: como mucho, se avisa.
 """
 
+import json
 import sqlite3
 
 import numpy as np
@@ -39,15 +40,17 @@ LATER, DISCARDED = 1, 2  # valores de faces.hidden: apartada para más adelante 
 GROUP_DISTANCE = 0.40  # caras a menos de esta distancia van al mismo grupo; con 0,50 ya se mezclan personas</code></pre>
 </figure>
 <dl class="lines">
-  <dt>9</dt>
+  <dt>7</dt>
+  <dd><p><code>json</code>, de la biblioteca estándar, para pasar listas de personas o de fotos a SQL en un solo parámetro (apartado 8).</p></dd>
+  <dt>10</dt>
   <dd><p>scikit-learn no se importa aquí, sino dentro de <code>groups()</code>: tarda en cargar y no siempre hace falta.</p></dd>
-  <dt>15</dt>
+  <dt>16</dt>
   <dd><p>Asignación múltiple: a la izquierda dos nombres, a la derecha una tupla de dos. Dar nombre a los números 1 y 2 evita tener que recordar qué significan.</p></dd>
 </dl>
 <h2>2. De filas de SQLite a una matriz</h2>
 <figure class="code">
-<figcaption>líneas 19–36</figcaption>
-<pre data-start="19"><code>def load_faces(db: sqlite3.Connection) -&gt; tuple[list[sqlite3.Row], np.ndarray]:
+<figcaption>líneas 20–37</figcaption>
+<pre data-start="20"><code>def load_faces(db: sqlite3.Connection) -&gt; tuple[list[sqlite3.Row], np.ndarray]:
     """Todas las caras y una matriz con sus vectores, una fila por cara."""
     faces = db.execute("SELECT * FROM faces ORDER BY id").fetchall()
     stored = dict(db.execute("SELECT face_id, embedding FROM face_vectors").fetchall())
@@ -67,23 +70,23 @@ def similarity(vectors: np.ndarray, known: np.ndarray) -&gt; np.ndarray:
     return ((vectors @ known.T).max(axis=1) + vectors @ center(known)) / 2</code></pre>
 </figure>
 <dl class="lines">
-  <dt>19</dt>
+  <dt>20</dt>
   <dd><p>Devuelve una tupla de dos cosas: las filas y la matriz. La posición es lo que las une: la fila <code>i</code> de la matriz es el vector de <code>faces[i]</code>.</p></dd>
-  <dt>22</dt>
-  <dd><p><code>dict()</code> acepta una lista de parejas. Cada fila tiene dos columnas, así que sale un diccionario <code>{id de la cara: bytes}</code>.</p></dd>
   <dt>23</dt>
+  <dd><p><code>dict()</code> acepta una lista de parejas. Cada fila tiene dos columnas, así que sale un diccionario <code>{id de la cara: bytes}</code>.</p></dd>
+  <dt>24</dt>
   <dd><p><code>np.frombuffer</code> lee los bytes como números de 32 bits sin copiarlos. <code>np.array</code> con una lista de vectores los apila: una matriz de (caras × 512).</p></dd>
-  <dt>27</dt>
-  <dd><p><code>axis=0</code> promedia hacia abajo, columna a columna: de una matriz de muchas caras sale un vector de 512.</p></dd>
   <dt>28</dt>
+  <dd><p><code>axis=0</code> promedia hacia abajo, columna a columna: de una matriz de muchas caras sale un vector de 512.</p></dd>
+  <dt>29</dt>
   <dd><p>La media de vectores de longitud 1 no tiene longitud 1. Se divide entre su norma para que el producto escalar vuelva a ser el coseno.</p></dd>
-  <dt>36</dt>
+  <dt>37</dt>
   <dd><p><code>@</code> es el producto de matrices. <code>vectors @ known.T</code> da una tabla de (caras × caras conocidas) con todos los parecidos a la vez; <code>.max(axis=1)</code> se queda con el mejor de cada fila. El segundo sumando es una matriz por un vector: un número por cara. Los dos tienen la misma longitud y se suman uno a uno. Sin ningún <code>for</code>, y por eso es rápido.</p></dd>
 </dl>
 <h2>3. <code>confirmed()</code> y <code>guesses()</code></h2>
 <figure class="code">
-<figcaption>líneas 39–78</figcaption>
-<pre data-start="39"><code>def confirmed(faces: list[sqlite3.Row]) -&gt; dict[int, list[int]]:
+<figcaption>líneas 40–79</figcaption>
+<pre data-start="40"><code>def confirmed(faces: list[sqlite3.Row]) -&gt; dict[int, list[int]]:
     """Persona → posiciones de sus caras confirmadas."""
     known: dict[int, list[int]] = {}
     for i, face in enumerate(faces):
@@ -125,31 +128,31 @@ def guesses(db: sqlite3.Connection) -&gt; list[dict]:
     return found</code></pre>
 </figure>
 <dl class="lines">
-  <dt>44</dt>
+  <dt>45</dt>
   <dd><p><code>setdefault(clave, [])</code> devuelve la lista de esa persona y, si no existía, la crea vacía. Se puede añadir sin comprobar antes.</p></dd>
-  <dt>52</dt>
+  <dt>53</dt>
   <dd><p>Una comprensión de lista que guarda <strong>posiciones</strong>, no caras: con ellas se seleccionan filas de la matriz.</p></dd>
-  <dt>56</dt>
+  <dt>57</dt>
   <dd><p><code>vectors[open_faces]</code>, con una lista de posiciones, saca esas filas de una vez. Cada persona da una columna y <code>column_stack</code> las pone juntas.</p></dd>
-  <dt>57–58</dt>
+  <dt>58–59</dt>
   <dd><p>Dos diccionarios para traducir: de persona a columna y de id de cara a fila. Hacen falta porque la base de datos habla de ids y la matriz, de posiciones.</p></dd>
-  <dt>62</dt>
+  <dt>63</dt>
   <dd><p><code>argmax(axis=1)</code> dice <em>en qué columna</em> está el máximo de cada fila; <code>max</code>, en la línea siguiente, cuánto vale.</p></dd>
-  <dt>64</dt>
+  <dt>65</dt>
   <dd><p><code>np.partition(…, -2)</code> deja el segundo mayor en la penúltima posición sin ordenar el resto, y <code>[:, -2]</code> lo saca. Con una sola persona no hay segundo: se usa −1.</p></dd>
-  <dt>66</dt>
+  <dt>67</dt>
   <dd><p>Un <strong>conjunto</strong> de parejas (foto, persona) con dos <code>for</code>. Preguntar si algo está en un conjunto es inmediato, por grande que sea.</p></dd>
-  <dt>68</dt>
+  <dt>69</dt>
   <dd><p><code>argsort</code> da las posiciones en orden de menor a mayor. Con el signo menos, de mayor a menor.</p></dd>
-  <dt>74</dt>
+  <dt>75</dt>
   <dd><p>Comparar valores de numpy da un <code>np.bool</code>, que no se puede pasar a JSON. <code>bool()</code> lo convierte en uno de Python; el <code>float()</code> de dos líneas más abajo hace lo mismo con la puntuación.</p></dd>
-  <dt>77</dt>
+  <dt>78</dt>
   <dd><p><code>**</code> vuelca un diccionario dentro de otro y después se añaden más claves.</p></dd>
 </dl>
 <h2>4. <code>recognize()</code> y <code>questions()</code></h2>
 <figure class="code">
-<figcaption>líneas 81–96</figcaption>
-<pre data-start="81"><code>def recognize(db: sqlite3.Connection) -&gt; int:
+<figcaption>líneas 82–97</figcaption>
+<pre data-start="82"><code>def recognize(db: sqlite3.Connection) -&gt; int:
     """Vuelve a poner, desde cero, los nombres que pone el programa. Los del usuario no se tocan."""
     sure = [guess for guess in guesses(db) if guess["sure"]]
     db.execute("UPDATE faces SET person_id = NULL, source = NULL WHERE source = 'auto'")
@@ -167,15 +170,15 @@ def questions(db: sqlite3.Connection) -&gt; list[dict]:
     return [guess for guess in guesses(db) if not guess["sure"] and not guess["hidden"]]</code></pre>
 </figure>
 <dl class="lines">
-  <dt>85–87</dt>
+  <dt>86–88</dt>
   <dd><p><code>executemany</code> ejecuta la misma sentencia con cada tupla de la lista. <code>AND source IS NULL</code> es el seguro: lo que puso una persona no se toca, aunque hubiera un fallo más arriba.</p></dd>
-  <dt>89</dt>
+  <dt>90</dt>
   <dd><p><code>NOT IN (SELECT …)</code>: las personas que no están entre las que tienen alguna cara confirmada.</p></dd>
 </dl>
 <h2>5. <code>groups()</code></h2>
 <figure class="code">
-<figcaption>líneas 99–119</figcaption>
-<pre data-start="99"><code>def groups(db: sqlite3.Connection, hidden: int = 0) -&gt; list[list[dict]]:
+<figcaption>líneas 100–120</figcaption>
+<pre data-start="100"><code>def groups(db: sqlite3.Connection, hidden: int = 0) -&gt; list[list[dict]]:
     """Caras sin nombre que parecen de la misma persona, empezando por quien más sale. Con `hidden`, las apartadas o las descartadas."""
     faces, vectors = load_faces(db)
     unnamed = [i for i, face in enumerate(faces) if face["person_id"] is None and face["hidden"] == hidden]
@@ -198,19 +201,19 @@ def questions(db: sqlite3.Connection) -&gt; list[dict]:
     return sorted(found, key=lambda group: (sum(face["size"] &gt;= 60 for face in group), len(group)), reverse=True)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>109</dt>
+  <dt>110</dt>
   <dd><p><code>fit_predict</code> devuelve un número por cara: el de su grupo, o −1 si se queda sola. <code>1 if hidden else 2</code> funciona porque 0 cuenta como falso; con un mínimo de 1, una cara suelta también es un grupo.</p></dd>
-  <dt>111</dt>
+  <dt>112</dt>
   <dd><p><code>zip</code> recorre las dos listas a la vez: la posición de la cara y su grupo.</p></dd>
-  <dt>116</dt>
+  <dt>117</dt>
   <dd><p>El parecido de cada cara con el centro de su grupo.</p></dd>
-  <dt>119</dt>
+  <dt>120</dt>
   <dd><p>La clave es una <strong>tupla</strong>: se ordena por el primer valor y, si hay empate, por el segundo. <code>sum()</code> de comparaciones cuenta cuántas son ciertas, porque <code>True</code> vale 1.</p></dd>
 </dl>
 <h2>6. <code>doubts()</code></h2>
 <figure class="code">
-<figcaption>líneas 122–149</figcaption>
-<pre data-start="122"><code>def doubts(db: sqlite3.Connection) -&gt; list[dict]:
+<figcaption>líneas 123–150</figcaption>
+<pre data-start="123"><code>def doubts(db: sqlite3.Connection) -&gt; list[dict]:
     """Nombres que parecen equivocados. Solo avisa: decide quien conoce a las personas."""
     faces, vectors = load_faces(db)
     known = confirmed(faces)
@@ -240,23 +243,23 @@ def questions(db: sqlite3.Connection) -&gt; list[dict]:
     return sorted(found, key=lambda doubt: (doubt["reason"], doubt["photo_id"]))  # «other» va antes que «repeated»</code></pre>
 </figure>
 <dl class="lines">
-  <dt>131</dt>
+  <dt>132</dt>
   <dd><p>Contar con un diccionario: <code>get(key, 0)</code> da 0 la primera vez.</p></dd>
-  <dt>136</dt>
-  <dd><p>Tres variables en una línea. <code>reason</code> vacío significa «no hay duda».</p></dd>
   <dt>137</dt>
+  <dd><p>Tres variables en una línea. <code>reason</code> vacío significa «no hay duda».</p></dd>
+  <dt>138</dt>
   <dd><p>Una clave con coma y sin paréntesis también es una tupla.</p></dd>
-  <dt>141</dt>
+  <dt>142</dt>
   <dd><p><code>max</code> sobre un diccionario recorre las claves; <code>key=rivals.get</code> las compara por su valor. <code>default=None</code> evita el error si no hay ningún rival.</p></dd>
-  <dt>144</dt>
+  <dt>145</dt>
   <dd><p>Doble corchete: <code>vectors[i]</code> sería un vector suelto y <code>vectors[[i]]</code> es una matriz de una fila, que es lo que espera <code>similarity()</code>.</p></dd>
-  <dt>149</dt>
+  <dt>150</dt>
   <dd><p>Orden alfabético de los motivos: «other» va antes que «repeated», y dentro de cada uno, por foto.</p></dd>
 </dl>
 <h2>7. Funciones que cambian datos</h2>
 <figure class="code">
-<figcaption>líneas 152–238</figcaption>
-<pre data-start="152"><code>def brief(face: sqlite3.Row) -&gt; dict:
+<figcaption>líneas 153–239</figcaption>
+<pre data-start="153"><code>def brief(face: sqlite3.Row) -&gt; dict:
     """Lo que necesita la web para enseñar una cara."""
     return {key: face[key] for key in ("id", "photo_id", "x", "y", "w", "h", "size")}
 
@@ -345,31 +348,31 @@ def forget(db: sqlite3.Connection, person: int) -&gt; None:
     recognize(db)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>154</dt>
+  <dt>155</dt>
   <dd><p>Comprensión de diccionario: se queda solo con esas siete columnas.</p></dd>
-  <dt>159</dt>
+  <dt>160</dt>
   <dd><p><code>casefold()</code> es un <code>lower()</code> más completo, pensado para comparar. Se hace en Python porque <code>NOCASE</code> de SQLite solo entiende de la A a la Z.</p></dd>
-  <dt>165</dt>
-  <dd><p><code>split()</code> sin argumentos corta por cualquier espacio y quita los de los extremos; <code>join</code> vuelve a unir con uno solo.</p></dd>
   <dt>166</dt>
+  <dd><p><code>split()</code> sin argumentos corta por cualquier espacio y quita los de los extremos; <code>join</code> vuelve a unir con uno solo.</p></dd>
+  <dt>167</dt>
   <dd><p>Comparación encadenada, como en matemáticas. Vale por <code>1 &lt;= len(name) and len(name) &lt;= 60</code>.</p></dd>
-  <dt>171</dt>
+  <dt>172</dt>
   <dd><p>Un valor por defecto mutable suele ser un error: la misma lista se comparte entre todas las llamadas. Aquí es seguro porque nunca se modifica, solo se recorre.</p></dd>
-  <dt>176</dt>
+  <dt>177</dt>
   <dd><p>El id que SQLite acaba de dar a la persona nueva.</p></dd>
-  <dt>187</dt>
+  <dt>188</dt>
   <dd><p>Si ese rechazo ya estaba apuntado, no hace nada en vez de dar error.</p></dd>
-  <dt>216</dt>
+  <dt>217</dt>
   <dd><p><code>CASE</code> es el «si… si no…» de SQL: una cara con nombre queda confirmada; una sin nombre sigue sin él.</p></dd>
-  <dt>228</dt>
+  <dt>229</dt>
   <dd><p>Se aprovecha una excepción de Python cuyo nombre encaja. <code>app.py</code> la distingue de <code>ValueError</code> y responde con otro código.</p></dd>
-  <dt>230</dt>
+  <dt>231</dt>
   <dd><p>Al juntar a dos personas, una cara podía tener un rechazo para cada una. Al pasar a ser la misma, la pareja se repetiría; <code>OR REPLACE</code> se queda con una.</p></dd>
 </dl>
 <h2>8. Lecturas</h2>
 <figure class="code">
-<figcaption>líneas 241–288</figcaption>
-<pre data-start="241"><code>def count_discarded(db: sqlite3.Connection) -&gt; int:
+<figcaption>líneas 242–315</figcaption>
+<pre data-start="242"><code>def count_discarded(db: sqlite3.Connection) -&gt; int:
     return db.execute("SELECT COUNT(*) FROM faces WHERE hidden = ?", (DISCARDED,)).fetchone()[0]
 
 
@@ -385,16 +388,42 @@ def list_people(db: sqlite3.Connection) -&gt; list[dict]:
     return sorted((dict(row) for row in rows), key=lambda person: person["name"].casefold())
 
 
-def person_photos(db: sqlite3.Connection, person: int) -&gt; list[dict]:
+def photos_with(db: sqlite3.Connection, together: list[int]) -&gt; list[int]:
+    """Los id de las fotos en las que salen todas estas personas a la vez."""
     rows = db.execute(
         """
-        SELECT id, path, taken_at, ratio FROM photos
-        WHERE id IN (SELECT photo_id FROM faces WHERE person_id = ?)
+        SELECT photo_id FROM faces WHERE person_id IN (SELECT value FROM json_each(?))
+        GROUP BY photo_id HAVING COUNT(DISTINCT person_id) = ?
+        """,
+        (json.dumps(together), len(set(together))),
+    ).fetchall()
+    return [row["photo_id"] for row in rows]
+
+
+def person_photos(db: sqlite3.Connection, together: list[int]) -&gt; list[dict]:
+    """Esas mismas fotos, por fecha, para la rejilla."""
+    rows = db.execute(
+        """
+        SELECT id, path, taken_at, ratio FROM photos WHERE id IN (SELECT value FROM json_each(?))
         ORDER BY taken_at IS NULL, taken_at DESC, id DESC
         """,
-        (person,),
+        (json.dumps(photos_with(db, together)),),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def companions(db: sqlite3.Connection, together: list[int]) -&gt; list[dict]:
+    """Quién más sale en esas fotos, y en cuántas: así la web solo ofrece combinaciones que existen."""
+    rows = db.execute(
+        """
+        SELECT people.id, people.name, COUNT(DISTINCT photo_id) AS photos
+        FROM faces JOIN people ON people.id = person_id
+        WHERE photo_id IN (SELECT value FROM json_each(?)) AND person_id NOT IN (SELECT value FROM json_each(?))
+        GROUP BY people.id
+        """,
+        (json.dumps(photos_with(db, together)), json.dumps(together)),
+    ).fetchall()
+    return sorted((dict(row) for row in rows), key=lambda person: person["name"].casefold())
 
 
 def photo_faces(db: sqlite3.Connection, photo_id: int) -&gt; list[dict]:
@@ -419,19 +448,31 @@ def faces_beside(db: sqlite3.Connection, face_id: int) -&gt; list[sqlite3.Row]:
     ).fetchall()</code></pre>
 </figure>
 <dl class="lines">
-  <dt>249–249</dt>
+  <dt>250</dt>
   <dd><p>Una subconsulta dentro del <code>SELECT</code>: se calcula para cada persona. <code>source = 'user'</code> vale 1 o 0, así que <code>DESC</code> pone primero las confirmadas.</p></dd>
-  <dt>254</dt>
+  <dt>255</dt>
   <dd><p>Se ordena en Python para que las tildes no manden los nombres al final.</p></dd>
   <dt>262</dt>
+  <dd><p><code>json_each(?)</code> convierte el texto JSON <code>"[3, 5]"</code> en una tabla con una fila por elemento, en la columna <code>value</code>. Así una lista de cualquier longitud entra en un solo <code>?</code>, sin construir el SQL a mano.</p></dd>
+  <dt>263</dt>
+  <dd><p><code>HAVING</code> es el <code>WHERE</code> de los grupos: se aplica después de <code>GROUP BY</code>. Aquí se queda con las fotos en las que salen tantas personas distintas como se han pedido, es decir, todas.</p></dd>
+  <dt>265</dt>
+  <dd><p><code>len(set(together))</code> y no <code>len(together)</code>: si la web mandara la misma persona dos veces (<code>?person=3&amp;person=3</code>), <code>COUNT(DISTINCT …)</code> nunca llegaría a 2 y no saldría ninguna foto. El <code>set</code> quita los repetidos.</p></dd>
+  <dt>267</dt>
+  <dd><p>Una comprensión que saca de cada fila el único dato que interesa: la API quiere una lista de números, no de filas.</p></dd>
+  <dt>275</dt>
   <dd><p>Un truco de SQL: <code>taken_at IS NULL</code> vale 0 o 1, y las fotos sin fecha quedan las últimas.</p></dd>
-  <dt>273</dt>
+  <dt>277</dt>
+  <dd><p>Una llamada dentro de otra: primero <code>photos_with()</code> calcula los id, <code>json.dumps</code> los convierte en texto y ese texto va en el <code>?</code>. La coma final de <code>(…,)</code> hace que sea una tupla de un elemento, no un paréntesis cualquiera.</p></dd>
+  <dt>288</dt>
+  <dd><p>Dos <code>json_each</code> en la misma consulta: las fotos en las que salen todas las elegidas, y las personas que ya están elegidas, que no se ofrecen otra vez (<code>NOT IN</code>).</p></dd>
+  <dt>300</dt>
   <dd><p><code>LEFT JOIN</code> conserva las caras sin persona, con <code>name</code> vacío. Un <code>JOIN</code> normal las quitaría.</p></dd>
 </dl>
 <h2>9. La prueba</h2>
 <figure class="code">
-<figcaption>líneas 291–317</figcaption>
-<pre data-start="291"><code>if __name__ == "__main__":
+<figcaption>líneas 318–344</figcaption>
+<pre data-start="318"><code>if __name__ == "__main__":
     from . import db as store
 
     # Prueba sin modelos: tres personas inventadas, cada una con 12 caras alrededor de un vector al azar, y 10 desconocidos
@@ -460,17 +501,17 @@ def faces_beside(db: sqlite3.Connection, face_id: int) -&gt; list[sqlite3.Row]:
     print("tras corregirla:", len(doubts(db)), "dudas ·", [(person["name"], person["photos"]) for person in list_people(db)])</code></pre>
 </figure>
 <dl class="lines">
-  <dt>295</dt>
+  <dt>322</dt>
   <dd><p>Una base de datos en la memoria, que desaparece al terminar.</p></dd>
-  <dt>296</dt>
+  <dt>323</dt>
   <dd><p>Con la semilla fija, los números «al azar» son siempre los mismos y la prueba da siempre el mismo resultado.</p></dd>
-  <dt>297</dt>
+  <dt>324</dt>
   <dd><p>Una función de una línea. En una prueba corta se admite; en el resto del código se usa <code>def</code>.</p></dd>
-  <dt>300</dt>
+  <dt>327</dt>
   <dd><p>El resto de dividir entre 3 da 0, 1, 2, 0, 1, 2…: doce caras de cada persona. Sumar listas las une, y <code>[-1] * 10</code> son diez desconocidos.</p></dd>
-  <dt>302</dt>
+  <dt>329</dt>
   <dd><p>El ruido. Cada cara es el vector de su persona, desviado un poco en una dirección al azar.</p></dd>
-  <dt>313</dt>
+  <dt>340</dt>
   <dd><p><code>next()</code> sobre un generador da el primer elemento que cumple la condición, sin calcular los demás.</p></dd>
 </dl>
 <h2>Qué pasaría si…</h2>
@@ -478,6 +519,7 @@ def faces_beside(db: sqlite3.Connection, face_id: int) -&gt; list[sqlite3.Row]:
   <li><strong>…<code>confirmed()</code> aceptara también las caras <code>auto</code></strong>: cada confusión serviría de ejemplo para la siguiente, y los errores crecerían solos.</li>
   <li><strong>…se calculara <code>own</code> con todas las caras de la persona</strong>, incluida la que se mira: se parecería a sí misma un 100 % y «Repasar dudas» saldría siempre vacío.</li>
   <li><strong>…se quitara el <code>bool()</code> de <code>sure</code></strong>: las funciones irían bien, pero la API daría un error 500 al convertir la respuesta en JSON.</li>
+  <li><strong>…<code>photos_with()</code> usara <code>COUNT(*)</code> en vez de <code>COUNT(DISTINCT person_id)</code></strong>: una foto con dos caras confirmadas de Ana (un reflejo en un espejo, o una confusión) contaría 2 y saldría al buscar «Ana y Luis» aunque Luis no esté.</li>
   <li><strong>…se recorrieran las caras en cualquier orden</strong> en <code>guesses()</code>: en una foto de grupo, el nombre de Ana podría quedárselo la primera cara que se le parezca, y no la que más.</li>
 </ul>
 
@@ -493,7 +535,9 @@ def faces_beside(db: sqlite3.Connection, face_id: int) -&gt; list[sqlite3.Row]:
   <tr><td>Ordenar con una tupla como clave</td><td><code>groups()</code>, <code>doubts()</code></td></tr>
   <tr><td><code>max</code> sobre un diccionario con <code>key=</code> y <code>default=</code></td><td><code>doubts()</code></td></tr>
   <tr><td>Importación perezosa</td><td><code>groups()</code></td></tr>
-  <tr><td><code>casefold()</code> para comparar textos</td><td><code>find_person()</code>, <code>list_people()</code></td></tr>
+  <tr><td><code>casefold()</code> para comparar textos</td><td><code>find_person()</code>, <code>list_people()</code>, <code>companions()</code></td></tr>
+  <tr><td><code>json.dumps</code> + <code>json_each</code>: una lista en un solo <code>?</code></td><td><code>photos_with()</code>, <code>person_photos()</code>, <code>companions()</code></td></tr>
+  <tr><td><code>set</code> para quitar repetidos</td><td><code>photos_with()</code></td></tr>
 </table>
 </div>
 

@@ -122,6 +122,28 @@ TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
   <li>YuNet devuelve una fila de 15 números por cara: 4 del recuadro, 10 de los cinco puntos y la confianza.</li>
   <li>El recuadro se guarda <strong>en proporción</strong>, de 0 a 1: <code>x = 0,5</code> es la mitad de la foto a cualquier tamaño. Así la web podrá dibujarlo sobre la miniatura o sobre la foto ampliada.</li>
 </ol>
+
+<h3>Por dentro de YuNet: cómo se encuentra una cara</h3>
+<p>YuNet es un detector diminuto, publicado por Wei Wu, Hanyang Peng y Shiqi Yu («YuNet: A Tiny Millisecond-level Face Detector», <em>Machine Intelligence Research</em>, 2023) y entrenado con <strong>WIDER Face</strong>, un conjunto de unas 32.000 fotos con caras de todos los tamaños, en grupos, de perfil o tapadas. Abriendo el fichero <code>.onnx</code> que lleva el álbum se ve qué es:</p>
+<div class="table-wrap"><table>
+  <tr><th>Dato</th><th>Valor</th><th>Qué significa</th></tr>
+  <tr><td>Parámetros</td><td>53.121</td><td>Los números aprendidos. Gemma tiene cientos de millones; un detector de caras es un problema mucho más estrecho.</td></tr>
+  <tr><td>Capas</td><td>53 convoluciones, 15 ReLU, 4 <em>max pooling</em></td><td>Una <strong>red convolucional</strong> (CNN): filtros pequeños que recorren la imagen buscando bordes, después ojos y bocas, después caras.</td></tr>
+  <tr><td>Entrada</td><td><code>[1, 3, alto, ancho]</code></td><td>Una foto de cualquier tamaño, con sus tres colores. Por eso <code>find()</code> llama a <code>setInputSize()</code> con el de cada foto.</td></tr>
+  <tr><td>Salidas</td><td>12: <code>cls</code>, <code>obj</code>, <code>bbox</code> y <code>kps</code>, a escala 8, 16 y 32</td><td>Cuatro respuestas para cada casilla de tres rejillas, una fina y dos más gruesas.</td></tr>
+</table></div>
+<p><strong>Las tres rejillas.</strong> La red va reduciendo la imagen y mira el resultado a tres escalas: una casilla cada 8, 16 y 32 píxeles. En la rejilla fina, cada casilla ve poco alrededor y sirve para las caras pequeñas; en la gruesa, cada casilla «ve» mucho y sirve para las grandes. Con una foto de 1600 × 1067 son 200 × 134 + 100 × 67 + 50 × 34 casillas: <strong>unos 35.000 candidatos</strong> por foto. Cada uno responde a cuatro preguntas:</p>
+<ul>
+  <li><code>cls</code>: ¿esto es una cara?</li>
+  <li><code>obj</code>: ¿hay aquí un objeto bien centrado? OpenCV combina las dos en la confianza final (la columna 14 de cada fila), que se compara con <code>MIN_SCORE</code>.</li>
+  <li><code>bbox</code>: el recuadro, como desplazamientos desde el centro de la casilla.</li>
+  <li><code>kps</code>: los cinco puntos clave (<em>keypoints</em> o <em>landmarks</em>): dos ojos, la punta de la nariz y las dos comisuras de la boca. Son los que necesita <code>alignment()</code>.</li>
+</ul>
+<p><strong>Quitar los repetidos.</strong> Una misma cara la ven varias casillas vecinas, cada una con su recuadro casi igual. <code>FaceDetectorYN</code> hace después la <strong>supresión de no máximos</strong> (<em>NMS</em>): ordena los recuadros por confianza, se queda con el mejor y tira los que se solapan mucho con él (por defecto, más de un 30 % de su superficie común, medido con la <em>intersección sobre la unión</em>, IoU). Lo que llega a <code>find()</code> ya es una fila por cara.</p>
+<div class="box ai">
+  <span class="label">Concepto de IA · por qué 1600 píxeles</span>
+  <p>Su ficha avisa de que, por cómo se entrenó, YuNet encuentra caras de entre unos 10 y unos 300 píxeles, y cerca del límite de abajo es donde más duda. Una cara que en la foto a 1600 mide 30 píxeles (el mínimo que se guarda, <code>MIN_SIZE</code>) en la de 1024 mide 19, mucho más cerca de ese límite. Por eso a 1600 salieron 796 caras y a 1024, 712. A cambio, cada foto tarda más (36 ms), y una cara que ocupa media foto pasa de los 300 píxeles; aun así, en la medida pesaron mucho más las caras pequeñas que se recuperaban. Un modelo funciona mejor con datos <strong>parecidos a los de su entrenamiento</strong>, y eso incluye el tamaño.</p>
+</div>
 <h3>Reconocer</h3>
 <figure class="code">
 <figcaption>líneas 83–88</figcaption>
@@ -133,6 +155,22 @@ TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
         return vector / np.linalg.norm(vector)  # de longitud 1, como los de Gemma</code></pre>
 </figure>
 <p>El recorte enderezado se normaliza como en el entrenamiento: de 0…255 a −1…1 y en orden RGB. Con otra normalización no hay ningún error: los vectores salen, pero peores, y solo se nota al medir. Al final se deja con longitud 1, para que el producto escalar sea la similitud coseno.</p>
+<h3>Por dentro de AuraFace: cómo una cara se vuelve un vector</h3>
+<p>AuraFace es de fal y sale de la misma familia que InsightFace, el proyecto de reconocimiento facial abierto más usado. Su ficha dice: «ResNet-100 con pérdida de margen angular aditivo (basada en ArcFace)», entrenada con datos de uso comercial. No dice qué datos son, y avisa de que pueden no cubrir bien todos los orígenes étnicos. El fichero <code>glintr100.onnx</code> confirma lo demás:</p>
+<div class="table-wrap"><table>
+  <tr><th>Dato</th><th>Valor</th><th>Qué significa</th></tr>
+  <tr><td>Parámetros</td><td>65.156.288</td><td>Unas 1.200 veces más que YuNet. En <code>float32</code> son 4 bytes cada uno: los 261 MB del fichero.</td></tr>
+  <tr><td>Capas</td><td>103 convoluciones, 51 <em>batch norm</em>, 50 PReLU y 49 sumas</td><td>Una <strong>ResNet</strong> de unas 100 capas. Cada suma es una <strong>conexión residual</strong>: la entrada de un bloque se suma a su salida, y eso permite entrenar redes tan profundas sin que se pierda la señal.</td></tr>
+  <tr><td>Entrada</td><td><code>[lote, 3, 112, 112]</code></td><td>Siempre un recorte de 112 × 112: por eso hay que enderezar y recortar antes.</td></tr>
+  <tr><td>Salida</td><td><code>[1, 512]</code></td><td>El vector de la cara. La última capa (<code>Gemm</code>, una capa densa) convierte lo que ha visto la red en 512 números.</td></tr>
+</table></div>
+<p><strong>Cómo se entrena: ArcFace.</strong> Se parte de un problema de clasificación: miles de personas conocidas, con muchas fotos de cada una, y la red tiene que decir de quién es cada foto. La última capa guarda un vector «representante» por persona, y la puntuación de cada persona es el coseno entre la cara y su representante. El truco de ArcFace (Deng y otros, 2019) es ponérselo difícil a propósito: al calcular la puntuación de la persona correcta, se le suma un <strong>margen</strong> <em>m</em> al ángulo, como si la cara estuviera más lejos de lo que está. Para acertar igualmente, la red tiene que dejar las caras de cada persona muy juntas y lejos de las demás. En el artículo, <em>m</em> = 0,5 radianes (unos 29°); la ficha de AuraFace no dice cuál usó.</p>
+<p><strong>Al usarla, se tira la clasificación.</strong> Las personas del entrenamiento no son las de tu álbum. Lo que se aprovecha es la capa de antes, el vector de 512, que ha aprendido a separar caras en general. Así, una persona que la red no vio nunca también cae en su propio rincón. Esto se llama reconocimiento de <strong>conjunto abierto</strong> (<em>open-set</em>), y es la razón de que funcione con tu familia sin entrenar nada.</p>
+<div class="box ai">
+  <span class="label">Concepto de IA · dos formas de enseñar un espacio de vectores</span>
+  <p>Gemma y AuraFace dan los dos vectores de longitud 1 que se comparan con el coseno, pero se entrenan distinto. A Gemma se le enseñan <strong>parejas</strong> (esta foto va con este texto, y no con los demás del lote: aprendizaje contrastivo). A AuraFace se le enseña a <strong>clasificar con margen</strong>. El resultado se parece, un espacio en el que «cerca» significa «lo mismo», pero el de Gemma junta escenas y el de AuraFace junta personas. Por eso dos fotos de la misma playa se parecen para Gemma, y dos fotos de la misma abuela, una en la playa y otra en casa, se parecen para AuraFace.</p>
+</div>
+<p>Su ficha da una precisión de verificación («¿son la misma persona estas dos caras?») de 99,65 % en LFW, 96,1 % en AgeDB (con años de diferencia) y 90,9 % en CPLFW (de perfil). Son pruebas con caras de famosos, bien iluminadas y equilibradas. En el álbum, con niños, gorros y fotos antiguas, se midió por separado y el resultado fue otro (abajo y en <a href="conceptos.html#caras">Conceptos, §15</a>): las cifras de una ficha no sustituyen a medir con tus datos.</p>
 <div class="box ai">
   <span class="label">Concepto de IA · por qué AuraFace y no SFace</span>
   <p>Se compararon los dos con caras etiquetadas a mano. Dejando que uno de cada cien nombres fuera un error, SFace (39 MB, 12 veces más rápido) reconocía el 62 % de las caras y AuraFace el 78 %. La comparación solo es justa con <strong>el mismo porcentaje de confusiones</strong>: cualquier modelo «reconoce» más si se le permite equivocarse más. Lo cuenta <a href="conceptos.html#caras">Conceptos, §15</a>.</p>
@@ -146,8 +184,20 @@ TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
 #  [0.05 0.02 1.  ]]</pre>
 <p>Números inventados, para ver cómo se lee: cada fila y cada columna es una cara. Las dos primeras serían de la misma persona (0,71) y la tercera, de otra. La diagonal es siempre 1: cada cara consigo misma.</p>
 
+<p>También puedes mirar por dentro los dos modelos, como se hizo para escribir esta página. No hace falta ninguna foto:</p>
+<pre class="shell">uv run --with onnx python -c "
+import onnx, numpy as np
+m = onnx.load('src/photosearch/models/face_detection_yunet_2026may.onnx')
+print(sum(int(np.prod(t.dims)) for t in m.graph.initializer), 'parámetros')
+print([o.name for o in m.graph.output])"
+# 53121 parámetros
+# ['cls_8', 'cls_16', 'cls_32', 'obj_8', 'obj_16', 'obj_32', 'bbox_8', …, 'kps_32']</pre>
+<p>Si abres el mismo fichero en <a href="https://netron.app">Netron</a>, un visor de redes neuronales, verás el dibujo de las capas.</p>
+
 <h2>Para pensar</h2>
 <ul>
+  <li>YuNet aprendió con caras de entre unos 10 y 300 píxeles. ¿Qué ganarías mirando cada foto dos veces, a 1600 y a 640, y qué tendrías que hacer con las caras que salgan en las dos?</li>
+  <li>Si se entrenara AuraFace sin margen (<em>m</em> = 0), seguiría clasificando bien a las personas del entrenamiento. ¿Por qué funcionaría peor con las de tu álbum?</li>
   <li>Sube <code>MIN_SCORE</code> a 0,9. ¿Qué caras se pierden primero: las de perfil, las pequeñas o las borrosas?</li>
   <li>¿Qué pasaría con el vector si <code>alignment()</code> pudiera estirar la cara para que los cinco puntos encajaran exactos?</li>
   <li>¿Por qué dos hermanos, o una persona de niña y de mayor, son los casos más difíciles?</li>

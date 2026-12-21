@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/indexer.py · 330 líneas</p>
+<p class="crumb">src/photosearch/indexer.py · 332 líneas</p>
 <h1>Paso 3 · <code>indexer.py</code></h1>
 <p class="lede">El pipeline de indexado: recorre una carpeta, prepara cada foto y calcula sus vectores para cada índice (uno por número de tokens), a trozos que se pueden detener. Guarda las miniaturas y mide a qué velocidad va el modelo.</p>
 <ul class="tags"><li>pipeline de datos</li><li>Pillow</li><li>EXIF</li><li>batching</li><li>indexado incremental</li><li>varios índices</li><li>detener a mitad</li><li>medir la velocidad</li><li>rutas relativas</li><li>cerrar recursos</li></ul>
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 register_heif_opener()  # para abrir .heic (iPhone y algunas descargas de Google Fotos)
 ImageFile.LOAD_TRUNCATED_IMAGES = True  # fotos cortadas (una copia a medias): mejor con una franja gris que fuera del álbum
 
-EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
+EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff", ".bmp"}
 BATCH_SIZE = 16
 THUMB_SIZE = 512
 CROP_SIZE = 220  # píxeles del recorte de una cara
@@ -54,6 +54,7 @@ DATE_TAKEN = 36867  # DateTimeOriginal</code></pre>
   <li><code>ImageFile.LOAD_TRUNCATED_IMAGES = True</code> le dice a Pillow que abra también las fotos <strong>cortadas</strong>: las que se copiaron a medias y les faltan los últimos bytes. Sin esto, Pillow lanza un error, la foto se salta y vuelve a saltarse en cada actualización. Con esto, la parte que falta sale gris, normalmente unas pocas filas abajo del todo. Se notó con una foto real a la que le faltaban 4 filas de 1.608.</li>
   <li><code>from . import db as store</code>: el punto significa «del mismo paquete». Se renombra a <code>store</code> para no confundirlo con la variable <code>db</code>, la conexión.</li>
   <li><code>BATCH_SIZE = 16</code> es el tamaño de un <strong>lote</strong>: cuántas fotos se abren y se guardan juntas. El modelo, en cambio, las procesa en trozos que dependen de los tokens y del dispositivo (lo verás más abajo).</li>
+  <li><code>EXTENSIONS</code> son los tipos de fichero que se indexan: JPEG, PNG, WebP, HEIC, TIFF y BMP. Pillow sabe abrir los TIFF y los BMP sin nada más, y se añadieron al probar con una colección que traía documentos escaneados y fotos antiguas en esos formatos; antes se ignoraban sin avisar. Los vídeos y los demás ficheros (<code>.json</code> de Google Takeout, PDF…) se siguen ignorando.</li>
   <li><code>EXIF_IFD</code> y <code>DATE_TAKEN</code> son códigos numéricos del estándar EXIF. Los metadatos de una foto se organizan en bloques (IFD); la fecha de captura (<code>DateTimeOriginal</code>, etiqueta 36867) está en el bloque EXIF (0x8769).</li>
 </ul>
 
@@ -483,7 +484,7 @@ def drop_crops(db: sqlite3.Connection, data_dir: Path, photo_id: int) -&gt; None
 
 <h3>Buscar las caras</h3>
 <figure class="code">
-<figcaption>líneas 285–330</figcaption>
+<figcaption>líneas 285–332</figcaption>
 <pre data-start="285" data-hl="297,308-310,318-321"><code>def scan_faces(
     data_dir: Path,
     finder: "FaceFinder | None" = None,
@@ -524,6 +525,8 @@ def drop_crops(db: sqlite3.Connection, data_dir: Path, photo_id: int) -&gt; None
             summary["photos"] += 1
             summary["faces"] += len(faces)
             print(f"\r  {done + 1}/{len(pending)} fotos, {summary['faces']} caras", end="", flush=True)
+        if progress and not summary["stopped"]:
+            progress(len(pending), len(pending))  # se avisa antes de cada foto: sin esto, se quedaba en «92 de 93»
         print()
         if summary["faces"]:
             people.recognize(db)  # ¿sale alguien conocido en las fotos nuevas?
@@ -533,6 +536,8 @@ def drop_crops(db: sqlite3.Connection, data_dir: Path, photo_id: int) -&gt; None
 </figure>
 <p><code>scan_faces()</code> va aparte de <code>index_folder()</code> porque es otro trabajo, con otro modelo y otro ritmo. Pide a la base de datos las fotos sin mirar, y por cada una busca las caras y hace <code>commit()</code>. Guardar foto a foto hace muy simple parar: no hay nada a medias, y la próxima vez <code>missing_faces()</code> devuelve justo las que quedan.</p>
 <p>Al final, si hay caras nuevas, <code>people.recognize()</code> mira si son de alguien conocido (ver <a href="people.html"><code>people.py</code></a>). Así, quien añade fotos no tiene que volver a poner nombres.</p>
+<p>El aviso de progreso va <strong>antes</strong> de mirar cada foto («voy por la 0», «voy por la 1»…), así que al acabar el bucle el último aviso decía «92 de 93». Por eso, si no se ha parado, se avisa una vez más con el total. Se vio al añadir 93 fotos de golpe: la web se quedaba en 92.</p>
+<p>Mientras se buscan caras, las nuevas se guardan <strong>sin nombre</strong>: solo se reconocen con el <code>recognize()</code> del final. Si alguien abre «¿Quién es?» a mitad, puede ver un grupo de alguien que ya tiene nombre. La web lo avisa (ver <a href="static-people.html">people.js</a>); se eligió avisar antes que reconocer a ratos durante la búsqueda.</p>
 <p>Los modelos se cargan <strong>después</strong> de saber que hay algo que hacer. Una foto que no se puede abrir no se apunta como mirada, así que se intentará otra vez.</p>
 
 <h2>Pruébalo</h2>

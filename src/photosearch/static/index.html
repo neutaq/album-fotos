@@ -104,11 +104,13 @@
           <button type="button" role="tab" data-tab="hidden">Más adelante</button>
         </div>
         <p id="people-help"></p>
+        <p id="scanning" role="status" hidden>Se están buscando caras en las fotos nuevas. Hasta que termine no se reconocen, así que aquí pueden salir personas que ya tienen nombre: al acabar, el álbum se lo pondrá solo.</p>
         <div id="people-cards"></div>
         <div id="undo" role="status" hidden><span></span><button class="tool" type="button">Deshacer</button></div>
       </section>
       <div id="person-bar" hidden>
-        <img alt=""><strong></strong>
+        <div id="chosen"></div>
+        <select id="person-add" aria-label="Añadir otra persona"></select>
         <button id="person-rename" class="tool" type="button">Cambiar nombre</button>
         <button id="person-forget" class="tool" type="button">Quitar persona</button>
       </div>

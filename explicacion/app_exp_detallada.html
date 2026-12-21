@@ -20,8 +20,8 @@
 
 <h2>1. Importaciones</h2>
 <figure class="code">
-<figcaption>líneas 1–21</figcaption>
-<pre data-start="1" data-hl="20"><code>"""Paso 4 · La API y la web: buscar, ver las fotos por carpetas o por personas, poner nombres y elegir los tokens."""
+<figcaption>líneas 1–22</figcaption>
+<pre data-start="1" data-hl="21"><code>"""Paso 4 · La API y la web: buscar, ver las fotos por carpetas o por personas, poner nombres y elegir los tokens."""
 
 import io
 import os
@@ -30,9 +30,10 @@ import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -44,14 +45,15 @@ from .embedder import TOKEN_OPTIONS, VISION_TOKENS, Embedder
 from .indexer import crop_path, fill_ratios, index_folder, load_photo, relative_path, save_crop, scan_faces</code></pre>
 </figure>
 <p>Cuatro módulos estándar que vale la pena conocer: <code>io</code> (ficheros en memoria), <code>os</code> (variables de entorno), <code>threading</code> (hilos, cerrojos y señales) y <code>contextlib</code> (utilidades para crear gestores de contexto). Se importan <code>fill_ratios</code>, <code>index_folder</code>, <code>load_photo</code> y <code>relative_path</code> de <code>indexer</code>; importar ese módulo ejecuta también su <code>register_heif_opener()</code>: el servidor queda preparado para HEIC sin decirlo explícitamente.</p>
-<p>De <code>embedder</code> llegan, además de la clase, dos constantes (línea 20): <code>TOKEN_OPTIONS</code>, la tupla <code>(70, 140, 280, 560, 1120)</code> con los tokens que admite el modelo, y <code>VISION_TOKENS</code>, el valor por defecto (70). Se importan en vez de escribir los números otra vez: si algún día cambian, solo hay que tocarlos en <a href="embedder.html">embedder.py</a>.</p>
+<p>De <code>embedder</code> llegan, además de la clase, dos constantes (línea 21): <code>TOKEN_OPTIONS</code>, la tupla <code>(70, 140, 280, 560, 1120)</code> con los tokens que admite el modelo, y <code>VISION_TOKENS</code>, el valor por defecto (70). Se importan en vez de escribir los números otra vez: si algún día cambian, solo hay que tocarlos en <a href="embedder.html">embedder.py</a>.</p>
+<p><code>Annotated</code> (de <code>typing</code>) y <code>Query</code> (de FastAPI) sirven para el filtro por personas (apartado 6): un tipo que lleva pegada una instrucción para FastAPI.</p>
 <p>Para las personas (apartado 9) se importan <code>BaseModel</code>, de Pydantic, que describe el JSON que se espera; <code>Callable</code>, para anotar «esto es una función»; el módulo <code>people</code>, y <code>crop_path</code> y <code>save_crop</code>, de los recortes.</p>
 <p>Dos importaciones son para la seguridad (apartado 4): <code>urlsplit</code>, de la biblioteca estándar, parte una URL en sus piezas, y <code>TrustedHostMiddleware</code> es un middleware que trae FastAPI (en realidad, de Starlette, la biblioteca sobre la que está construido).</p>
 
 <h2>2. Configuración a nivel de módulo</h2>
 <figure class="code">
-<figcaption>líneas 23–35</figcaption>
-<pre data-start="23" data-hl="34-35"><code>DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
+<figcaption>líneas 24–36</figcaption>
+<pre data-start="24" data-hl="35-36"><code>DATA_DIR = Path(os.environ.get("PHOTOSEARCH_DATA", "data"))
 PHOTOS_DIR = Path("fotos")
 STATIC_DIR = Path(__file__).parent / "static"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]  # los nombres con los que se abre la web en este ordenador
@@ -66,35 +68,35 @@ stop_refresh = threading.Event()  # «Detener»: el hilo lo mira entre foto y fo
 refresh_state: dict = {"running": False, "phase": "photos", "stopping": False, "computing": None, "done": 0, "total": None, "result": None, "error": None}</code></pre>
 </figure>
 <dl class="lines">
-  <dt>23</dt>
+  <dt>24</dt>
   <dd>
     <p><code>os.environ</code> es un objeto tipo diccionario con las variables de entorno del proceso. <code>.get(clave, por_defecto)</code> devuelve <code>"data"</code> si la variable no existe. Los valores siempre son cadenas, por eso se envuelve en <code>Path(...)</code>.</p>
     <p>Importante: esta línea se ejecuta <strong>al importar el módulo</strong>, una sola vez. Por eso <code>cli.py</code> asigna <code>os.environ["PHOTOSEARCH_DATA"]</code> <em>antes</em> de que uvicorn importe <code>app.py</code>. Si lo cambiaras después, no tendría efecto.</p>
   </dd>
-  <dt>24</dt>
-  <dd><p><code>Path("fotos")</code> es una ruta <strong>relativa</strong>: Python la resolverá respecto a la carpeta de trabajo cuando se use, igual que las rutas guardadas en la base de datos. Al contrario que <code>STATIC_DIR</code> (línea 25), aquí se quiere precisamente eso: las fotos del usuario están junto a <code>data/</code>, no junto al código.</p></dd>
   <dt>25</dt>
-  <dd><p><code>__file__</code> es la ruta del propio fichero <code>app.py</code>. <code>.parent</code> es su carpeta. Así se localiza <code>static/</code> sin depender del directorio desde el que lances el programa. Es el truco estándar para encontrar ficheros que acompañan al código.</p></dd>
+  <dd><p><code>Path("fotos")</code> es una ruta <strong>relativa</strong>: Python la resolverá respecto a la carpeta de trabajo cuando se use, igual que las rutas guardadas en la base de datos. Al contrario que <code>STATIC_DIR</code> (línea 26), aquí se quiere precisamente eso: las fotos del usuario están junto a <code>data/</code>, no junto al código.</p></dd>
   <dt>26</dt>
-  <dd><p>Los dos nombres con los que tu navegador abre la web: <code>127.0.0.1</code> es la dirección de «este mismo ordenador» y <code>localhost</code> es su nombre. Cualquier otro nombre en la cabecera <code>Host</code> se rechaza (apartado 4).</p></dd>
+  <dd><p><code>__file__</code> es la ruta del propio fichero <code>app.py</code>. <code>.parent</code> es su carpeta. Así se localiza <code>static/</code> sin depender del directorio desde el que lances el programa. Es el truco estándar para encontrar ficheros que acompañan al código.</p></dd>
   <dt>27</dt>
-  <dd><p><code>50 * 1024 * 1024</code> son 50 MB en bytes. Se escribe como multiplicación, y no como <code>52428800</code>, para que se lea qué es. Python calcula la constante una vez, al importar el módulo.</p></dd>
+  <dd><p>Los dos nombres con los que tu navegador abre la web: <code>127.0.0.1</code> es la dirección de «este mismo ordenador» y <code>localhost</code> es su nombre. Cualquier otro nombre en la cabecera <code>Host</code> se rechaza (apartado 4).</p></dd>
   <dt>28</dt>
+  <dd><p><code>50 * 1024 * 1024</code> son 50 MB en bytes. Se escribe como multiplicación, y no como <code>52428800</code>, para que se lea qué es. Python calcula la constante una vez, al importar el módulo.</p></dd>
+  <dt>29</dt>
   <dd><p>Los paréntesis alrededor de <code>DATA_DIR / "thumbs"</code> son necesarios: sin ellos, <code>.mkdir</code> se aplicaría a la cadena <code>"thumbs"</code> por la precedencia del punto sobre <code>/</code>, y fallaría.</p></dd>
-  <dt>30</dt>
+  <dt>31</dt>
   <dd>
     <p><code>state: dict = {}</code> es una <strong>variable global anotada</strong>. Se crea vacía y se rellena al arrancar el servidor (apartado 3).</p>
     <p>¿Por qué un diccionario y no variables sueltas <code>db = None</code>? Porque para reasignar una global desde dentro de una función hay que declararla con <code>global db</code>. Con un diccionario no reasignas la variable, solo <em>modificas</em> el objeto (<code>state["db"] = …</code>), y eso no requiere <code>global</code>.</p>
   </dd>
-  <dt>31</dt>
-  <dd><p><code>threading.Lock()</code> crea un cerrojo. Solo un hilo puede tenerlo a la vez; los demás esperan. Se usa con <code>with</code> (apartado 7).</p></dd>
   <dt>32</dt>
-  <dd><p>Otro cerrojo, ahora para la conexión a SQLite: hay una sola (<code>state["db"]</code>) y las peticiones llegan a la vez, cada una en su hilo. Se añadió después de probar el ejecutable en Windows, donde a veces el visor abría una foto en negro u otra foto (apartado 8).</p></dd>
+  <dd><p><code>threading.Lock()</code> crea un cerrojo. Solo un hilo puede tenerlo a la vez; los demás esperan. Se usa con <code>with</code> (apartado 7).</p></dd>
   <dt>33</dt>
-  <dd><p>Un tercer cerrojo, independiente de los otros dos. Protege otra cosa: que no corran dos actualizaciones de fotos a la vez. Se usa de otra manera, sin <code>with</code> (apartado 10).</p></dd>
+  <dd><p>Otro cerrojo, ahora para la conexión a SQLite: hay una sola (<code>state["db"]</code>) y las peticiones llegan a la vez, cada una en su hilo. Se añadió después de probar el ejecutable en Windows, donde a veces el visor abría una foto en negro u otra foto (apartado 8).</p></dd>
   <dt>34</dt>
-  <dd><p><code>threading.Event()</code> es una <strong>señal</strong> entre hilos: una bandera que empieza bajada. Un hilo la levanta con <code>.set()</code>, otro pregunta con <code>.is_set()</code> y se baja con <code>.clear()</code>. Aquí la levanta la petición del botón «Detener» y la consulta el hilo que indexa (apartado 11).</p></dd>
+  <dd><p>Un tercer cerrojo, independiente de los otros dos. Protege otra cosa: que no corran dos actualizaciones de fotos a la vez. Se usa de otra manera, sin <code>with</code> (apartado 10).</p></dd>
   <dt>35</dt>
+  <dd><p><code>threading.Event()</code> es una <strong>señal</strong> entre hilos: una bandera que empieza bajada. Un hilo la levanta con <code>.set()</code>, otro pregunta con <code>.is_set()</code> y se baja con <code>.clear()</code>. Aquí la levanta la petición del botón «Detener» y la consulta el hilo que indexa (apartado 11).</p></dd>
+  <dt>36</dt>
   <dd><p>El estado de la actualización en segundo plano, con todas sus claves desde el principio. Así <code>GET /api/refresh</code> siempre devuelve la misma forma, aunque nunca se haya actualizado nada: <code>None</code> se convierte en <code>null</code> en el JSON. <code>phase</code> dice si va por las fotos o por las caras; <code>stopping</code>, si se ha pedido parar, y <code>computing</code>, qué índice nuevo se está calculando.</p></dd>
 </dl>
 
@@ -112,8 +114,8 @@ def sumar():
 
 <h2>3. El <code>lifespan</code>: un gestor de contexto asíncrono</h2>
 <figure class="code">
-<figcaption>líneas 38–46</figcaption>
-<pre data-start="38" data-hl="38,43"><code>@asynccontextmanager
+<figcaption>líneas 39–47</figcaption>
+<pre data-start="39" data-hl="39,44"><code>@asynccontextmanager
 async def lifespan(app: FastAPI):
     state["db"] = store.connect(DATA_DIR / "photos.db")
     fill_ratios(state["db"], DATA_DIR / "thumbs")  # las fotos indexadas antes de guardar su proporción
@@ -124,18 +126,18 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>38</dt>
+  <dt>39</dt>
   <dd>
     <p>Un <strong>decorador</strong>: <code>@algo</code> encima de una función equivale a escribir, justo después de definirla, <code>lifespan = asynccontextmanager(lifespan)</code>. La función original se sustituye por lo que devuelva el decorador.</p>
     <p><code>asynccontextmanager</code> convierte una función generadora asíncrona en un <strong>gestor de contexto asíncrono</strong>, algo que se usa con <code>async with</code>.</p>
   </dd>
-  <dt>39</dt>
+  <dt>40</dt>
   <dd><p><code>async def</code> + un <code>yield</code> dentro = <strong>generador asíncrono</strong>. FastAPI le pasa la propia app como argumento. No se usa aquí, pero la firma lo exige.</p></dd>
-  <dt>40–42</dt>
+  <dt>41–43</dt>
   <dd><p>Todo lo que va <strong>antes del <code>yield</code></strong> se ejecuta al arrancar: abrir la base de datos (y migrarla si es antigua), completar la proporción de las fotos que aún no la tienen (<code>fill_ratios</code> de <code>indexer.py</code>; la primera vez tarda menos de un segundo y luego no hace nada) y cargar el modelo. El servidor no acepta peticiones hasta que esto termina.</p></dd>
-  <dt>43</dt>
+  <dt>44</dt>
   <dd><p>El <code>yield</code> «pausa» la función mientras el servidor funciona. Lo que fuera <strong>después</strong> se ejecutaría al apagarlo (aquí no hay nada, pero sería el sitio de <code>state["db"].close()</code>).</p></dd>
-  <dt>46</dt>
+  <dt>47</dt>
   <dd><p>Se crea la aplicación pasándole la función como argumento (las funciones son objetos en Python). La variable se llama <code>app</code> porque uvicorn la busca con <code>"photosearch.app:app"</code>: módulo <code>photosearch.app</code>, variable <code>app</code>.</p></dd>
 </dl>
 
@@ -158,8 +160,8 @@ with cronometro():
 <h2>4. Middlewares: comprobar y retocar todas las peticiones</h2>
 <p>Hay tres. Los dos primeros son defensas: impiden que otra página abierta en tu navegador lea tus fotos o use el servidor (en <a href="app.html">la página general</a> se explica el ataque). El tercero evita que el navegador use una versión vieja de la web.</p>
 <figure class="code">
-<figcaption>líneas 46–55</figcaption>
-<pre data-start="46" data-hl="47,53"><code>app = FastAPI(lifespan=lifespan)
+<figcaption>líneas 47–56</figcaption>
+<pre data-start="47" data-hl="48,54"><code>app = FastAPI(lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)  # contra el DNS rebinding
 
 
@@ -171,57 +173,57 @@ async def same_origin(request: Request, call_next):
     return await call_next(request)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>47</dt>
+  <dt>48</dt>
   <dd>
     <p><code>add_middleware</code> recibe <strong>la clase</strong>, no un objeto ya creado, y los argumentos con los que FastAPI la creará: <code>TrustedHostMiddleware(app, allowed_hosts=LOCAL_HOSTS)</code>. Lo hace así porque cada middleware tiene que envolver al siguiente, y es FastAPI quien decide el orden al arrancar.</p>
     <p>El middleware lee la cabecera <code>Host</code> (por ejemplo, <code>127.0.0.1:8001</code>), le quita el puerto y, si el nombre no está en la lista, responde <code>400 Invalid host header</code> sin llegar a ningún endpoint ni fichero estático.</p>
   </dd>
-  <dt>50–51</dt>
+  <dt>51–52</dt>
   <dd><p>Un middleware escrito a mano, con la misma forma que <code>no_cache</code> (más abajo): recibe la petición y <code>call_next</code>.</p></dd>
-  <dt>52</dt>
-  <dd><p><code>request.headers</code> es como un diccionario, pero sin distinguir mayúsculas: <code>"origin"</code> encuentra la cabecera <code>Origin</code>. <code>.get()</code> devuelve <code>None</code> si no viene, como en <code>curl</code>.</p></dd>
   <dt>53</dt>
+  <dd><p><code>request.headers</code> es como un diccionario, pero sin distinguir mayúsculas: <code>"origin"</code> encuentra la cabecera <code>Origin</code>. <code>.get()</code> devuelve <code>None</code> si no viene, como en <code>curl</code>.</p></dd>
+  <dt>54</dt>
   <dd>
     <p>Tres condiciones con <code>and</code>, que Python evalúa de izquierda a derecha y <strong>deja de evaluar</strong> en cuanto una es falsa. Si <code>origin</code> es <code>None</code>, nunca se llega a <code>urlsplit(None)</code>, que fallaría.</p>
     <p><code>urlsplit("http://127.0.0.1:8001")</code> devuelve una tupla con nombre; su campo <code>.netloc</code> es <code>"127.0.0.1:8001"</code>, con la misma forma que la cabecera <code>Host</code>. Si se compara con <code>!=</code> y no coinciden, la petición viene de otra web (u otro puerto). Un <code>Origin: null</code>, el que envían las páginas aisladas, da <code>netloc</code> vacío y también se rechaza.</p>
   </dd>
-  <dt>54</dt>
-  <dd><p>Devolver una respuesta <strong>sin llamar a <code>call_next</code></strong> corta la petición: el endpoint no llega a ejecutarse. El 403 significa «te he entendido, pero no te dejo».</p></dd>
   <dt>55</dt>
+  <dd><p>Devolver una respuesta <strong>sin llamar a <code>call_next</code></strong> corta la petición: el endpoint no llega a ejecutarse. El 403 significa «te he entendido, pero no te dejo».</p></dd>
+  <dt>56</dt>
   <dd><p>Si todo está bien, la petición sigue su camino. <code>return await</code>: hay que devolver la respuesta que da el resto de la aplicación; sin <code>return</code>, la función devolvería <code>None</code> y el servidor daría error.</p></dd>
 </dl>
 
 <figure class="code">
-<figcaption>líneas 58–62</figcaption>
-<pre data-start="58"><code>@app.middleware("http")
+<figcaption>líneas 59–63</figcaption>
+<pre data-start="59"><code>@app.middleware("http")
 async def no_cache(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-cache"  # el navegador pregunta siempre si hay una versión nueva
     return response</code></pre>
 </figure>
 <dl class="lines">
-  <dt>58</dt>
-  <dd><p><code>@app.middleware("http")</code> registra la función para que se ejecute en <strong>todas</strong> las peticiones HTTP, también las de ficheros estáticos montados con <code>app.mount</code>. Es otro decorador con argumentos, como <code>@app.get("/ruta")</code>.</p></dd>
   <dt>59</dt>
-  <dd><p>Tiene que ser <code>async def</code>. Recibe la petición (<code>Request</code>, importada en la línea 12) y <code>call_next</code>, una función que pasa la petición al resto de la aplicación y devuelve su respuesta.</p></dd>
+  <dd><p><code>@app.middleware("http")</code> registra la función para que se ejecute en <strong>todas</strong> las peticiones HTTP, también las de ficheros estáticos montados con <code>app.mount</code>. Es otro decorador con argumentos, como <code>@app.get("/ruta")</code>.</p></dd>
   <dt>60</dt>
-  <dd><p><code>await call_next(request)</code>: aquí FastAPI busca la ruta, ejecuta el endpoint y construye la respuesta. Lo que va antes de esta línea se ejecuta antes que el endpoint, y lo que va después, cuando la respuesta ya existe.</p></dd>
+  <dd><p>Tiene que ser <code>async def</code>. Recibe la petición (<code>Request</code>, importada en la línea 13) y <code>call_next</code>, una función que pasa la petición al resto de la aplicación y devuelve su respuesta.</p></dd>
   <dt>61</dt>
+  <dd><p><code>await call_next(request)</code>: aquí FastAPI busca la ruta, ejecuta el endpoint y construye la respuesta. Lo que va antes de esta línea se ejecuta antes que el endpoint, y lo que va después, cuando la respuesta ya existe.</p></dd>
+  <dt>62</dt>
   <dd><p><code>response.headers</code> funciona como un diccionario. <code>Cache-Control: no-cache</code> obliga al navegador a preguntar siempre si el fichero ha cambiado antes de usar su copia. Si no ha cambiado, el servidor responde 304 sin reenviarlo. Así, un cambio en <code>app.js</code> se ve al recargar la página, sin tener que vaciar la caché.</p></dd>
 </dl>
 
 <h2>5. Comprobar los tokens: una función que valida y devuelve</h2>
 <figure class="code">
-<figcaption>líneas 65–68</figcaption>
-<pre data-start="65"><code>def check_tokens(tokens: int) -&gt; int:
+<figcaption>líneas 66–69</figcaption>
+<pre data-start="66"><code>def check_tokens(tokens: int) -&gt; int:
     if tokens not in TOKEN_OPTIONS:
         raise HTTPException(400, f"El modelo solo admite {', '.join(map(str, TOKEN_OPTIONS))} tokens por imagen")
     return tokens</code></pre>
 </figure>
 <dl class="lines">
-  <dt>66</dt>
-  <dd><p><code>in</code> con una tupla recorre sus elementos y compara con <code>==</code>. Con cinco elementos es instantáneo; para miles, un <code>set</code> sería mejor, porque busca sin recorrer.</p></dd>
   <dt>67</dt>
+  <dd><p><code>in</code> con una tupla recorre sus elementos y compara con <code>==</code>. Con cinco elementos es instantáneo; para miles, un <code>set</code> sería mejor, porque busca sin recorrer.</p></dd>
+  <dt>68</dt>
   <dd>
     <p>El mensaje se construye a partir de la propia tupla, así nunca se queda desfasado. Por partes, de dentro afuera:</p>
     <ul>
@@ -230,55 +232,83 @@ async def no_cache(request: Request, call_next):
       <li>Dentro de la f-string van comillas simples (<code>', '</code>) porque la f-string usa dobles. Desde Python 3.12 podrían repetirse las dobles, pero así funciona también en 3.11, el mínimo del proyecto.</li>
     </ul>
   </dd>
-  <dt>68</dt>
-  <dd><p>Devuelve el mismo valor que recibe. Parece inútil, pero permite comprobar y usar a la vez dentro de una expresión: <code>store.search(…, tokens=check_tokens(tokens))</code> en la línea 81. Si el número no vale, la excepción sale antes de que <code>search</code> llegue a ejecutarse, porque Python evalúa los argumentos antes de llamar a la función.</p></dd>
+  <dt>69</dt>
+  <dd><p>Devuelve el mismo valor que recibe. Parece inútil, pero permite comprobar y usar a la vez dentro de una expresión: <code>store.search(…, tokens=check_tokens(tokens))</code> en la línea 90. Si el número no vale, la excepción sale antes de que <code>search</code> llegue a ejecutarse, porque Python evalúa los argumentos antes de llamar a la función.</p></dd>
 </dl>
 
-<h2>6. Una función auxiliar que modifica sus argumentos</h2>
+<h2>6. Funciones auxiliares: una que modifica sus argumentos y el filtro por personas</h2>
 <figure class="code">
-<figcaption>líneas 71–74</figcaption>
-<pre data-start="71"><code>def respond(results: list[dict], start: float) -&gt; dict:
+<figcaption>líneas 72–75</figcaption>
+<pre data-start="72"><code>def respond(results: list[dict], start: float) -&gt; dict:
     for result in results:
         result["thumb"] = f"/thumbs/{result['id']}.jpg"
     return {"results": results, "ms": round((time.perf_counter() - start) * 1000)}</code></pre>
 </figure>
 <dl class="lines">
-  <dt>72–73</dt>
+  <dt>73–74</dt>
   <dd><p>El bucle <strong>modifica los diccionarios recibidos</strong>, no copias. En Python los argumentos se pasan por referencia al objeto: <code>result</code> es el mismo diccionario que está en la lista de quien llama. Aquí no importa porque esos diccionarios se crearon solo para esta respuesta, pero es algo a tener en cuenta (un efecto secundario).</p></dd>
-  <dt>74</dt>
+  <dt>75</dt>
   <dd><p><code>round(x)</code> sin segundo argumento devuelve un <code>int</code>. Ojo: Python redondea al par en los empates (<code>round(2.5) == 2</code>), el llamado «redondeo del banquero». Para milisegundos da igual.</p></dd>
 </dl>
 
+<figure class="code">
+<figcaption>líneas 78–83</figcaption>
+<pre data-start="78"><code>Together = Annotated[list[int], Query()]  # ?person=3&amp;person=5: solo las fotos en las que salen todas
+
+
+def among(together: list[int]) -&gt; list[int] | None:
+    """Las fotos entre las que se busca: None, todas. Hay que llamarla con db_lock cogido."""
+    return people.photos_with(state["db"], together) if together else None</code></pre>
+</figure>
+<dl class="lines">
+  <dt>78</dt>
+  <dd>
+    <p>Un <strong>alias de tipo</strong>: una variable cuyo valor es un tipo. Después se escribe <code>person: Together</code> en cuatro funciones en vez de repetir lo de la derecha.</p>
+    <p><code>Annotated[T, extra]</code> es el tipo <code>T</code> con información añadida que Python no usa pero otros pueden leer. Para Python, <code>Together</code> es <code>list[int]</code>; FastAPI ve además <code>Query()</code> y sabe que la lista viene de la URL, con el parámetro repetido (<code>?person=3&amp;person=5</code> → <code>[3, 5]</code>). Sin <code>Query()</code>, una lista se buscaría en el cuerpo JSON de la petición. Si un valor no es un número (<code>?person=x</code>), responde 422 sin llegar a la función.</p>
+  </dd>
+  <dt>81–83</dt>
+  <dd>
+    <p>Una función de una línea con una <strong>expresión condicional</strong>. Una lista vacía es «falsa», así que <code>if together</code> se lee «si se ha elegido a alguien». El resultado distingue tres casos que <code>store.search()</code> trata distinto: <code>None</code> (sin filtro), <code>[]</code> (personas que no salen juntas en ninguna foto: ningún resultado) y una lista de fotos.</p>
+    <p>El docstring avisa de una condición que el código no comprueba: hay que llamarla con <code>db_lock</code> cogido. Por eso se escribe como argumento dentro de la llamada a <code>store.search()</code>, que ya está dentro del <code>with db_lock:</code>.</p>
+  </dd>
+</dl>
+
+<div class="box py">
+  <span class="label">Python en detalle · <code>person: Together = []</code>, ¿una lista como valor por defecto?</span>
+  <p>En Python normal es una trampa conocida: el <code>[]</code> se crea <em>una vez</em>, al definir la función, y todas las llamadas comparten esa misma lista. Si alguna la modificara (<code>person.append(…)</code>), la siguiente llamada la recibiría ya cambiada. Aquí no pasa nada por dos razones: el código nunca modifica <code>person</code>, solo la lee, y FastAPI crea una lista nueva con los valores de la URL en cada petición. Aun así, si algún día hubiera que añadirle algo, habría que copiarla antes (<code>list(person)</code>).</p>
+</div>
+
 <h2>7. Endpoints: decoradores, parámetros y el cerrojo</h2>
 <figure class="code">
-<figcaption>líneas 77–84</figcaption>
-<pre data-start="77" data-hl="77,78,80"><code>@app.get("/api/search")
-def search(q: str, k: int = 30, tokens: int = VISION_TOKENS) -&gt; dict:
+<figcaption>líneas 86–93</figcaption>
+<pre data-start="86" data-hl="86,87,89"><code>@app.get("/api/search")
+def search(q: str, k: int = 30, tokens: int = VISION_TOKENS, person: Together = []) -&gt; dict:
     start = time.perf_counter()
     with model_lock:
         vector = state["embedder"].embed_query(q)  # el texto no usa tokens de imagen: vale para cualquier índice
     with db_lock:
-        results = store.search(state["db"], vector, k, tokens=check_tokens(tokens))
+        results = store.search(state["db"], vector, k, tokens=check_tokens(tokens), among=among(person))
     return respond(results, start)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>77</dt>
+  <dt>86</dt>
   <dd>
     <p><code>@app.get("/api/search")</code> es un <strong>decorador con argumentos</strong>. <code>app.get("/api/search")</code> devuelve un decorador, que a su vez recibe la función y la registra como manejador de <code>GET /api/search</code>. Equivale a:</p>
     <figure class="code"><pre><code>def search(q: str, k: int = 30, tokens: int = VISION_TOKENS) -&gt; dict: ...
 search = app.get("/api/search")(search)</code></pre></figure>
   </dd>
-  <dt>78</dt>
+  <dt>87</dt>
   <dd>
     <p>Aquí las anotaciones de tipo sí tienen efecto en tiempo de ejecución. FastAPI <strong>inspecciona la firma</strong> de la función (con el módulo <code>inspect</code>) y deduce:</p>
     <ul>
       <li><code>q: str</code> sin valor por defecto → parámetro de consulta <strong>obligatorio</strong> (<code>?q=…</code>).</li>
       <li><code>k: int = 30</code> → parámetro opcional que se convierte a entero. <code>?k=abc</code> responde con un error 422 automáticamente.</li>
-      <li><code>tokens: int = VISION_TOKENS</code> → otro opcional, que vale 70 si no viene. FastAPI comprueba que sea un entero (422 si no), pero no que sea uno de los cinco que admite el modelo: eso lo hace <code>check_tokens</code> en la línea 83 (400).</li>
+      <li><code>person: Together = []</code> → una lista que se lee de la URL repitiendo el parámetro (apartado 6); vacía si no viene.</li>
+      <li><code>tokens: int = VISION_TOKENS</code> → otro opcional, que vale 70 si no viene. FastAPI comprueba que sea un entero (422 si no), pero no que sea uno de los cinco que admite el modelo: eso lo hace <code>check_tokens</code> en la línea 92 (400).</li>
     </ul>
     <p>Es una de las ideas clave de FastAPI: escribir funciones de Python normales y que el framework haga la validación a partir de los tipos.</p>
   </dd>
-  <dt>80–81</dt>
+  <dt>89–90</dt>
   <dd>
     <p><code>with model_lock:</code> adquiere el cerrojo al entrar y lo libera al salir, <strong>incluso si hay una excepción</strong>. Es equivalente a esto, pero sin poder olvidarse del <code>release</code>:</p>
     <figure class="code"><pre><code>model_lock.acquire()
@@ -288,7 +318,7 @@ finally:
     model_lock.release()</code></pre></figure>
     <p>Una variable asignada dentro de un <code>with</code> (<code>vector</code>) sigue existiendo después del bloque: en Python, <code>with</code>, <code>if</code> y <code>for</code> no crean un ámbito nuevo.</p>
   </dd>
-  <dt>82–83</dt>
+  <dt>91–92</dt>
   <dd><p>El mismo patrón con el otro cerrojo: <code>with db_lock:</code> mientras se usa la base de datos, y nada más. Son dos cerrojos y no uno porque protegen cosas distintas: mientras una búsqueda calcula su vector con el modelo, otra petición puede estar leyendo la base de datos. El resultado se guarda en <code>results</code> y se llama a <code>respond</code> fuera del bloque, para soltar el cerrojo cuanto antes.</p>
   <p>Aquí también se comprueban los tokens, <em>después</em> de calcular el vector. Con un número que no vale se habrá gastado una llamada al modelo (unos milisegundos) antes del 400. No pasa nada, porque la web nunca envía uno malo; en <code>search_by_image</code> sí se comprueba lo primero, porque allí lo caro es leer y preparar la foto.</p></dd>
 </dl>
@@ -304,36 +334,36 @@ finally:
 </div>
 
 <figure class="code">
-<figcaption>líneas 87–95</figcaption>
-<pre data-start="87" data-hl="88,90,91"><code>@app.get("/api/similar/{photo_id}")
-def similar(photo_id: int, k: int = 30, tokens: int = VISION_TOKENS) -&gt; dict:
+<figcaption>líneas 96–104</figcaption>
+<pre data-start="96" data-hl="97,99,100"><code>@app.get("/api/similar/{photo_id}")
+def similar(photo_id: int, k: int = 30, tokens: int = VISION_TOKENS, person: Together = []) -&gt; dict:
     start = time.perf_counter()
     with db_lock:
         vector = store.get_vector(state["db"], photo_id, check_tokens(tokens))  # ya está guardado: no hace falta el modelo
         if vector is None:
             raise HTTPException(404, "Foto no encontrada en este índice")
-        results = store.search(state["db"], vector, k, exclude=photo_id, tokens=tokens)
+        results = store.search(state["db"], vector, k, exclude=photo_id, tokens=tokens, among=among(person))
     return respond(results, start)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>87–88</dt>
+  <dt>96–97</dt>
   <dd><p><code>{photo_id}</code> en la ruta y un parámetro con el mismo nombre en la función: FastAPI los enlaza. Como está anotado <code>int</code>, <code>/api/similar/abc</code> da error 422 sin llegar a la función. <code>k</code> y <code>tokens</code>, que no están en la ruta, se leen de la consulta (<code>?tokens=140</code>).</p></dd>
-  <dt>90</dt>
+  <dt>99</dt>
   <dd><p>Aquí todo el cuerpo va dentro de <code>with db_lock:</code>, porque las dos consultas (leer el vector y buscar) usan la base de datos.</p></dd>
-  <dt>91</dt>
+  <dt>100</dt>
   <dd><p>Aquí <code>check_tokens</code> va dentro de la llamada a <code>get_vector</code>, como en la búsqueda por texto. <code>get_vector</code> devuelve <code>None</code> tanto si la foto no existe como si ese índice no está calculado: para quien llama, en los dos casos «no hay vector».</p></dd>
-  <dt>92</dt>
+  <dt>101</dt>
   <dd><p><code>is None</code> y no <code>== None</code>. Con un array de numpy es <strong>obligatorio</strong>: <code>array == None</code> compara elemento a elemento y devuelve otro array, y <code>if array_de_booleanos:</code> lanza <code>ValueError: The truth value of an array … is ambiguous</code>. <code>is</code> compara identidad y siempre devuelve un único <code>bool</code>.</p></dd>
-  <dt>93</dt>
+  <dt>102</dt>
   <dd><p><code>raise</code> lanza una excepción que interrumpe la función. Al salir así del <code>with</code>, el cerrojo se suelta igualmente. FastAPI captura las <code>HTTPException</code> y las convierte en una respuesta con ese código de estado y un JSON <code>{"detail": "Foto no encontrada en este índice"}</code>. Usar excepciones para los errores evita tener que devolver «a veces un diccionario, a veces un error».</p></dd>
-  <dt>94</dt>
-  <dd><p><code>exclude=photo_id</code> y <code>tokens=tokens</code> se pasan por nombre: más legible que argumentos posicionales. <code>tokens=tokens</code> parece redundante, pero no lo es: a la izquierda está el nombre del parámetro de <code>store.search</code> y a la derecha, la variable local. Aquí ya no hace falta <code>check_tokens</code>: se comprobó en la línea 91.</p></dd>
+  <dt>103</dt>
+  <dd><p><code>exclude=photo_id</code> y <code>tokens=tokens</code> se pasan por nombre: más legible que argumentos posicionales. <code>tokens=tokens</code> parece redundante, pero no lo es: a la izquierda está el nombre del parámetro de <code>store.search</code> y a la derecha, la variable local. Aquí ya no hace falta <code>check_tokens</code>: se comprobó en la línea 100.</p></dd>
 </dl>
 
 <figure class="code">
-<figcaption>líneas 98–113</figcaption>
-<pre data-start="98" data-hl="101,106,110"><code>@app.post("/api/search-by-image")
-def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS) -&gt; dict:
+<figcaption>líneas 107–122</figcaption>
+<pre data-start="107" data-hl="110,115,119"><code>@app.post("/api/search-by-image")
+def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS, person: Together = []) -&gt; dict:
     start = time.perf_counter()
     check_tokens(tokens)
     data = file.file.read(MAX_UPLOAD + 1)  # un byte de más basta para saber si se pasa
@@ -346,37 +376,37 @@ def search_by_image(file: UploadFile, k: int = 30, tokens: int = VISION_TOKENS) 
     with model_lock:
         vector = state["embedder"].embed_images([image], tokens)[0]  # con los mismos tokens que el índice
     with db_lock:
-        results = store.search(state["db"], vector, k, tokens=tokens)
+        results = store.search(state["db"], vector, k, tokens=tokens, among=among(person))
     return respond(results, start)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>99</dt>
+  <dt>108</dt>
   <dd><p>Al ver el tipo <code>UploadFile</code>, FastAPI sabe que <code>file</code> viene del cuerpo de la petición como fichero de un formulario <code>multipart</code>. El nombre del parámetro debe coincidir con el campo que envía el navegador (<code>body.append("file", …)</code> en <code>app.js</code>). Los otros dos siguen llegando por la URL: <code>/api/search-by-image?tokens=140</code>.</p></dd>
-  <dt>101</dt>
+  <dt>110</dt>
   <dd><p>Una llamada <strong>solo por su efecto</strong>: lo que devuelve se descarta. Se comprueba lo primero, antes de leer hasta 50 MB y preparar la imagen, para no gastar ese trabajo en una petición que va a fallar.</p></dd>
-  <dt>102</dt>
+  <dt>111</dt>
   <dd><p><code>file.file</code> es el fichero temporal real que hay dentro del <code>UploadFile</code>. <code>.read(n)</code> lee <strong>como mucho</strong> <code>n</code> bytes y los devuelve como <code>bytes</code>; <code>.read()</code> sin argumento lo leería entero, ocupe lo que ocupe.</p></dd>
-  <dt>103–104</dt>
+  <dt>112–113</dt>
   <dd><p>Si ha llegado el byte de más, el fichero pasa de 50 MB: se corta con un <strong>413</strong> antes de gastar memoria y tiempo en descodificarlo.</p></dd>
-  <dt>105–108</dt>
+  <dt>114–117</dt>
   <dd>
     <p><code>try</code>/<code>except</code>: si algo dentro del <code>try</code> lanza una excepción, Python salta al <code>except</code>. Aquí la excepción de Pillow (fichero dañado, formato desconocido, imagen gigantesca…) se <strong>traduce</strong> en una <code>HTTPException</code> con un mensaje para la persona, y la web lo enseña.</p>
     <p>Se captura <code>Exception</code> en general porque Pillow lanza errores de tipos muy distintos según el formato, como en <code>index_folder()</code>. Solo rodea a <code>load_photo</code>: un fallo del modelo o de la base de datos no es culpa del fichero y debe seguir siendo un 500.</p>
-    <p>En la línea 106, <code>io.BytesIO(data)</code> envuelve los bytes en un objeto con la interfaz de un fichero (<code>read</code>, <code>seek</code>…), que es lo que espera <code>Image.open</code>, e <code>image, _ = …</code> desempaqueta la tupla e ignora la fecha. El segundo argumento, <code>tokens</code>, le dice a <code>load_photo</code> a qué tamaño puede reducir la foto al descodificarla sin quitarle detalle al modelo (con 1120 tokens necesita unos 1.600 px; con 70, 1.024).</p>
+    <p>En la línea 115, <code>io.BytesIO(data)</code> envuelve los bytes en un objeto con la interfaz de un fichero (<code>read</code>, <code>seek</code>…), que es lo que espera <code>Image.open</code>, e <code>image, _ = …</code> desempaqueta la tupla e ignora la fecha. El segundo argumento, <code>tokens</code>, le dice a <code>load_photo</code> a qué tamaño puede reducir la foto al descodificarla sin quitarle detalle al modelo (con 1120 tokens necesita unos 1.600 px; con 70, 1.024).</p>
   </dd>
-  <dt>110</dt>
+  <dt>119</dt>
   <dd><p><code>embed_images([image], tokens)[0]</code>: se crea una lista de un elemento porque el método trabaja con listas, y con <code>[0]</code> se toma la primera (y única) fila de la matriz resultante. Los <code>tokens</code> son los del índice en el que se va a buscar en la línea siguiente: la consulta se procesa igual que las fotos guardadas.</p></dd>
-  <dt>111–113</dt>
+  <dt>120–122</dt>
   <dd><p>Como en la búsqueda por texto: primero el modelo con su cerrojo, después la base de datos con el suyo, y <code>respond</code> fuera de los dos.</p></dd>
 </dl>
 
 <h2>8. Fotos, índices, carpetas y ficheros</h2>
 <figure class="code">
-<figcaption>líneas 116–125</figcaption>
-<pre data-start="116" data-hl="118-124"><code>@app.get("/api/photos")
-def latest(limit: int = 60, offset: int = 0, folder: str | None = None, person: int | None = None) -&gt; dict:
+<figcaption>líneas 125–134</figcaption>
+<pre data-start="125" data-hl="127-133"><code>@app.get("/api/photos")
+def latest(limit: int = 60, offset: int = 0, folder: str | None = None, person: Together = []) -&gt; dict:
     with db_lock:
-        if person is not None:  # todas las de una persona
+        if person:  # todas las de una persona, o en las que salen varias juntas
             return respond(people.person_photos(state["db"], person), time.perf_counter())
         if folder is not None:  # las de una carpeta del árbol, en vez de las más recientes
             return respond(store.folder_photos(state["db"], folder), time.perf_counter())
@@ -385,22 +415,24 @@ def latest(limit: int = 60, offset: int = 0, folder: str | None = None, person: 
     return page</code></pre>
 </figure>
 <dl class="lines">
-  <dt>117</dt>
+  <dt>126</dt>
   <dd><p>Un parámetro opcional con tipo <code>str | None</code> y valor por defecto <code>None</code>. FastAPI lo toma de la URL (<code>?folder=fotos/viajes</code>) y, si no viene, lo deja en <code>None</code>. Además descodifica la URL por ti: <code>fotos%2Fmis%20viajes</code> llega como <code>"fotos/mis viajes"</code>. <code>limit</code> y <code>offset</code> son enteros con valor por defecto, y FastAPI los convierte desde la URL: <code>?offset=abc</code> respondería 422 sin llegar a la función.</p></dd>
-  <dt>118</dt>
-  <dd><p>Las tres consultas van dentro de <code>with db_lock:</code>. El <code>return</code> de la línea 122 sale de la función desde dentro del bloque: el <code>with</code> suelta el cerrojo también en ese caso, igual que con una excepción.</p></dd>
-  <dt>121–122</dt>
+  <dt>127</dt>
+  <dd><p>Las consultas van dentro de <code>with db_lock:</code>. El <code>return</code> de la línea 129 sale de la función desde dentro del bloque: el <code>with</code> suelta el cerrojo también en ese caso, igual que con una excepción.</p></dd>
+  <dt>128–129</dt>
+  <dd><p>Primero las personas: <code>if person:</code> es cierto si la lista no está vacía. Aquí sí vale la forma corta, porque una lista vacía y «no viene» significan lo mismo: no se ha elegido a nadie.</p></dd>
+  <dt>130–131</dt>
   <dd>
-    <p>Un retorno temprano: si se ha pedido una carpeta, se responde con sus fotos y la función termina ahí. Se compara con <code>is not None</code> y no con <code>if folder:</code> a propósito: una cadena vacía (<code>?folder=</code>) es «falsa», y con <code>if folder:</code> devolvería las recientes en vez de una lista vacía. Con <code>is not None</code> solo se distingue «viene» de «no viene».</p>
+    <p>Otro retorno temprano: si se ha pedido una carpeta, se responde con sus fotos y la función termina ahí. Se compara con <code>is not None</code> y no con <code>if folder:</code> a propósito: una cadena vacía (<code>?folder=</code>) es «falsa», y con <code>if folder:</code> devolvería las recientes en vez de una lista vacía. Con <code>is not None</code> solo se distingue «viene» de «no viene».</p>
     <p>Truco: como no hay nada que medir, se pasa como inicio a <code>respond</code> «ahora mismo» (<code>time.perf_counter()</code>). El tiempo resultante es ~0 ms. Así la respuesta mantiene la misma forma que las demás y <code>respond</code> se reutiliza.</p>
   </dd>
-  <dt>123–124</dt>
+  <dt>132–133</dt>
   <dd><p><code>respond</code> devuelve un diccionario normal, así que se le puede añadir una clave más antes de devolverlo: <code>page["total"]</code>. Solo la llevan las recientes, que llegan por páginas; en JavaScript, la respuesta de una carpeta no tendrá <code>total</code> y valdrá <code>undefined</code>.</p></dd>
 </dl>
 
 <figure class="code">
-<figcaption>líneas 128–140</figcaption>
-<pre data-start="128"><code>@app.get("/api/tokens")
+<figcaption>líneas 137–149</figcaption>
+<pre data-start="137"><code>@app.get("/api/tokens")
 def tokens_info() -&gt; dict:
     """Cada número de tokens: si su índice está calculado, cuántas fotos tiene y a qué velocidad se calculó."""
     embedder = state["embedder"]
@@ -415,70 +447,70 @@ def tokens_info() -&gt; dict:
     }</code></pre>
 </figure>
 <dl class="lines">
-  <dt>130</dt>
+  <dt>139</dt>
   <dd><p>Un docstring en un endpoint tiene premio: FastAPI lo usa como descripción en la documentación automática de <code>/docs</code>. Pasa lo mismo con los de <code>refresh</code> y <code>refresh_stop</code>.</p></dd>
-  <dt>131</dt>
+  <dt>140</dt>
   <dd><p>Una variable local que da un nombre corto a <code>state["embedder"]</code>, porque se usa tres veces. No copia el modelo: es otro nombre para el mismo objeto.</p></dd>
-  <dt>132–133</dt>
+  <dt>141–142</dt>
   <dd><p><code>options, total = a, b</code> es una <strong>asignación múltiple</strong>: a la derecha se forma una tupla de dos valores y a la izquierda se desempaqueta. Así las dos consultas quedan dentro del <code>with db_lock:</code> y el diccionario se monta fuera.</p></dd>
-  <dt>134–140</dt>
+  <dt>143–149</dt>
   <dd>
-    <p>Un diccionario literal repartido en varias líneas. Dentro de <code>{</code>…<code>}</code> Python permite saltar de línea sin <code>\</code>, y la coma después del último elemento (línea 139) es válida: así, añadir una clave más solo cambia una línea en <code>git diff</code>.</p>
+    <p>Un diccionario literal repartido en varias líneas. Dentro de <code>{</code>…<code>}</code> Python permite saltar de línea sin <code>\</code>, y la coma después del último elemento (línea 148) es válida: así, añadir una clave más solo cambia una línea en <code>git diff</code>.</p>
     <p><code>token_stats()</code> recibe el dispositivo porque la velocidad se guarda por dispositivo: la de la tarjeta gráfica no sirve para estimar cuánto tardará en el procesador. FastAPI convierte la lista de diccionarios a JSON tal cual.</p>
   </dd>
 </dl>
 
 <figure class="code">
-<figcaption>líneas 143–146</figcaption>
-<pre data-start="143"><code>@app.get("/api/folders")
+<figcaption>líneas 152–155</figcaption>
+<pre data-start="152"><code>@app.get("/api/folders")
 def folders() -&gt; dict:
     with db_lock:
         return store.folder_tree(state["db"], relative_path(PHOTOS_DIR))</code></pre>
 </figure>
 <dl class="lines">
-  <dt>143–146</dt>
+  <dt>152–155</dt>
   <dd><p>Un endpoint que devuelve un diccionario anidado, otra vez con la consulta dentro de <code>with db_lock:</code>. FastAPI lo convierte a JSON de forma recursiva, con listas y diccionarios dentro de otros, sin que tengas que hacer nada. <code>relative_path(PHOTOS_DIR)</code> convierte <code>Path("fotos")</code> en el texto <code>"fotos"</code>, con la misma forma que las rutas guardadas, que es lo que <code>folder_tree</code> necesita para compararlas.</p></dd>
 </dl>
 
 <figure class="code">
-<figcaption>líneas 149–161</figcaption>
-<pre data-start="149"><code>@app.get("/api/photos/{photo_id}/original")
+<figcaption>líneas 158–170</figcaption>
+<pre data-start="158"><code>@app.get("/api/photos/{photo_id}/original")
 def original(photo_id: int) -&gt; Response:
     with db_lock:
         photo = store.get_photo(state["db"], photo_id)  # sin el candado, a veces llegaba otra foto o ninguna
     if photo is None:
         raise HTTPException(404, "Foto no encontrada")
     path = Path(photo["path"])
-    if path.suffix.lower() != ".heic":
+    if path.suffix.lower() not in {".heic", ".tif", ".tiff"}:
         return FileResponse(path)
-    image, _ = load_photo(path)  # los navegadores no muestran HEIC: la servimos como JPEG
+    image, _ = load_photo(path)  # los navegadores no muestran HEIC ni TIFF: la servimos como JPEG
     buffer = io.BytesIO()
     image.save(buffer, "JPEG", quality=90)
     return Response(buffer.getvalue(), media_type="image/jpeg")</code></pre>
 </figure>
 <dl class="lines">
-  <dt>150</dt>
+  <dt>159</dt>
   <dd><p><code>-&gt; Response</code>: cuando una función devuelve un objeto <code>Response</code> (o una subclase como <code>FileResponse</code>), FastAPI lo envía tal cual, sin convertirlo a JSON.</p></dd>
-  <dt>151–152</dt>
+  <dt>160–161</dt>
   <dd>
     <p>Aquí se notaba el fallo que arregló <code>db_lock</code>. Al abrir una foto en el visor, la web pide su original y, a la vez, precarga la anterior y la siguiente: tres peticiones casi simultáneas, cada una en un hilo, y las tres usaban la misma conexión. A veces <code>sqlite3</code> lanzaba <code>InterfaceError: bad parameter or other API misuse</code> (error 500: foto en negro) y a veces una consulta se quedaba con la fila de otra (se abría otra foto). Con una tarjeta gráfica rápida casi no se veía; con el ejecutable de Windows, sí.</p>
     <p>Solo la consulta va dentro del cerrojo. Enviar el fichero o convertir un HEIC a JPEG no toca la base de datos, así que se hace fuera: así una foto grande no hace esperar a las demás peticiones.</p>
   </dd>
-  <dt>156–157</dt>
-  <dd><p>Otro retorno temprano: el caso normal (no HEIC) se resuelve en una línea. <code>FileResponse</code> lee el fichero del disco en trozos y deduce el tipo MIME por la extensión.</p></dd>
-  <dt>158</dt>
-  <dd><p><code>load_photo(path)</code> sin tokens usa el valor por defecto, 70. Da igual: la reducción al descodificar solo funciona con JPEG, y aquí la foto es HEIC, así que se abre entera.</p></dd>
-  <dt>159–161</dt>
+  <dt>165–166</dt>
+  <dd><p>Otro retorno temprano: el caso normal se resuelve en una línea. <code>not in</code> con un conjunto literal: si la extensión no es ninguna de las que los navegadores no saben mostrar (HEIC y TIFF), el fichero va tal cual. <code>FileResponse</code> lee el fichero del disco en trozos y deduce el tipo MIME por la extensión.</p></dd>
+  <dt>167</dt>
+  <dd><p><code>load_photo(path)</code> sin tokens usa el valor por defecto, 70. Da igual: la reducción al descodificar solo funciona con JPEG, y aquí la foto es HEIC o TIFF, así que se abre entera. De un TIFF con varias páginas (un documento escaneado), Pillow abre la primera.</p></dd>
+  <dt>168–170</dt>
   <dd>
-    <p>El camino contrario a la línea 106: allí se <em>leía</em> de un <code>BytesIO</code> lleno; aquí se crea uno <strong>vacío</strong>, Pillow escribe el JPEG en él como si fuera un fichero, y <code>getvalue()</code> devuelve los bytes completos. Nunca se toca el disco.</p>
+    <p>El camino contrario a la línea 115: allí se <em>leía</em> de un <code>BytesIO</code> lleno; aquí se crea uno <strong>vacío</strong>, Pillow escribe el JPEG en él como si fuera un fichero, y <code>getvalue()</code> devuelve los bytes completos. Nunca se toca el disco.</p>
     <p>Hay que indicar el formato (<code>"JPEG"</code>) porque un <code>BytesIO</code> no tiene extensión de la que deducirlo.</p>
   </dd>
 </dl>
 
 <h2>9. Las personas: modelos de Pydantic y una función que recibe funciones</h2>
 <figure class="code">
-<figcaption>líneas 164–301</figcaption>
-<pre data-start="164"><code>class FaceList(BaseModel):
+<figcaption>líneas 173–316</figcaption>
+<pre data-start="173"><code>class FaceList(BaseModel):
     """Lo que envía la web al poner nombres: las caras y, según la acción, un nombre o una persona."""
 
     faces: list[int]
@@ -515,6 +547,12 @@ def change(action: Callable, *args) -&gt; dict:
 def people_list() -&gt; dict:
     with db_lock:
         return {"people": people.list_people(state["db"]), "faces": store.count_faces(state["db"])}
+
+
+@app.get("/api/people/together")
+def people_together(person: Together) -&gt; dict:
+    with db_lock:
+        return {"people": people.companions(state["db"], person)}
 
 
 @app.get("/api/people/groups")
@@ -618,30 +656,32 @@ def face_crop(face_id: int) -&gt; FileResponse:
     return FileResponse(target)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>164</dt>
+  <dt>173</dt>
   <dd><p>Heredar de <code>BaseModel</code> convierte las anotaciones en comprobaciones. Las que tienen un valor por defecto son opcionales.</p></dd>
-  <dt>169</dt>
-  <dd><p>En una función normal, una lista como valor por defecto sería peligrosa. Pydantic hace una copia para cada objeto, así que aquí no lo es.</p></dd>
   <dt>178</dt>
+  <dd><p>En una función normal, una lista como valor por defecto sería peligrosa. Pydantic hace una copia para cada objeto, así que aquí no lo es.</p></dd>
+  <dt>187</dt>
   <dd><p><code>Callable</code> dice que <code>action</code> es una función, y <code>*args</code> recoge los demás argumentos. <code>change(people.forget, person_id)</code> pasa la función sin paréntesis: se llama dentro, en <code>action(db, *args)</code>.</p></dd>
-  <dt>185–190</dt>
+  <dt>194–199</dt>
   <dd><p>Los <code>except</code> se prueban en orden y solo se ejecuta el primero que encaja. Los dos primeros son errores esperados y se traducen.</p></dd>
-  <dt>191–193</dt>
+  <dt>200–202</dt>
   <dd><p>Cualquier otro: se deshace y se vuelve a lanzar con <code>raise</code> a secas, que conserva el error original para que salga en la terminal.</p></dd>
-  <dt>207</dt>
+  <dt>213</dt>
+  <dd><p><code>person: Together</code> sin <code>= []</code>: el mismo alias, pero obligatorio. Sin <code>?person=</code> en la URL, FastAPI responde 422 antes de llamar a la función.</p></dd>
+  <dt>222</dt>
   <dd><p><code>found[:limit]</code> no da error aunque haya menos elementos. El total va aparte, para decir cuántos quedan.</p></dd>
-  <dt>239</dt>
+  <dt>254</dt>
   <dd><p><code>person_id</code> sale de la ruta y <code>body</code>, del JSON. FastAPI los distingue por el tipo: un modelo de Pydantic es siempre el cuerpo.</p></dd>
-  <dt>255</dt>
+  <dt>270</dt>
   <dd><p><code>is None</code>, y no <code>if not body.person</code>: un 0 también sería falso.</p></dd>
-  <dt>297</dt>
+  <dt>312</dt>
   <dd><p>Un fichero que no está o no se puede leer. Se responde 404 en vez de un error interno.</p></dd>
 </dl>
 
 <h2>10. Actualizar fotos: un hilo en segundo plano y un callback</h2>
 <figure class="code">
-<figcaption>líneas 304–344</figcaption>
-<pre data-start="304" data-hl="304,312,336,338,340"><code>def report_progress(done: int, total: int) -&gt; None:
+<figcaption>líneas 319–359</figcaption>
+<pre data-start="319" data-hl="319,327,351,353,355"><code>def report_progress(done: int, total: int) -&gt; None:
     refresh_state.update(done=done, total=total)
 
 
@@ -684,54 +724,54 @@ def refresh(tokens: int | None = None, all_indexes: bool = True) -&gt; dict:
     return dict(refresh_state)</code></pre>
 </figure>
 <dl class="lines">
-  <dt>304–305</dt>
+  <dt>319–320</dt>
   <dd>
     <p>Un <strong>callback</strong>: una función que se pasa a otra para que esta la llame cuando le convenga. <code>index_folder()</code> no sabe nada de la web; solo llama a <code>progress(hechos, total)</code> después de cada trozo de vectores. Pasándole <code>report_progress</code>, cada aviso acaba en <code>refresh_state</code>.</p>
     <p><code>dict.update(done=…, total=…)</code> cambia varias claves de una vez, con argumentos con nombre.</p>
   </dd>
-  <dt>308–309</dt>
+  <dt>323–324</dt>
   <dd><p><code>run_refresh</code> no es un endpoint: no lleva decorador. Es la función que ejecutará el hilo. Recibe los tokens del índice nuevo (o <code>None</code>) si hay que poner al día todos los índices y si hay que buscar caras, y no devuelve nada; se comunica con el resto del programa a través de <code>refresh_state</code>.</p></dd>
-  <dt>312</dt>
+  <dt>327</dt>
   <dd><p>Los ocho argumentos van por posición, en el orden de la firma de <code>index_folder()</code>: carpeta, datos, el modelo ya cargado, <code>model_lock</code> para no usar el modelo a la vez que una búsqueda, <code>report_progress</code> como callback, los tokens del índice nuevo, la bandera <code>stop_refresh</code> y <code>all_indexes</code>. Fíjate en que <code>report_progress</code> va <strong>sin paréntesis</strong>: se entrega la función, no se llama. Con tantos argumentos, pasarlos por nombre (<code>stop=stop_refresh</code>) sería más legible; es un buen ejercicio.</p></dd>
-  <dt>313</dt>
+  <dt>328</dt>
   <dd><p><code>{**summary, "ms": …}</code> copia el resumen y le añade la duración. El resumen trae <code>"vectors": {70: 0, 140: 48}</code>, con claves enteras; al pasar a JSON se convierten en cadenas (<code>{"70": 0, "140": 48}</code>), porque en JSON las claves de un objeto siempre son texto.</p></dd>
-  <dt>314–320</dt>
+  <dt>329–335</dt>
   <dd><p>El resumen se publica y después se buscan las caras. Este <code>try</code> está <strong>dentro</strong> de otro <code>try</code>: un fallo aquí lo captura el de dentro y no llega al de fuera. <code>{**result, "faces": …}</code> crea un diccionario nuevo en vez de cambiar el que la web puede estar leyendo.</p></dd>
-  <dt>321–322</dt>
+  <dt>336–337</dt>
   <dd><p>Aquí se captura <code>Exception</code> en general, no solo los errores de carpeta. Una excepción no capturada en un hilo solo se imprime en la terminal del servidor y el hilo muere; la web nunca se enteraría. Guardando el mensaje en <code>refresh_state["error"]</code>, la web lo puede mostrar. «Detener» no pasa por aquí: <code>index_folder()</code> captura su propia excepción <code>Stopped</code> y devuelve el resumen con normalidad.</p></dd>
-  <dt>323–325</dt>
+  <dt>338–340</dt>
   <dd>
     <p><code>finally</code> se ejecuta pase lo que pase: marca que ya no está en marcha y suelta el cerrojo. Sin él, un error dejaría <code>index_lock</code> cogido y el botón respondería 409 hasta reiniciar el servidor.</p>
-    <p>Detalle: el cerrojo se cogió en <strong>otro hilo</strong> (el de la petición, línea 336) y se suelta en este. <code>threading.Lock</code> lo permite: no tiene dueño. Un <code>threading.RLock</code>, en cambio, solo puede soltarlo el hilo que lo cogió.</p>
+    <p>Detalle: el cerrojo se cogió en <strong>otro hilo</strong> (el de la petición, línea 351) y se suelta en este. <code>threading.Lock</code> lo permite: no tiene dueño. Un <code>threading.RLock</code>, en cambio, solo puede soltarlo el hilo que lo cogió.</p>
   </dd>
-  <dt>328</dt>
+  <dt>343</dt>
   <dd><p><code>status_code=202</code> cambia el código de éxito por defecto (200). <strong>202 Accepted</strong> significa «he aceptado la petición, pero el trabajo todavía no está hecho».</p></dd>
-  <dt>329–333</dt>
+  <dt>344–348</dt>
   <dd>
     <p><code>tokens: int | None = None</code>: opcional y sin número por defecto. Así se distinguen dos peticiones: <code>POST /api/refresh</code> (solo poner al día lo que hay) y <code>POST /api/refresh?tokens=280</code> (y, además, calcular ese índice).</p>
     <p><code>all_indexes: bool = True</code>: en la URL todo es texto, pero como la anotación dice <code>bool</code>, FastAPI convierte <code>false</code>, <code>0</code>, <code>no</code> u <code>off</code> en <code>False</code> (y <code>true</code>, <code>1</code>, <code>yes</code> u <code>on</code> en <code>True</code>). Cualquier otra cosa, como <code>?all_indexes=quizá</code>, da un 422. Lo pide el modo normal de la web, que solo pone al día el índice de partida.</p>
   </dd>
-  <dt>334–335</dt>
+  <dt>349–350</dt>
   <dd><p>Los tokens se comprueban <strong>antes</strong> de coger el cerrojo. Si fuera al revés, el 400 de <code>check_tokens</code> saldría de la función con el cerrojo cogido y nadie lo soltaría: el <code>finally</code> que lo suelta está en el hilo, que no llegaría a arrancar.</p></dd>
-  <dt>336–337</dt>
+  <dt>351–352</dt>
   <dd><p><code>lock.acquire(blocking=False)</code> intenta coger el cerrojo <strong>sin esperar</strong> y devuelve <code>True</code> o <code>False</code>. Si ya hay una actualización en marcha, se responde al momento con <strong>409 Conflict</strong>. Con <code>with index_lock:</code> no serviría: el cerrojo tiene que seguir cogido después de que esta función termine, hasta que acabe el hilo.</p></dd>
-  <dt>338–340</dt>
+  <dt>353–355</dt>
   <dd>
     <p>Otra consulta dentro de <code>with db_lock:</code>, con el resultado guardado en <code>computed</code> para usarlo fuera.</p>
     <p>Una <strong>expresión condicional</strong>: <code>A if condición else B</code>. Si los tokens pedidos no tienen todavía su tabla, <code>computing</code> vale esos tokens; si ya la tienen, <code>None</code>, porque no hay nada nuevo que calcular.</p>
     <p>¿Y si no se ha pedido ningún índice? <code>None not in [70, 1120]</code> es <code>True</code>, así que <code>computing</code> vale <code>tokens</code>… que es <code>None</code>. El resultado es el correcto, aunque por un camino poco evidente.</p>
   </dd>
-  <dt>341</dt>
+  <dt>356</dt>
   <dd><p>Baja la bandera de «Detener». Si la última actualización se detuvo, la bandera seguiría levantada, y la nueva se pararía nada más empezar.</p></dd>
-  <dt>342</dt>
+  <dt>357</dt>
   <dd><p>Se pone el estado a cero <em>antes</em> de lanzar el hilo. Así, si la web pregunta justo después, ya ve <code>running: true</code> y no el resultado de la actualización anterior.</p></dd>
-  <dt>343</dt>
+  <dt>358</dt>
   <dd>
     <p><code>threading.Thread(target=función, args=(…,))</code> crea un hilo que ejecutará <code>función(*args)</code>, y <code>.start()</code> lo arranca. La línea siguiente se ejecuta enseguida, sin esperar a que el hilo termine: por eso la petición responde al momento.</p>
     <p><code>args=(tokens, all_indexes, computing is None)</code> es una tupla con los tres argumentos, en orden; el último es <code>True</code> si no se calcula un índice nuevo, y entonces se buscan caras. Antes de que existiera <code>all_indexes</code> era <code>args=(tokens,)</code>, una tupla de un elemento: ahí la coma es imprescindible, porque es lo que hace la tupla. <code>(tokens)</code> sin coma serían solo unos paréntesis alrededor de un número, y <code>Thread</code> intentaría recorrerlo como si fuera una lista de argumentos.</p>
     <p><code>daemon=True</code> marca el hilo como «de fondo»: si paras el servidor, Python no espera a que termine. Lo ya confirmado con <code>commit()</code> se queda en la base de datos, y la siguiente actualización sigue por donde iba gracias al indexado incremental.</p>
   </dd>
-  <dt>344</dt>
+  <dt>359</dt>
   <dd><p><code>dict(refresh_state)</code> devuelve una <strong>copia</strong>. FastAPI convierte el diccionario a JSON después de que la función termine, y para entonces el hilo podría estar cambiando el original. Con una copia, la respuesta es una foto fija de ese instante.</p></dd>
 </dl>
 <div class="box py">
@@ -741,8 +781,8 @@ def refresh(tokens: int | None = None, all_indexes: bool = True) -&gt; dict:
 
 <h2>11. Detener: una señal entre hilos</h2>
 <figure class="code">
-<figcaption>líneas 347–359</figcaption>
-<pre data-start="347" data-hl="350,352"><code>@app.post("/api/refresh/stop")
+<figcaption>líneas 362–374</figcaption>
+<pre data-start="362" data-hl="365,367"><code>@app.post("/api/refresh/stop")
 def refresh_stop() -&gt; dict:
     """Pide al hilo que pare. Responde enseguida; el hilo termina la foto (o el lote) en curso y lo deja todo en orden."""
     if not refresh_state["running"]:
@@ -757,21 +797,21 @@ def refresh_status() -&gt; dict:
     return dict(refresh_state)  # una copia: el hilo puede cambiarlo mientras se envía</code></pre>
 </figure>
 <dl class="lines">
-  <dt>349</dt>
+  <dt>364</dt>
   <dd><p>El docstring lo dice: esta función <strong>no para nada</strong> por sí misma. Un hilo de Python no se puede matar desde fuera (no hay <code>thread.kill()</code>), y aunque se pudiera, lo dejaría a medias: un lote sin <code>rollback</code>, una tabla sin borrar. Lo único que puede hacer es pedírselo.</p></dd>
-  <dt>350–351</dt>
+  <dt>365–366</dt>
   <dd><p>Si no hay nada en marcha, <strong>409</strong>: no tiene sentido levantar una bandera que nadie va a mirar.</p></dd>
-  <dt>352</dt>
+  <dt>367</dt>
   <dd>
     <p><code>stop_refresh.set()</code> levanta la bandera. Dentro de <code>index_folder()</code>, entre trozo y trozo, el hilo pregunta <code>if stop and stop.is_set():</code> y, si está levantada, lanza <code>Stopped</code>, deshace el lote a medias y lo deja todo en orden (<a href="indexer_exp_detallada.html">indexer.py en detalle</a>).</p>
     <p>El tiempo hasta que se para depende del tamaño del trozo: en la GPU, un lote de entre 4 y 16 fotos según los tokens (<code>BATCH_SIZES</code> de <code>embedder.py</code>; con 70, menos de un segundo); en el procesador, una sola foto (con 1120, unos 25 segundos).</p>
   </dd>
-  <dt>353</dt>
-  <dd><p><code>stopping</code> es solo para la web: así puede escribir «Deteniendo…» mientras el hilo termina el trozo en curso. Nadie lo vuelve a poner a <code>False</code> hasta la siguiente actualización (línea 342), así que al acabar la web todavía sabe que se detuvo a propósito.</p></dd>
-  <dt>354</dt>
+  <dt>368</dt>
+  <dd><p><code>stopping</code> es solo para la web: así puede escribir «Deteniendo…» mientras el hilo termina el trozo en curso. Nadie lo vuelve a poner a <code>False</code> hasta la siguiente actualización (línea 357), así que al acabar la web todavía sabe que se detuvo a propósito.</p></dd>
+  <dt>369</dt>
   <dd><p>Responde enseguida, con <code>running</code> todavía en <code>true</code>: el hilo sigue trabajando. La web se entera de que ha terminado por <code>GET /api/refresh</code>, igual que cuando acaba con normalidad.</p></dd>
-  <dt>357–359</dt>
-  <dd><p>El endpoint que pregunta la web cada medio segundo. Devuelve una copia por la misma razón que la línea 344.</p></dd>
+  <dt>372–374</dt>
+  <dd><p>El endpoint que pregunta la web cada medio segundo. Devuelve una copia por la misma razón que la línea 359.</p></dd>
 </dl>
 <div class="box py">
   <span class="label">Python en detalle · ¿por qué un <code>Event</code> y no un <code>bool</code>?</span>
@@ -786,8 +826,8 @@ print(listo.wait(timeout=5))   # se queda quieto hasta que otro hilo llama a set
 
 <h2>12. Montar carpetas estáticas</h2>
 <figure class="code">
-<figcaption>líneas 362–363</figcaption>
-<pre data-start="362"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
+<figcaption>líneas 377–378</figcaption>
+<pre data-start="377"><code>app.mount("/thumbs", StaticFiles(directory=DATA_DIR / "thumbs"), name="thumbs")
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code></pre>
 </figure>
 <p>Estas dos líneas también se ejecutan al importar el módulo, después de que los decoradores hayan registrado las rutas de la API. FastAPI comprueba las rutas <strong>en el orden en que se registraron</strong>: primero <code>/api/…</code>, luego <code>/thumbs</code> y, por último, <code>/</code>, que acepta cualquier cosa. Si <code>/</code> se montara al principio, se tragaría todas las peticiones.</p>
@@ -806,6 +846,8 @@ app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code><
   <li><strong>…devuelves <code>refresh_state</code> sin copiar</strong>: casi siempre funcionaría, pero de vez en cuando la respuesta podría mezclar datos de dos momentos distintos, un error de los que no se pueden reproducir.</li>
   <li><strong>…quitas el middleware <code>no_cache</code></strong>: tras cambiar <code>app.js</code>, el navegador podría seguir usando la versión antigua durante días. Es lo que pasó con el botón «Actualizar fotos», que no aparecía hasta forzar la recarga.</li>
   <li><strong>…escribes <code>if folder:</code> en vez de <code>if folder is not None:</code></strong>: <code>/api/photos?folder=</code> devolvería las 60 más recientes en vez de una lista vacía. Parece inofensivo, pero la web mostraría fotos que no son de ninguna carpeta con el título de una.</li>
+  <li><strong>…quitas <code>Query()</code> de <code>Together</code></strong>: FastAPI buscaría <code>person</code> en el cuerpo de la petición como JSON. En las búsquedas <code>GET</code>, que no llevan cuerpo, el filtro dejaría de funcionar sin dar error: se buscaría siempre en todas las fotos.</li>
+  <li><strong>…llamas a <code>among(person)</code> antes del <code>with db_lock:</code></strong>: funcionaría casi siempre, pero sería otra consulta con la conexión compartida y sin cerrojo, el mismo fallo que hacía salir fotos en negro en Windows.</li>
   <li><strong>…escribes <code>if vector == None:</code></strong> en <code>similar</code>: con un array de numpy obtendrías un <code>ValueError</code> en cada petición válida.</li>
   <li><strong>…quitas <code>TrustedHostMiddleware</code></strong>: todo sigue funcionando igual para ti, y por eso es fácil no darse cuenta. Pero una página maliciosa que use DNS rebinding podría descargar todas tus fotos mientras el servidor esté en marcha.</li>
   <li><strong>…escribes <code>urlsplit(origin).netloc != request.url.netloc</code></strong>: sería lo mismo, porque Starlette construye <code>request.url</code> a partir del <code>Host</code>. Lo que no sirve es comparar con <code>"127.0.0.1:8001"</code> fijo: con <code>--port 8765</code> el botón «Actualizar fotos» dejaría de funcionar.</li>
@@ -817,40 +859,42 @@ app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="web")</code><
 <div class="table-wrap">
 <table>
   <tr><th>Concepto</th><th>Dónde</th></tr>
-  <tr><td><code>os.environ.get</code> y código que se ejecuta al importar</td><td>23–35, 362–363</td></tr>
-  <tr><td><code>__file__</code> para localizar ficheros del paquete</td><td>25</td></tr>
-  <tr><td>Precedencia de <code>.</code> frente a <code>/</code></td><td>28</td></tr>
-  <tr><td>Estado global en un diccionario (sin <code>global</code>)</td><td>30, 40–42</td></tr>
-  <tr><td><code>threading.Lock</code> con <code>with</code></td><td>31–33, 80–83, 90, 109–112, 118, 132, 145, 151, 338</td></tr>
-  <tr><td><code>threading.Event</code>: <code>set</code>, <code>clear</code> e <code>is_set</code></td><td>34, 341, 352</td></tr>
-  <tr><td>Decoradores (con y sin argumentos)</td><td>38, 50, 58, 77, 87, 98, 116, 128, 143, 149, 328, 347, 357</td></tr>
-  <tr><td>Generador asíncrono como gestor de contexto</td><td>38–43</td></tr>
-  <tr><td>Funciones como argumentos</td><td>46, 312, 342</td></tr>
-  <tr><td>Middleware con <code>async def</code> y <code>await</code></td><td>50–62</td></tr>
-  <tr><td>Pasar una clase y sus argumentos para que otro la cree (<code>add_middleware</code>)</td><td>47</td></tr>
-  <tr><td>Cortocircuito de <code>and</code></td><td>53</td></tr>
-  <tr><td><code>urlsplit</code> para partir una URL</td><td>53</td></tr>
-  <tr><td><code>in</code> con una tupla</td><td>66</td></tr>
-  <tr><td><code>str.join</code> con <code>map(str, …)</code></td><td>67</td></tr>
-  <tr><td>Una función que valida y devuelve el mismo valor</td><td>65–68, 83, 91</td></tr>
-  <tr><td>Argumentos mutables modificados por la función</td><td>72–73</td></tr>
-  <tr><td>Anotaciones que el framework usa en ejecución</td><td>78, 88, 99, 117, 150, 329</td></tr>
-  <tr><td><code>is None</code> frente a <code>== None</code> (y frente a <code>if x:</code>)</td><td>92, 121, 153, 334</td></tr>
-  <tr><td><code>raise</code> de excepciones</td><td>67, 93, 104, 108, 154, 337, 351</td></tr>
-  <tr><td><code>io.BytesIO</code> para leer y escribir en memoria</td><td>106, 159–161</td></tr>
-  <tr><td><code>read(n)</code>: leer con un límite</td><td>102–104</td></tr>
-  <tr><td><code>try</code>/<code>except</code> para traducir un error en otro</td><td>105–108</td></tr>
-  <tr><td>Docstrings que aparecen en <code>/docs</code></td><td>130, 330, 349</td></tr>
-  <tr><td>Diccionario literal en varias líneas, con coma final</td><td>134–140</td></tr>
-  <tr><td>Asignación múltiple <code>a, b = x, y</code></td><td>133</td></tr>
-  <tr><td>Callbacks: pasar una función para que otra la llame</td><td>304–305, 312</td></tr>
-  <tr><td>Desempaquetado de diccionarios con <code>**</code></td><td>313</td></tr>
-  <tr><td>Claves enteras que en JSON pasan a ser texto</td><td>313</td></tr>
-  <tr><td><code>Lock.acquire(blocking=False)</code> y soltarlo desde otro hilo en un <code>finally</code></td><td>323–325, 336</td></tr>
-  <tr><td>Expresión condicional <code>A if condición else B</code></td><td>340</td></tr>
-  <tr><td><code>threading.Thread(target=…, args=(…), daemon=True).start()</code> y la tupla de un elemento</td><td>342</td></tr>
-  <tr><td>Un <code>bool</code> en la URL: qué textos acepta FastAPI</td><td>329</td></tr>
-  <tr><td>Copiar un diccionario compartido con <code>dict(d)</code></td><td>344, 354, 359</td></tr>
+  <tr><td><code>os.environ.get</code> y código que se ejecuta al importar</td><td>24–36, 377–378</td></tr>
+  <tr><td><code>__file__</code> para localizar ficheros del paquete</td><td>26</td></tr>
+  <tr><td>Precedencia de <code>.</code> frente a <code>/</code></td><td>29</td></tr>
+  <tr><td>Estado global en un diccionario (sin <code>global</code>)</td><td>31, 41–43</td></tr>
+  <tr><td><code>threading.Lock</code> con <code>with</code></td><td>32–34, 89–92, 99, 118–121, 127, 141, 154, 160, 353</td></tr>
+  <tr><td><code>threading.Event</code>: <code>set</code>, <code>clear</code> e <code>is_set</code></td><td>35, 356, 367</td></tr>
+  <tr><td>Decoradores (con y sin argumentos)</td><td>39, 51, 59, 86, 96, 107, 125, 137, 152, 158, 343, 362, 372</td></tr>
+  <tr><td>Generador asíncrono como gestor de contexto</td><td>39–44</td></tr>
+  <tr><td>Funciones como argumentos</td><td>47, 327, 357</td></tr>
+  <tr><td>Middleware con <code>async def</code> y <code>await</code></td><td>51–63</td></tr>
+  <tr><td>Pasar una clase y sus argumentos para que otro la cree (<code>add_middleware</code>)</td><td>48</td></tr>
+  <tr><td>Cortocircuito de <code>and</code></td><td>54</td></tr>
+  <tr><td><code>urlsplit</code> para partir una URL</td><td>54</td></tr>
+  <tr><td><code>in</code> con una tupla</td><td>67</td></tr>
+  <tr><td><code>str.join</code> con <code>map(str, …)</code></td><td>68</td></tr>
+  <tr><td>Una función que valida y devuelve el mismo valor</td><td>66–69, 92, 100</td></tr>
+  <tr><td>Argumentos mutables modificados por la función</td><td>73–74</td></tr>
+  <tr><td>Alias de tipo con <code>Annotated</code> y <code>Query()</code></td><td>78, 87, 97, 108, 126, 213</td></tr>
+  <tr><td>Una lista como valor por defecto (y por qué aquí no es un problema)</td><td>87, 97, 108, 126</td></tr>
+  <tr><td>Anotaciones que el framework usa en ejecución</td><td>87, 97, 108, 126, 159, 344</td></tr>
+  <tr><td><code>is None</code> frente a <code>== None</code> (y frente a <code>if x:</code>)</td><td>101, 130, 162, 349</td></tr>
+  <tr><td><code>raise</code> de excepciones</td><td>68, 102, 113, 117, 163, 352, 366</td></tr>
+  <tr><td><code>io.BytesIO</code> para leer y escribir en memoria</td><td>115, 168–170</td></tr>
+  <tr><td><code>read(n)</code>: leer con un límite</td><td>111–113</td></tr>
+  <tr><td><code>try</code>/<code>except</code> para traducir un error en otro</td><td>114–117</td></tr>
+  <tr><td>Docstrings que aparecen en <code>/docs</code></td><td>139, 345, 364</td></tr>
+  <tr><td>Diccionario literal en varias líneas, con coma final</td><td>143–149</td></tr>
+  <tr><td>Asignación múltiple <code>a, b = x, y</code></td><td>142</td></tr>
+  <tr><td>Callbacks: pasar una función para que otra la llame</td><td>319–320, 327</td></tr>
+  <tr><td>Desempaquetado de diccionarios con <code>**</code></td><td>328</td></tr>
+  <tr><td>Claves enteras que en JSON pasan a ser texto</td><td>328</td></tr>
+  <tr><td><code>Lock.acquire(blocking=False)</code> y soltarlo desde otro hilo en un <code>finally</code></td><td>338–340, 351</td></tr>
+  <tr><td>Expresión condicional <code>A if condición else B</code></td><td>83, 355</td></tr>
+  <tr><td><code>threading.Thread(target=…, args=(…), daemon=True).start()</code> y la tupla de un elemento</td><td>357</td></tr>
+  <tr><td>Un <code>bool</code> en la URL: qué textos acepta FastAPI</td><td>344</td></tr>
+  <tr><td>Copiar un diccionario compartido con <code>dict(d)</code></td><td>359, 369, 374</td></tr>
 </table>
 </div>
 

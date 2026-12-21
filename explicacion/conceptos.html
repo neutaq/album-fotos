@@ -23,7 +23,7 @@
 <table>
   <tr><th>Concepto</th><th>Dónde está en el código</th></tr>
   <tr><td><a href="#embedding">1. Embedding</a> y <a href="#multimodal">2. espacio compartido</a></td><td><code>embed_images()</code> y <code>embed_query()</code> en <a href="embedder.html">embedder.py</a></td></tr>
-  <tr><td><a href="#coseno">3. Similitud coseno</a> y <a href="#knn">4. vecinos más cercanos</a></td><td>Las tablas <code>vec0</code> y <code>search()</code> en <a href="db.html">db.py</a></td></tr>
+  <tr><td><a href="#coseno">3. Similitud coseno</a> y <a href="#knn">4. vecinos más cercanos</a> (también con filtro)</td><td>Las tablas <code>vec0</code> y <code>search()</code> en <a href="db.html">db.py</a>; <code>photos_with()</code> en <a href="people.html">people.py</a></td></tr>
   <tr><td><a href="#prefijos">5. Prefijos de tarea</a> y <a href="#matryoshka">6. Matryoshka</a></td><td><code>prompt_name="SearchQuery"</code> y <code>truncate_dim=DIMS</code> en <a href="embedder.html">embedder.py</a></td></tr>
   <tr><td><a href="#tokens">7. Tokens de visión</a></td><td><code>TOKEN_OPTIONS</code> y <code>max_soft_tokens</code> en <a href="embedder.html">embedder.py</a>; <code>load_photo()</code> en <a href="indexer.html">indexer.py</a>; el selector de la web</td></tr>
   <tr><td><a href="#precision">8. Precisión</a>, <a href="#lotes">9. lotes</a> y <a href="#dispositivos">10. dispositivos</a></td><td><code>pick_device()</code>, <code>BATCH_SIZES</code> y <code>batch_size()</code> en <a href="embedder.html">embedder.py</a></td></tr>
@@ -81,6 +81,7 @@ distancia = 1 - similitud         # 0.04</code></pre>
   <li><strong>Aproximada (ANN)</strong>: estructuras como HNSW o IVF que miran solo una parte. Hacen falta con millones de vectores, a cambio de perder algún resultado.</li>
 </ul>
 <p>La web pide todas las fotos de una búsqueda, de más a menos parecida, hasta el máximo de sqlite-vec (<code>MAX_K = 4096</code>). Medido con bases de prueba: la búsqueda exacta con <code>k = 4096</code> tarda unos 50 ms con 20.000 fotos y unos 245 ms con 100.000. Con una colección familiar, la fuerza bruta sobra; más allá de unas 100.000 fotos habría que pensar en un índice aproximado.</p>
+<p><strong>Buscar con filtro.</strong> «Ana en la playa» combina dos cosas: un dato exacto (en qué fotos sale Ana) y un parecido (cuánto se parece cada foto a «en la playa»). Se puede filtrar <em>después</em> de buscar (<em>post-filtering</em>): pedir los k vecinos y tirar los que no son de Ana. Es fácil, pero falla cuando el filtro es estricto: entre las 4.096 fotos más playeras del álbum puede haber pocas de Ana, o ninguna. O se puede filtrar <em>durante</em> la búsqueda (<em>pre-filtering</em>): comparar solo con los vectores que cumplen la condición. Con búsqueda exacta es tan sencillo como añadir la condición al <code>WHERE</code>, y es lo que hace <code>search()</code> en <a href="db.html">db.py</a>. Con índices aproximados es uno de los problemas difíciles de las bases de datos vectoriales: el atajo que usan para no mirarlo todo puede no pasar por ningún vector que cumpla el filtro. En los sistemas RAG pasa lo mismo cuando se buscan documentos «de este cliente» o «de este año».</p>
 
 <h2 id="prefijos">5. Búsqueda asimétrica y prefijos de tarea</h2>
 <p>Una consulta («perro») y lo que buscas (una foto de un perro jugando en el césped) no son el mismo tipo de cosa: la consulta es corta y la foto tiene mucha información. Muchos modelos de embeddings se entrenan con <strong>instrucciones</strong> o <strong>prefijos</strong> que les dicen qué papel juega cada texto. EmbeddingGemma espera que la consulta empiece por <code>task: search result | query: </code>; en el código eso lo pone <code>prompt_name="SearchQuery"</code>. Las imágenes van sin prefijo.</p>
@@ -248,6 +249,7 @@ con 70 medido a 97 fotos/s:
 
 <h2 id="caras">15. Reconocer caras</h2>
 <p>Son dos problemas distintos, con un modelo para cada uno. <strong>Detectar</strong> es decir dónde hay una cara; <strong>reconocer</strong>, decir de quién es. El segundo no responde con un nombre: da un embedding, como Gemma, pero entrenado para que dos caras de la misma persona caigan cerca y las de personas distintas, lejos, sin que importen la luz, el gesto o el peinado. El nombre lo pone quien conoce a la persona, y el programa compara.</p>
+<p><strong>Detectar</strong> se hace con una red convolucional que mira la foto como una rejilla: cada casilla dice si ve una cara, dónde está su recuadro y dónde están cinco puntos (ojos, nariz y comisuras). Como varias casillas ven la misma cara, al final se quedan solo los recuadros con más confianza que no se solapan con otro mejor (supresión de no máximos, NMS). <strong>Reconocer</strong> se entrena como clasificación de miles de personas, pero con un <strong>margen angular</strong> (ArcFace): para acertar, la red tiene que dejar las caras de cada persona apretadas y lejos de las demás. Después se tira el clasificador y se usa el vector de la penúltima capa, que también separa a personas que nunca vio (<em>conjunto abierto</em>). Los detalles de YuNet y AuraFace, con lo que hay dentro de sus ficheros, están en <a href="faces.html">faces.py</a>.</p>
 <p>Al comparar hay que elegir un <strong>umbral</strong>: a partir de qué parecido se dice «es la misma». Si es bajo, reconoce a casi todos y se confunde mucho; si es alto, se confunde poco y deja a muchos sin nombre. Por eso dos modelos solo se pueden comparar <strong>con el mismo porcentaje de confusiones</strong>. Con un 1 % de confusiones, 142 caras de 6 personas y 380 de desconocidos, SFace reconoció el 62 % (umbral 0,52) y AuraFace el 78 % (umbral 0,38). Son pocas personas: sirve para elegir, no para prometer esos números con otras fotos.</p>
 <div class="box warn">
   <span class="label">Las etiquetas también se equivocan</span>
@@ -275,6 +277,13 @@ con 70 medido a 97 fotos/s:
   <dt>Hugging Face</dt><dd>Repositorio de modelos abiertos. <code>sentence-transformers</code> descarga de ahí el modelo la primera vez.</dd>
   <dt>sentence-transformers</dt><dd>Biblioteca de Python que simplifica sacar embeddings de un modelo con <code>model.encode(...)</code>.</dd>
   <dt>RAG</dt><dd><em>Retrieval-Augmented Generation</em>: buscar documentos relevantes con embeddings y dárselos a un LLM. La parte de «retrieval» es exactamente lo que hace este proyecto, pero con fotos.</dd>
+  <dt>Filtro previo (pre-filtering)</dt><dd>Limitar una búsqueda vectorial a los elementos que cumplen una condición <em>antes</em> de elegir los más cercanos, no después. Aquí, buscar solo entre las fotos de unas personas.</dd>
+  <dt>Red convolucional (CNN)</dt><dd>Red neuronal que pasa filtros pequeños por la imagen; las primeras capas ven bordes y las últimas, formas como caras. YuNet y AuraFace lo son.</dd>
+  <dt>ResNet y conexión residual</dt><dd>Red muy profunda en la que la entrada de cada bloque se suma a su salida, para que la señal no se pierda al entrenar. AuraFace es una ResNet de unas 100 capas.</dd>
+  <dt>Puntos clave (landmarks)</dt><dd>Posiciones de los ojos, la nariz y la boca. Sirven para enderezar la cara antes de reconocerla.</dd>
+  <dt>NMS (supresión de no máximos)</dt><dd>Paso final de un detector: de varios recuadros casi iguales, se queda con el de más confianza.</dd>
+  <dt>ArcFace (margen angular)</dt><dd>Forma de entrenar un modelo de caras que le suma un margen al ángulo de la respuesta correcta, para que las caras de una persona queden muy juntas.</dd>
+  <dt>Conjunto abierto (open-set)</dt><dd>Reconocer a personas que el modelo no vio al entrenar. Es lo normal en un álbum familiar.</dd>
   <dt>Agrupamiento (clustering)</dt><dd>Juntar elementos parecidos sin decir de antemano qué grupos hay. Aquí, DBSCAN con las caras sin nombre.</dd>
   <dt>Reranking</dt><dd>Segundo paso que reordena los primeros resultados con un modelo más caro y preciso.</dd>
 </dl>
@@ -285,6 +294,7 @@ con 70 medido a 97 fotos/s:
   <li>Quieres saber si 140 tokens encuentran mejor los tickets de la compra que 70. Diseña un experimento como el del <a href="#calidad">apartado 12</a>: ¿qué imágenes añadirías y qué medirías?</li>
   <li>¿Por qué no se puede poner el deslizador «Parecido mínimo» fijo en 0,65 para todas las búsquedas? Piensa en «un perro» y en «nieve».</li>
   <li>Si un día cambias a otro modelo de embeddings, ¿qué tablas de la base de datos sirven todavía y cuáles hay que volver a calcular?</li>
+  <li>Ana sale en 40 fotos de 9.000. Buscas «Ana en la playa» filtrando <em>después</em> con <code>k = 30</code>. ¿Cuántas fotos esperarías ver? ¿Y si filtras <em>durante</em> la búsqueda?</li>
 </ol>
 
 </main>

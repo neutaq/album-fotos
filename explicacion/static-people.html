@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/static/people.js · 553 líneas</p>
+<p class="crumb">src/photosearch/static/people.js · 615 líneas</p>
 <h1><code>static/people.js</code></h1>
 <p class="lede">La parte de la web que trata de personas: la lista del panel lateral, el modo «Poner nombres» con sus cuatro pestañas y los recuadros sobre las caras en el visor.</p>
 <ul class="tags">
@@ -23,17 +23,19 @@
 <p>Para no enredar los dos ficheros, <code>app.js</code> no sabe nada de personas. Solo avisa con <strong>eventos propios</strong>, y aquí se escuchan:</p>
 <div class="table-wrap"><table>
   <tr><th>Evento</th><th>Cuándo avisa <code>app.js</code></th><th>Qué se hace aquí</th></tr>
-  <tr><td><code>photos-view</code></td><td>Se va a enseñar una carpeta, una búsqueda o las recientes</td><td>Salir de «Poner nombres» y de la persona</td></tr>
+  <tr><td><code>photos-view</code></td><td>Se va a enseñar una carpeta, una búsqueda o las recientes</td><td>Salir de «Poner nombres» y, salvo que sea una búsqueda, quitar a las personas elegidas</td></tr>
   <tr><td><code>photo</code></td><td>El visor cambia de foto</td><td>Pedir sus caras</td></tr>
   <tr><td><code>zoom</code></td><td>La foto se amplía o se mueve</td><td>Mover los recuadros con ella</td></tr>
-  <tr><td><code>updated</code></td><td>Termina «Actualizar fotos»</td><td>Recargar la lista: puede haber caras nuevas</td></tr>
+  <tr><td><code>scanning</code></td><td>Empieza la búsqueda de caras de «Actualizar fotos»</td><td>Avisar en «¿Quién es?» de que las caras nuevas aún no se han reconocido</td></tr>
+  <tr><td><code>updated</code></td><td>Termina «Actualizar fotos»</td><td>Recargar la lista (puede haber caras nuevas) y quitar el aviso</td></tr>
 </table></div>
+<p>En sentido contrario, <code>people.js</code> le dice a <code>app.js</code> entre qué fotos buscar con una sola variable, <code>within</code>, que es de <code>app.js</code> pero se rellena aquí.</p>
 
 <h2>Recorrido por el código</h2>
 <h3>Estado y ayudantes</h3>
 <figure class="code">
-<figcaption>líneas 1–37</figcaption>
-<pre data-start="1" data-hl="9,22"><code>// Personas: la lista del panel lateral, el modo «Poner nombres» (grupos, preguntas y dudas) y las caras del visor.
+<figcaption>líneas 1–38</figcaption>
+<pre data-start="1" data-hl="9,12,16,20"><code>// Personas: la lista del panel lateral, el modo «Poner nombres» (grupos, preguntas y dudas) y las caras del visor.
 // Se carga después de app.js y usa sus funciones: $, load, plural, openViewer…
 
 const peopleSide = $("#people-side");
@@ -44,10 +46,11 @@ const personBar = $("#person-bar");
 const SEEN = 24; // caras que se enseñan de cada grupo: solo estas cuentan como confirmadas, porque son las que se han mirado
 
 let people = []; // [{id, name, photos, cover}], por orden alfabético
-let person = null; // la persona cuyas fotos se están viendo
+let chosen = []; // los id de las personas elegidas: se ven, y se buscan, las fotos en las que salen todas
 const GROUPS = 20; // grupos que se enseñan de cada vez
 let groupLimit = GROUPS;
 let tab = "groups";
+let scanning = false; // se están buscando caras: las nuevas aún no se han reconocido
 let peopleRequest = 0; // para descartar respuestas que ya no importan
 
 const crop = (id) =&gt; `/faces/${id}.jpg`;
@@ -72,11 +75,12 @@ function action(text, onclick, primary = false) {
 }</code></pre>
 </figure>
 <p><code>make()</code> crea un elemento y pone el texto con <code>textContent</code>. No es solo comodidad: los nombres los escribe una persona, y si se metieran con <code>innerHTML</code>, un nombre como <code>&lt;img onerror=…&gt;</code> se ejecutaría (<strong>XSS</strong>). Con <code>textContent</code> siempre es texto.</p>
+<p><code>chosen</code> (línea 12) es la lista de personas elegidas en el panel lateral, por su id: una, varias o ninguna. <code>personName()</code> (línea 20) busca el nombre de un id en la lista que ya ha llegado del servidor; con <code>?.</code> y <code>??</code>, si la persona acaba de desaparecer devuelve una cadena vacía en vez de fallar.</p>
 <p><code>SEEN</code> es una decisión sobre los datos: de un grupo de 455 caras se enseñan 24, y al guardar solo esas cuentan como confirmadas, porque son las que alguien ha mirado. Las demás las reconoce el programa.</p>
 <h3>Enviar un cambio</h3>
 <figure class="code">
-<figcaption>líneas 39–72</figcaption>
-<pre data-start="39" data-hl="41,47"><code>async function post(url, body = {}) {
+<figcaption>líneas 40–73</figcaption>
+<pre data-start="40" data-hl="42,48"><code>async function post(url, body = {}) {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -90,11 +94,11 @@ function action(text, onclick, primary = false) {
 
 function setPeople(list) {
   people = list;
-  if (person) person = people.find((p) =&gt; p.id === person.id) ?? null;
+  choose(chosen.filter((id) =&gt; people.some((p) =&gt; p.id === id)));
   $("#people-names").replaceChildren(...people.map((p) =&gt; Object.assign(make("option"), { value: p.name })));
   peopleList.replaceChildren(
     ...people.map((p) =&gt; {
-      const button = make("button", p.id === person?.id ? "current" : "");
+      const button = make("button", chosen.includes(p.id) ? "current" : "");
       const face = make("img");
       face.src = crop(p.cover);
       button.append(face, make("span", "", p.name), make("small", "", String(p.photos)));
@@ -112,44 +116,101 @@ async function loadPeople() {
 }</code></pre>
 </figure>
 <p>Todo lo que modifica pasa por <code>post()</code>. El servidor responde con la lista de personas al día, y <code>setPeople()</code> la vuelve a pintar: no hay que calcular aquí quién gana o pierde fotos. El código 409 no se enseña como error, porque significa «ya hay alguien con ese nombre» y lleva a una pregunta.</p>
-<h3>Las fotos de una persona</h3>
+<h3>Las fotos de una o varias personas</h3>
 <figure class="code">
-<figcaption>líneas 74–102</figcaption>
-<pre data-start="74" data-hl="78,94"><code>// Las fotos de una persona, con la misma rejilla que todo lo demás
-function showPerson(p) {
+<figcaption>líneas 75–148</figcaption>
+<pre data-start="75" data-hl="77-82,95-103,128-137,144"><code>// Apunta quiénes están elegidos. Con «within», app.js añade el filtro a cualquier búsqueda sin saber de personas
+const placeholder = query.placeholder;
+function choose(ids) {
+  chosen = ids;
+  const names = new Intl.ListFormat("es").format(ids.map(personName)); // «Ana, Luis y Eva»
+  within = ids.length ? { params: ids.map((id) =&gt; `&amp;person=${id}`).join(""), label: ` de ${names}`, show: showChosen } : null;
+  query.placeholder = ids.length ? `Busca en las fotos de ${names}` : placeholder;
+}
+
+// Sus fotos, con la misma rejilla que todo lo demás
+function showChosen() {
   query.value = "";
   setChip(null);
-  selectFolder(null); // avisa con «photos-view», que deja person a null: por eso va antes
-  closeDrawer();
+  selectFolder(null, true); // «true»: las personas elegidas se quedan
   again = null;
-  person = p;
-  setPeople(people);
-  scrollTo(0, 0);
-  load(`/api/photos?person=${p.id}`, {}, (d) =&gt; `${plural(d.results.length, "foto")} de ${p.name}`, null, true);
+  const { params, label } = within;
+  load(`/api/photos?${params.slice(1)}`, {}, (d) =&gt; `${plural(d.results.length, "foto")}${label}`, null, true);
 }
+
+// Cambia de personas. Si hay una búsqueda escrita se repite con ellas: da igual qué se elija antes, la persona o el texto
+function pick(ids) {
+  const searching = query.value.trim() || !chip.hidden ? again : null;
+  choose(ids);
+  setPeople(people);
+  closeDrawer();
+  scrollTo(0, 0);
+  if (searching) return searching();
+  return ids.length ? showChosen() : showLatest();
+}
+const showPerson = (p) =&gt; pick([p.id]);
 
 function showPersonBar() {
-  personBar.hidden = !person;
-  if (!person) return;
-  personBar.querySelector("img").src = crop(person.cover);
-  personBar.querySelector("strong").textContent = person.name;
+  personBar.hidden = !chosen.length;
+  $("#person-rename").hidden = $("#person-forget").hidden = chosen.length !== 1; // con varias no se sabría a quién
+  $("#chosen").replaceChildren(
+    ...chosen.map((id) =&gt; {
+      const box = make("div");
+      const face = make("img");
+      face.src = crop(people.find((p) =&gt; p.id === id).cover);
+      const remove = make("button", "icon");
+      remove.title = `Quitar a ${personName(id)} de la búsqueda`;
+      remove.setAttribute("aria-label", remove.title);
+      remove.innerHTML = icon("x");
+      remove.onclick = () =&gt; pick(chosen.filter((other) =&gt; other !== id));
+      box.append(face, make("strong", "", personName(id)), remove);
+      return box;
+    }),
+  );
+  fillCompanions();
 }
 
-document.addEventListener("photos-view", () =&gt; { // se va a enseñar otra cosa: carpetas, búsqueda, recientes…
+// «Añadir a…» solo ofrece a quien sale con los elegidos en alguna foto: así nunca queda vacío
+const personAdd = $("#person-add");
+async function fillCompanions() {
+  const params = within?.params;
+  personAdd.hidden = true;
+  if (!params) return;
+  const data = await fetch(`/api/people/together?${params.slice(1)}`).then((response) =&gt; (response.ok ? response.json() : null)).catch(() =&gt; null);
+  if (params !== within?.params || !data?.people.length) return; // mientras tanto se ha elegido a otra persona
+  personAdd.replaceChildren(new Option("Añadir a…", ""), ...data.people.map((p) =&gt; new Option(`${p.name} (${plural(p.photos, "foto")})`, p.id)));
+  personAdd.hidden = false;
+}
+personAdd.onchange = () =&gt; personAdd.value &amp;&amp; pick([...chosen, Number(personAdd.value)]);
+
+document.addEventListener("photos-view", (event) =&gt; { // se va a enseñar otra cosa: carpetas, búsqueda, recientes…
   document.body.classList.remove("naming");
   peopleView.hidden = true;
   $("#naming").classList.remove("current");
   peopleRequest++;
-  person = null;
+  if (event.detail.searching || !chosen.length) return;
+  choose([]);
   for (const button of peopleList.children) button.classList.remove("current");
   showPersonBar();
 });</code></pre>
 </figure>
-<p><code>showPerson()</code> reutiliza <code>load()</code>: la misma rejilla, los mismos meses y el mismo visor que una carpeta.</p>
+<p>Al pulsar una persona del panel lateral se ven sus fotos, y desde ahí se puede añadir a otras («Ana y Luis») y escribir un texto («en la playa»), en el orden que se quiera. Lo hacen cuatro funciones:</p>
+<ul>
+  <li><strong><code>choose(ids)</code></strong> (líneas 77–82) solo apunta: guarda la lista y prepara <code>within</code> para <code>app.js</code>. <code>params</code> es el trozo de URL (<code>"&amp;person=3&amp;person=5"</code>), que <code>map</code> + <code>join("")</code> construye con un <code>&amp;person=</code> por persona; <code>label</code>, lo que se añade al estado («412 fotos de Ana y Luis»), y <code>show</code>, la función que enseña sus fotos. <code>Intl.ListFormat("es")</code> une los nombres como se dice en español: «Ana», «Ana y Luis», «Ana, Luis y Eva». También cambia el texto gris del buscador a «Busca en las fotos de Ana», para que se vea que el texto buscará dentro de ellas.</li>
+  <li><strong><code>showChosen()</code></strong> (líneas 85–92) pide sus fotos a <code>/api/photos</code> y las pinta con <code>load()</code>: la misma rejilla, los mismos meses y el mismo visor que una carpeta. <code>params.slice(1)</code> quita el primer <code>&amp;</code>, porque aquí va justo después de <code>?</code>. Llama a <code>selectFolder(null, true)</code>: el <code>true</code> evita que el evento <code>photos-view</code> quite a las personas que se acaban de elegir.</li>
+  <li><strong><code>pick(ids)</code></strong> (líneas 95–103) es lo que llaman los botones. Antes de cambiar nada mira si hay una búsqueda en pantalla (texto en la caja o la pastilla «Parecidas a esta»); si la hay, la repite con las personas nuevas usando <code>again</code>, la función que <code>app.js</code> guarda de cada búsqueda. Si no, enseña sus fotos, o las recientes si ya no queda nadie. Por eso da igual el orden: «Ana» y después «en la playa», o «en la playa» y después «Ana».</li>
+  <li><strong><code>showPersonBar()</code></strong> pinta encima de la rejilla una etiqueta por persona, con su cara, su nombre y una × para quitarla. «Cambiar nombre» y «Quitar persona» solo se ven con una persona: con varias no se sabría a cuál se refieren.</li>
+</ul>
+<p><strong>«Añadir a…»</strong> (líneas 126–137) es un <code>&lt;select&gt;</code> que se rellena preguntando a <code>/api/people/together</code> quién más sale en esas fotos, y en cuántas. Así solo ofrece combinaciones que existen y nunca lleva a una rejilla vacía; si no hay nadie más, ni aparece. Como la respuesta tarda un poco, la línea 133 comprueba que mientras tanto no se haya elegido a otra persona: si <code>within.params</code> ya no es el que se pidió, la respuesta se tira. <code>new Option(texto, valor)</code> es la forma corta de crear un <code>&lt;option&gt;</code>, y <code>Number(personAdd.value)</code> hace falta porque el valor de un <code>&lt;select&gt;</code> siempre es texto, y <code>chosen</code> guarda números.</p>
+<p>Al escuchar <code>photos-view</code> (línea 144), si el aviso viene de una búsqueda (<code>event.detail.searching</code>), las personas se quedan; si viene de una carpeta o de «Todas las fotos», se quitan.</p>
+<div class="box tip">
+  <span class="label">Un solo sitio para el filtro</span>
+  <p>El filtro viaja en la URL de cada búsqueda y el servidor lo aplica dentro de la búsqueda de vecinos (<a href="db.html"><code>search()</code> de db.py</a>). La alternativa, buscar en todo el álbum y quitar en el navegador las fotos de otras personas, parece más sencilla, pero falla justo cuando importa: con 9.000 fotos, las 4.096 más parecidas a «en la playa» pueden no incluir casi ninguna de Ana.</p>
+</div>
 <h3>Preguntar con una promesa</h3>
 <figure class="code">
-<figcaption>líneas 104–149</figcaption>
-<pre data-start="104" data-hl="117,128"><code>// Cambiar el nombre, juntar dos personas o quitar una
+<figcaption>líneas 150–195</figcaption>
+<pre data-start="150" data-hl="163,174"><code>// Cambiar el nombre, juntar dos personas o quitar una
 const personAsk = $("#person-ask");
 function askPerson({ title, text = "", value = null, ok }) {
   const input = personAsk.querySelector("input");
@@ -169,7 +230,7 @@ function askPerson({ title, text = "", value = null, ok }) {
 $("#person-cancel").onclick = () =&gt; personAsk.close("");
 
 $("#person-rename").onclick = async () =&gt; {
-  const old = person;
+  const old = people.find((p) =&gt; p.id === chosen[0]);
   const name = await askPerson({ title: "Cambiar nombre", value: old.name, ok: "Guardar" });
   if (!name || name === true || name === old.name) return;
   let result = await post(`/api/people/${old.id}/rename`, { name });
@@ -187,7 +248,7 @@ $("#person-rename").onclick = async () =&gt; {
 };
 
 $("#person-forget").onclick = async () =&gt; {
-  const old = person;
+  const old = people.find((p) =&gt; p.id === chosen[0]);
   const sure = await askPerson({
     title: `¿Quitar a ${old.name}?`,
     text: "Sus caras vuelven a quedarse sin nombre. Las fotos no se tocan.",
@@ -199,8 +260,8 @@ $("#person-forget").onclick = async () =&gt; {
 <p><code>askPerson()</code> abre un <code>&lt;dialog&gt;</code> y devuelve una <strong>promesa</strong> que se cumple al cerrarlo. Gracias a eso, quien llama escribe <code>await askPerson(…)</code> y lee el código de arriba abajo, como si la pregunta fuera una función normal. <code>once: true</code> quita el escuchador después de usarlo; si no, cada pregunta respondería también a las anteriores.</p>
 <h3>Las pestañas</h3>
 <figure class="code">
-<figcaption>líneas 151–200</figcaption>
-<pre data-start="151" data-hl="194,196"><code>// ——— Modo «Poner nombres» ———
+<figcaption>líneas 197–247</figcaption>
+<pre data-start="197" data-hl="241,243"><code>// ——— Modo «Poner nombres» ———
 
 const HELP = {
   hidden: "Las caras que has apartado. Ponles nombre cuando quieras o descarta a quien no conozcas. Si el álbum reconoce a alguien, saldrá solo de aquí.",
@@ -236,6 +297,7 @@ function showTab(name) {
   status.textContent = "";
   for (const button of tabs) button.setAttribute("aria-selected", button.dataset.tab === (name === "discarded" ? "hidden" : name));
   $("#people-help").textContent = HELP[name];
+  showScanning();
   peopleCards.replaceChildren(make("p", "why", "Buscando…"));
   scrollTo(0, 0);
   return fillTab();
@@ -252,10 +314,11 @@ async function fillTab() {
 }</code></pre>
 </figure>
 <p><code>fillTab()</code> pide los datos de la pestaña y elige con un diccionario qué función los pinta. El contador <code>peopleRequest</code> resuelve una <strong>condición de carrera</strong>: si se cambia rápido de pestaña, la respuesta de la anterior puede llegar después, y se descarta.</p>
+<p>Al cambiar de pestaña también se llama a <code>showScanning()</code> (línea 233), que enseña o esconde el aviso de la búsqueda de caras: solo tiene sentido en «¿Quién es?» (lo vemos al final).</p>
 <h3>Los grupos</h3>
 <figure class="code">
-<figcaption>líneas 202–294</figcaption>
-<pre data-start="202" data-hl="254,275,285"><code>const nothing = (text) =&gt; [make("p", "why", text)];
+<figcaption>líneas 249–341</figcaption>
+<pre data-start="249" data-hl="301,322,332"><code>const nothing = (text) =&gt; [make("p", "why", text)];
 
 // Una cara que se puede pulsar, con una lupa para ver la foto entera
 function faceCard(face, onclick) {
@@ -353,8 +416,8 @@ function groupCard(group) {
 <p>La misma tarjeta sirve para «¿Quién es?», «Más adelante» y las descartadas; solo cambian los botones. Es un <code>&lt;form&gt;</code> para que Intro también guarde.</p>
 <h3>Guardar, apartar y deshacer</h3>
 <figure class="code">
-<figcaption>líneas 296–341</figcaption>
-<pre data-start="296" data-hl="299,315,336"><code>// Guarda, quita la tarjeta ya resuelta y trae lo que quede: con un nombre nuevo, otros grupos pueden haberse resuelto solos
+<figcaption>líneas 343–388</figcaption>
+<pre data-start="343" data-hl="346,362,383"><code>// Guarda, quita la tarjeta ya resuelta y trae lo que quede: con un nombre nuevo, otros grupos pueden haberse resuelto solos
 async function finish(url, body, card, message = "") {
   hideUndo();
   card.inert = true; // sin dobles clics mientras se guarda
@@ -412,8 +475,8 @@ async function setAside(how, ids, card) {
 </div>
 <h3>¿Es Ana?</h3>
 <figure class="code">
-<figcaption>líneas 343–388</figcaption>
-<pre data-start="343" data-hl="363"><code>function questionCards({ questions }) {
+<figcaption>líneas 390–435</figcaption>
+<pre data-start="390" data-hl="410"><code>function questionCards({ questions }) {
   if (!people.length) return nothing("Primero pon nombre a algún grupo en «¿Quién es?».");
   if (!questions.length) return nothing("No hay preguntas pendientes.");
   const byPerson = Map.groupBy ? Map.groupBy(questions, (q) =&gt; q.person_id) : groupBy(questions);
@@ -463,8 +526,8 @@ function questionPanel(id, list) {
 <p>Las preguntas van juntas por persona, para comparar de un vistazo. Aquí no se vuelve a pedir la lista tras cada respuesta: las caras cambiarían de sitio mientras se contesta. Solo se recarga al acabar con todas.</p>
 <h3>Repasar dudas</h3>
 <figure class="code">
-<figcaption>líneas 390–448</figcaption>
-<pre data-start="390" data-hl="445"><code>const WHY = {
+<figcaption>líneas 437–495</figcaption>
+<pre data-start="437" data-hl="492"><code>const WHY = {
   repeated: (d) =&gt; `${personName(d.person_id)} sale dos veces en esta foto. Si no es un espejo o un montaje, una de las dos está mal.`,
   other: (d) =&gt; `Pone ${personName(d.person_id)}, pero se parece más a ${personName(d.other_id)}.`,
 };
@@ -527,8 +590,8 @@ function place(element, { x, y, w, h }) { // el recuadro va en proporción: vale
 <p>Cada duda explica su motivo con una frase y enseña la foto entera con la cara señalada. <code>place()</code> coloca el recuadro en <strong>porcentajes</strong>: como la base de datos lo guarda en proporción, vale igual para la miniatura que para la foto grande.</p>
 <h3>Los recuadros del visor</h3>
 <figure class="code">
-<figcaption>líneas 450–501</figcaption>
-<pre data-start="450" data-hl="479,497,500"><code>// ——— Las caras de la foto abierta en el visor ———
+<figcaption>líneas 497–548</figcaption>
+<pre data-start="497" data-hl="526,544,547"><code>// ——— Las caras de la foto abierta en el visor ———
 
 const boxes = $("#boxes");
 const boxesButton = $("#show-faces");
@@ -584,12 +647,13 @@ stage.addEventListener("zoom", fitBoxes);</code></pre>
 <p><code>#boxes</code> es una capa transparente con el mismo tamaño y el mismo <code>transform</code> que la foto, así que los recuadros la siguen al ampliar y al arrastrar sin recalcular cada uno. El único problema es que también se ampliarían los bordes y las letras: <code>--zoom</code> le dice al CSS cuánto dividir para que queden iguales. <code>ResizeObserver</code> avisa cuando la foto cambia de tamaño, por ejemplo al terminar de cargar.</p>
 <h3>Corregir una cara suelta</h3>
 <figure class="code">
-<figcaption>líneas 503–553</figcaption>
-<pre data-start="503" data-hl="507,542"><code>// Corregir una cara
+<figcaption>líneas 550–615</figcaption>
+<pre data-start="550" data-hl="555,573-577,592-597,601-603,606-615"><code>// Corregir una cara
 const faceAsk = $("#face-ask");
 const faceName = $("#face-name");
 let asked = null;
 let changed = false; // al cerrar el visor, lo de detrás puede haber cambiado
+let gone = false; // era la última cara de la persona elegida: ya no hay fotos suyas que enseñar
 
 function askFace(face) {
   asked = face;
@@ -607,9 +671,11 @@ function askFace(face) {
 }
 
 async function saveFace(url, body) {
+  const before = chosen.length;
   const { ok } = await post(url, { faces: [asked.id], ...body });
   if (!ok) return;
   changed = true;
+  if (before &amp;&amp; !chosen.length) gone = true;
   loadBoxes();
 }
 faceAsk.addEventListener("close", () =&gt; {
@@ -627,26 +693,49 @@ $("#face-hide").onclick = () =&gt; {
 function reloadAfterChange() {
   changed = false;
   if (!peopleView.hidden) fillTab();
-  else if (person) showPerson(person);
-  else if (!personBar.hidden) showLatest(); // era la última foto de esa persona
+  else if (chosen.length) pick(chosen);
+  else if (gone) showLatest();
+  gone = false;
+}
+
+// «¿Quién es?» puede preguntar por gente que ya tiene nombre hasta que acabe la búsqueda de caras
+function showScanning() {
+  $("#scanning").hidden = !(scanning &amp;&amp; tab === "groups");
 }
 
 loadPeople();
+document.addEventListener("scanning", () =&gt; {
+  scanning = true;
+  showScanning();
+});
 document.addEventListener("updated", () =&gt; { // ha terminado «Actualizar fotos»: puede haber caras nuevas
+  scanning = false;
+  showScanning();
   loadPeople();
   if (!peopleView.hidden) fillTab();
 });</code></pre>
 </figure>
 <p>Corregir una cara en el visor puede cambiar lo que hay detrás. No se recarga en ese momento, porque se perdería el sitio: <code>changed</code> lo apunta y se recarga al cerrar.</p>
+<ul>
+  <li>Si se estaban viendo las fotos de unas personas, al cerrar se vuelven a pedir con <code>pick(chosen)</code>, que además repite la búsqueda de texto si la había.</li>
+  <li><strong><code>gone</code></strong> (línea 555) cubre un caso límite: si la cara corregida era la última de la única persona elegida, esa persona desaparece, <code>setPeople()</code> la quita de <code>chosen</code> y no queda nada que enseñar. <code>saveFace()</code> lo nota comparando cuántas había antes y después (líneas 573 y 577), y al cerrar el visor se vuelve a las recientes.</li>
+  <li><strong>El aviso de «¿Quién es?»</strong> (líneas 600–615). Mientras «Actualizar fotos» busca caras, las nuevas se guardan sin nombre y no se reconocen hasta el final. Si se abre «¿Quién es?» a mitad, puede salir un grupo de alguien que ya tiene nombre, y al guardar otro grupo desaparece (se reconoce entonces). Pasó al probar con 5.000 fotos nuevas. En vez de cambiar cómo se reconoce, se eligió avisar: el evento <code>scanning</code> de <code>app.js</code> pone <code>scanning</code> a <code>true</code>, <code>updated</code> lo devuelve a <code>false</code>, y <code>showScanning()</code> enseña <code>#scanning</code> solo si además la pestaña es «¿Quién es?».</li>
+</ul>
+<div class="box py">
+  <span class="label">JavaScript en detalle · por qué <code>function</code> y no <code>const</code></span>
+  <p><code>showScanning</code> se declara al final del fichero, pero <code>showTab()</code> la llama desde más arriba. Con <code>function</code> no hay problema: JavaScript «sube» (<em>hoisting</em>) las declaraciones de función al principio y existen desde que se carga el fichero. Con <code>const showScanning = () =&gt; …</code>, llamarla antes de que se ejecute esa línea daría <code>ReferenceError</code>: las variables con <code>let</code> y <code>const</code> existen, pero no se pueden usar hasta su línea (la «zona muerta temporal»). Por eso también <code>scanning</code> se declara arriba, junto a las demás variables de estado.</p>
+</div>
 
 <h2>Pruébalo</h2>
 <p>Con el álbum abierto, pulsa <kbd>F12</kbd>, ve a la pestaña «Red» y ponle nombre a un grupo. Verás un <code>POST /api/faces/name</code> con los ids, y en la respuesta, la lista de personas al día.</p>
+<p>Después elige a una persona en el panel lateral, añade a otra con «Añadir a…» y escribe «en la playa». En «Red» verás <code>/api/people/together?person=…</code> al elegirla y <code>/api/search?q=en%20la%20playa&amp;…&amp;person=3&amp;person=5</code> al buscar: una sola petición con las dos personas y el texto.</p>
 
 <h2>Para pensar</h2>
 <ul>
   <li>Al guardar un grupo se vuelven a pintar todas las tarjetas, y un nombre a medio escribir en otra se pierde. ¿Cómo lo conservarías?</li>
   <li>¿Por qué <code>app.js</code> avisa con eventos en vez de llamar a las funciones de <code>people.js</code>?</li>
   <li>«Deshacer» solo recuerda la última acción. ¿Qué cambiarías para deshacer varias?</li>
+  <li>Elegir varias personas da las fotos en las que salen <em>todas</em>. ¿Cómo añadirías «cualquiera de ellas»? ¿Qué cambiaría en <code>photos_with()</code> y qué en la web?</li>
 </ul>
 
 </main>

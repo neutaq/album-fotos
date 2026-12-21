@@ -9,10 +9,11 @@ const personBar = $("#person-bar");
 const SEEN = 24; // caras que se enseñan de cada grupo: solo estas cuentan como confirmadas, porque son las que se han mirado
 
 let people = []; // [{id, name, photos, cover}], por orden alfabético
-let person = null; // la persona cuyas fotos se están viendo
+let chosen = []; // los id de las personas elegidas: se ven, y se buscan, las fotos en las que salen todas
 const GROUPS = 20; // grupos que se enseñan de cada vez
 let groupLimit = GROUPS;
 let tab = "groups";
+let scanning = false; // se están buscando caras: las nuevas aún no se han reconocido
 let peopleRequest = 0; // para descartar respuestas que ya no importan
 
 const crop = (id) => `/faces/${id}.jpg`;
@@ -50,11 +51,11 @@ async function post(url, body = {}) {
 
 function setPeople(list) {
   people = list;
-  if (person) person = people.find((p) => p.id === person.id) ?? null;
+  choose(chosen.filter((id) => people.some((p) => p.id === id)));
   $("#people-names").replaceChildren(...people.map((p) => Object.assign(make("option"), { value: p.name })));
   peopleList.replaceChildren(
     ...people.map((p) => {
-      const button = make("button", p.id === person?.id ? "current" : "");
+      const button = make("button", chosen.includes(p.id) ? "current" : "");
       const face = make("img");
       face.src = crop(p.cover);
       button.append(face, make("span", "", p.name), make("small", "", String(p.photos)));
@@ -71,32 +72,77 @@ async function loadPeople() {
   setPeople(data.people);
 }
 
-// Las fotos de una persona, con la misma rejilla que todo lo demás
-function showPerson(p) {
+// Apunta quiénes están elegidos. Con «within», app.js añade el filtro a cualquier búsqueda sin saber de personas
+const placeholder = query.placeholder;
+function choose(ids) {
+  chosen = ids;
+  const names = new Intl.ListFormat("es").format(ids.map(personName)); // «Ana, Luis y Eva»
+  within = ids.length ? { params: ids.map((id) => `&person=${id}`).join(""), label: ` de ${names}`, show: showChosen } : null;
+  query.placeholder = ids.length ? `Busca en las fotos de ${names}` : placeholder;
+}
+
+// Sus fotos, con la misma rejilla que todo lo demás
+function showChosen() {
   query.value = "";
   setChip(null);
-  selectFolder(null); // avisa con «photos-view», que deja person a null: por eso va antes
-  closeDrawer();
+  selectFolder(null, true); // «true»: las personas elegidas se quedan
   again = null;
-  person = p;
-  setPeople(people);
-  scrollTo(0, 0);
-  load(`/api/photos?person=${p.id}`, {}, (d) => `${plural(d.results.length, "foto")} de ${p.name}`, null, true);
+  const { params, label } = within;
+  load(`/api/photos?${params.slice(1)}`, {}, (d) => `${plural(d.results.length, "foto")}${label}`, null, true);
 }
+
+// Cambia de personas. Si hay una búsqueda escrita se repite con ellas: da igual qué se elija antes, la persona o el texto
+function pick(ids) {
+  const searching = query.value.trim() || !chip.hidden ? again : null;
+  choose(ids);
+  setPeople(people);
+  closeDrawer();
+  scrollTo(0, 0);
+  if (searching) return searching();
+  return ids.length ? showChosen() : showLatest();
+}
+const showPerson = (p) => pick([p.id]);
 
 function showPersonBar() {
-  personBar.hidden = !person;
-  if (!person) return;
-  personBar.querySelector("img").src = crop(person.cover);
-  personBar.querySelector("strong").textContent = person.name;
+  personBar.hidden = !chosen.length;
+  $("#person-rename").hidden = $("#person-forget").hidden = chosen.length !== 1; // con varias no se sabría a quién
+  $("#chosen").replaceChildren(
+    ...chosen.map((id) => {
+      const box = make("div");
+      const face = make("img");
+      face.src = crop(people.find((p) => p.id === id).cover);
+      const remove = make("button", "icon");
+      remove.title = `Quitar a ${personName(id)} de la búsqueda`;
+      remove.setAttribute("aria-label", remove.title);
+      remove.innerHTML = icon("x");
+      remove.onclick = () => pick(chosen.filter((other) => other !== id));
+      box.append(face, make("strong", "", personName(id)), remove);
+      return box;
+    }),
+  );
+  fillCompanions();
 }
 
-document.addEventListener("photos-view", () => { // se va a enseñar otra cosa: carpetas, búsqueda, recientes…
+// «Añadir a…» solo ofrece a quien sale con los elegidos en alguna foto: así nunca queda vacío
+const personAdd = $("#person-add");
+async function fillCompanions() {
+  const params = within?.params;
+  personAdd.hidden = true;
+  if (!params) return;
+  const data = await fetch(`/api/people/together?${params.slice(1)}`).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+  if (params !== within?.params || !data?.people.length) return; // mientras tanto se ha elegido a otra persona
+  personAdd.replaceChildren(new Option("Añadir a…", ""), ...data.people.map((p) => new Option(`${p.name} (${plural(p.photos, "foto")})`, p.id)));
+  personAdd.hidden = false;
+}
+personAdd.onchange = () => personAdd.value && pick([...chosen, Number(personAdd.value)]);
+
+document.addEventListener("photos-view", (event) => { // se va a enseñar otra cosa: carpetas, búsqueda, recientes…
   document.body.classList.remove("naming");
   peopleView.hidden = true;
   $("#naming").classList.remove("current");
   peopleRequest++;
-  person = null;
+  if (event.detail.searching || !chosen.length) return;
+  choose([]);
   for (const button of peopleList.children) button.classList.remove("current");
   showPersonBar();
 });
@@ -121,7 +167,7 @@ function askPerson({ title, text = "", value = null, ok }) {
 $("#person-cancel").onclick = () => personAsk.close("");
 
 $("#person-rename").onclick = async () => {
-  const old = person;
+  const old = people.find((p) => p.id === chosen[0]);
   const name = await askPerson({ title: "Cambiar nombre", value: old.name, ok: "Guardar" });
   if (!name || name === true || name === old.name) return;
   let result = await post(`/api/people/${old.id}/rename`, { name });
@@ -139,7 +185,7 @@ $("#person-rename").onclick = async () => {
 };
 
 $("#person-forget").onclick = async () => {
-  const old = person;
+  const old = people.find((p) => p.id === chosen[0]);
   const sure = await askPerson({
     title: `¿Quitar a ${old.name}?`,
     text: "Sus caras vuelven a quedarse sin nombre. Las fotos no se tocan.",
@@ -184,6 +230,7 @@ function showTab(name) {
   status.textContent = "";
   for (const button of tabs) button.setAttribute("aria-selected", button.dataset.tab === (name === "discarded" ? "hidden" : name));
   $("#people-help").textContent = HELP[name];
+  showScanning();
   peopleCards.replaceChildren(make("p", "why", "Buscando…"));
   scrollTo(0, 0);
   return fillTab();
@@ -505,6 +552,7 @@ const faceAsk = $("#face-ask");
 const faceName = $("#face-name");
 let asked = null;
 let changed = false; // al cerrar el visor, lo de detrás puede haber cambiado
+let gone = false; // era la última cara de la persona elegida: ya no hay fotos suyas que enseñar
 
 function askFace(face) {
   asked = face;
@@ -522,9 +570,11 @@ function askFace(face) {
 }
 
 async function saveFace(url, body) {
+  const before = chosen.length;
   const { ok } = await post(url, { faces: [asked.id], ...body });
   if (!ok) return;
   changed = true;
+  if (before && !chosen.length) gone = true;
   loadBoxes();
 }
 faceAsk.addEventListener("close", () => {
@@ -542,12 +592,24 @@ $("#face-hide").onclick = () => {
 function reloadAfterChange() {
   changed = false;
   if (!peopleView.hidden) fillTab();
-  else if (person) showPerson(person);
-  else if (!personBar.hidden) showLatest(); // era la última foto de esa persona
+  else if (chosen.length) pick(chosen);
+  else if (gone) showLatest();
+  gone = false;
+}
+
+// «¿Quién es?» puede preguntar por gente que ya tiene nombre hasta que acabe la búsqueda de caras
+function showScanning() {
+  $("#scanning").hidden = !(scanning && tab === "groups");
 }
 
 loadPeople();
+document.addEventListener("scanning", () => {
+  scanning = true;
+  showScanning();
+});
 document.addEventListener("updated", () => { // ha terminado «Actualizar fotos»: puede haber caras nuevas
+  scanning = false;
+  showScanning();
   loadPeople();
   if (!peopleView.hidden) fillTab();
 });

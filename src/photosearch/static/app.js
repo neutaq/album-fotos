@@ -19,6 +19,7 @@ let byDate = false; // las recientes y las carpetas van por fecha: se agrupan po
 let tokens = 70; // tokens por imagen del índice en el que se busca: en el modo normal, siempre el de partida
 let chosenTokens = 70; // la opción elegida en el modo avanzado (se recuerda aunque estés en el normal)
 let advanced = false; // modo avanzado: tokens, puntuaciones y parecido mínimo. La web arranca siempre en el normal
+let within = null; // {params, label, show}: las personas entre cuyas fotos se busca. Lo pone people.js
 let again = null; // repite la búsqueda en curso: al cambiar de tokens, los resultados cambian
 
 const PAGE = 60; // recientes que se piden al servidor cada vez
@@ -71,7 +72,7 @@ const hasMore = () => shown.length < total;
 async function loadSearch(url, options, label) {
   const data = await load(url, options, () => "");
   if (!data) return; // respuesta descartada: ya se pidió otra cosa
-  found = { ...data, label };
+  found = { ...data, label: label + (within?.label ?? "") };
   const scores = data.results.map((photo) => photo.score);
   threshold.max = scores[0] ?? 1; // la más parecida va primero
   threshold.min = Math.floor((scores.at(-1) ?? 0) * 100) / 100;
@@ -171,28 +172,28 @@ function showLatest() {
 
 function searchText(text) {
   setChip(null);
-  selectFolder(null);
-  if (!text.trim()) return showLatest();
+  selectFolder(null, true);
+  if (!text.trim()) return within ? within.show() : showLatest();
   again = () => searchText(text);
-  loadSearch(`/api/search?q=${encodeURIComponent(text)}&k=${ALL}&tokens=${tokens}`, {}, "");
+  loadSearch(`/api/search?q=${encodeURIComponent(text)}&k=${ALL}&tokens=${tokens}${within?.params ?? ""}`, {}, "");
 }
 
 function searchSimilar(photo) {
   query.value = "";
   setChip(photo.thumb);
-  selectFolder(null);
+  selectFolder(null, true);
   again = () => searchSimilar(photo);
-  loadSearch(`/api/similar/${photo.id}?k=${ALL}&tokens=${tokens}`, {}, " parecidas");
+  loadSearch(`/api/similar/${photo.id}?k=${ALL}&tokens=${tokens}${within?.params ?? ""}`, {}, " parecidas");
 }
 
 function searchByImage(file) {
   query.value = "";
   setChip(URL.createObjectURL(file));
-  selectFolder(null);
+  selectFolder(null, true);
   again = () => searchByImage(file);
   const body = new FormData();
   body.append("file", file);
-  loadSearch(`/api/search-by-image?k=${ALL}&tokens=${tokens}`, { method: "POST", body }, " parecidas");
+  loadSearch(`/api/search-by-image?k=${ALL}&tokens=${tokens}${within?.params ?? ""}`, { method: "POST", body }, " parecidas");
 }
 
 // Búsqueda mientras escribes, con un pequeño margen entre teclas
@@ -206,7 +207,7 @@ $("#search").addEventListener("submit", (event) => {
   searchText(query.value);
 });
 chip.querySelector("button").onclick = () => {
-  showLatest();
+  within ? within.show() : showLatest();
   query.focus();
 };
 
@@ -414,8 +415,8 @@ addEventListener("drop", (event) => {
 const tree = $("#tree");
 const allPhotos = $("#all");
 
-function selectFolder(summary) { // la llaman todas las vistas de fotos: la de personas se entera aquí de que ya no toca
-  document.dispatchEvent(new Event("photos-view"));
+function selectFolder(summary, searching = false) { // la llaman todas las vistas de fotos, y people.js se entera aquí
+  document.dispatchEvent(new CustomEvent("photos-view", { detail: { searching } })); // al buscar, las personas elegidas se quedan
   allPhotos.classList.remove("current");
   currentFolder?.classList.remove("current");
   currentFolder = summary;
@@ -510,6 +511,7 @@ async function followRefresh() {
     let faces = data.phase === "faces"; // ya estaba buscando caras al abrir la página
     const computing = data.computing; // un índice nuevo, o null si solo se ponen al día los que hay
     $("#job-title").textContent = computing ? `Calculando el índice de ${computing} tokens` : "Actualizando fotos";
+    let told = false;
     while (data.running) {
       if (data.phase === "faces" && !faces) {
         faces = true;
@@ -518,6 +520,10 @@ async function followRefresh() {
         status.textContent = summary(data.result);
       }
       if (faces) $("#job-title").textContent = "Buscando caras";
+      if (faces && !told) {
+        told = true;
+        document.dispatchEvent(new Event("scanning")); // people.js: avisa en «¿Quién es?»
+      }
       if (faces) $("#job-device").textContent = "Con el procesador, en segundo plano: puedes seguir usando el álbum";
       else if (tokenInfo.device) $("#job-device").textContent = `Con ${deviceText()}`; // puede llegar después de empezar
       if (computing) tokenLabel(computing).textContent = "calculando…";

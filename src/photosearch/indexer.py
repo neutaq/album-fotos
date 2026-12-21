@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 register_heif_opener()  # para abrir .heic (iPhone y algunas descargas de Google Fotos)
 ImageFile.LOAD_TRUNCATED_IMAGES = True  # fotos cortadas (una copia a medias): mejor con una franja gris que fuera del álbum
 
-EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
+EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff", ".bmp"}
 BATCH_SIZE = 16
 THUMB_SIZE = 512
 CROP_SIZE = 220  # píxeles del recorte de una cara
@@ -322,6 +322,8 @@ def scan_faces(
             summary["photos"] += 1
             summary["faces"] += len(faces)
             print(f"\r  {done + 1}/{len(pending)} fotos, {summary['faces']} caras", end="", flush=True)
+        if progress and not summary["stopped"]:
+            progress(len(pending), len(pending))  # se avisa antes de cada foto: sin esto, se quedaba en «92 de 93»
         print()
         if summary["faces"]:
             people.recognize(db)  # ¿sale alguien conocido en las fotos nuevas?

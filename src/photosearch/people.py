@@ -4,6 +4,7 @@ Solo se compara con las caras confirmadas por el usuario, nunca con las que puso
 error no arrastra a otros. Y lo que el usuario ha puesto a mano no se cambia jamás: como mucho, se avisa.
 """
 
+import json
 import sqlite3
 
 import numpy as np
@@ -254,16 +255,42 @@ def list_people(db: sqlite3.Connection) -> list[dict]:
     return sorted((dict(row) for row in rows), key=lambda person: person["name"].casefold())
 
 
-def person_photos(db: sqlite3.Connection, person: int) -> list[dict]:
+def photos_with(db: sqlite3.Connection, together: list[int]) -> list[int]:
+    """Los id de las fotos en las que salen todas estas personas a la vez."""
     rows = db.execute(
         """
-        SELECT id, path, taken_at, ratio FROM photos
-        WHERE id IN (SELECT photo_id FROM faces WHERE person_id = ?)
+        SELECT photo_id FROM faces WHERE person_id IN (SELECT value FROM json_each(?))
+        GROUP BY photo_id HAVING COUNT(DISTINCT person_id) = ?
+        """,
+        (json.dumps(together), len(set(together))),
+    ).fetchall()
+    return [row["photo_id"] for row in rows]
+
+
+def person_photos(db: sqlite3.Connection, together: list[int]) -> list[dict]:
+    """Esas mismas fotos, por fecha, para la rejilla."""
+    rows = db.execute(
+        """
+        SELECT id, path, taken_at, ratio FROM photos WHERE id IN (SELECT value FROM json_each(?))
         ORDER BY taken_at IS NULL, taken_at DESC, id DESC
         """,
-        (person,),
+        (json.dumps(photos_with(db, together)),),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def companions(db: sqlite3.Connection, together: list[int]) -> list[dict]:
+    """Quién más sale en esas fotos, y en cuántas: así la web solo ofrece combinaciones que existen."""
+    rows = db.execute(
+        """
+        SELECT people.id, people.name, COUNT(DISTINCT photo_id) AS photos
+        FROM faces JOIN people ON people.id = person_id
+        WHERE photo_id IN (SELECT value FROM json_each(?)) AND person_id NOT IN (SELECT value FROM json_each(?))
+        GROUP BY people.id
+        """,
+        (json.dumps(photos_with(db, together)), json.dumps(together)),
+    ).fetchall()
+    return sorted((dict(row) for row in rows), key=lambda person: person["name"].casefold())
 
 
 def photo_faces(db: sqlite3.Connection, photo_id: int) -> list[dict]:

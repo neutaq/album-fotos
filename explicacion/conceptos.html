@@ -13,29 +13,30 @@
 
 <p class="crumb">explicacion / conceptos.html</p>
 <h1>Conceptos de IA que usa el proyecto</h1>
-<p class="lede">Las ideas de ingeniería de IA que hay detrás del código: qué es un embedding, cómo se mide la similitud, qué significan los ajustes del modelo y cómo se ha decidido, midiendo con fotos de verdad, cuál conviene usar.</p>
-<ul class="tags">
-  <li>embeddings</li><li>similitud coseno</li><li>tokens de visión</li><li>medir velocidad</li><li>evaluar sin etiquetas</li>
-</ul>
+<p class="lede">Las ideas de ingeniería de IA que hay detrás del código y los modelos que las ponen en práctica: EmbeddingGemma 2 para buscar fotos por texto, YuNet para encontrar caras y AuraFace para reconocerlas. Qué es un embedding, cómo se mide la similitud, qué significan los ajustes de cada modelo y cómo se ha decidido, midiendo con fotos de verdad, cuál conviene usar.</p>
+<ul class="tags"><li>EmbeddingGemma 2</li><li>embeddings</li><li>similitud coseno</li><li>tokens de visión</li><li>medir velocidad</li><li>evaluar sin etiquetas</li><li>YuNet</li><li>AuraFace</li><li>ArcFace</li></ul>
 
 <h2>Mapa: qué concepto se aplica dónde</h2>
 <div class="table-wrap">
 <table>
-  <tr><th>Concepto</th><th>Dónde está en el código</th></tr>
-  <tr><td><a href="#embedding">1. Embedding</a> y <a href="#multimodal">2. espacio compartido</a></td><td><code>embed_images()</code> y <code>embed_query()</code> en <a href="embedder.html">embedder.py</a></td></tr>
-  <tr><td><a href="#coseno">3. Similitud coseno</a> y <a href="#knn">4. vecinos más cercanos</a> (también con filtro)</td><td>Las tablas <code>vec0</code> y <code>search()</code> en <a href="db.html">db.py</a>; <code>photos_with()</code> en <a href="people.html">people.py</a></td></tr>
-  <tr><td><a href="#prefijos">5. Prefijos de tarea</a> y <a href="#matryoshka">6. Matryoshka</a></td><td><code>prompt_name="SearchQuery"</code> y <code>truncate_dim=DIMS</code> en <a href="embedder.html">embedder.py</a></td></tr>
-  <tr><td><a href="#tokens">7. Tokens de visión</a></td><td><code>TOKEN_OPTIONS</code> y <code>max_soft_tokens</code> en <a href="embedder.html">embedder.py</a>; <code>load_photo()</code> en <a href="indexer.html">indexer.py</a>; el selector de la web</td></tr>
-  <tr><td><a href="#precision">8. Precisión</a>, <a href="#lotes">9. lotes</a> y <a href="#dispositivos">10. dispositivos</a></td><td><code>pick_device()</code>, <code>BATCH_SIZES</code> y <code>batch_size()</code> en <a href="embedder.html">embedder.py</a></td></tr>
-  <tr><td><a href="#velocidad">11. Medir la velocidad</a></td><td>El cronómetro de <code>index_folder()</code>, la tabla <code>index_stats</code> y <code>estimate()</code> en <a href="static-app.html">app.js</a></td></tr>
-  <tr><td><a href="#calidad">12. Evaluar sin etiquetas</a></td><td>Las pruebas que decidieron empezar con 70 tokens (no están en la aplicación)</td></tr>
-  <tr><td><a href="#puntuaciones">13. Puntuaciones</a></td><td><code>score = 1 - distance</code> en <a href="db.html">db.py</a> y el deslizador «Parecido mínimo»</td></tr>
-  <tr><td><a href="#indices">14. El índice va atado al modelo</a></td><td>Una tabla <code>vectors_&lt;tokens&gt;</code> por opción y la migración de <code>connect()</code> en <a href="db.html">db.py</a></td></tr>
-  <tr><td><a href="#caras">15. Reconocer caras</a></td><td><a href="faces.html">faces.py</a> (vectores) y <a href="people.html">people.py</a> (grupos y nombres)</td></tr>
+  <tr><th>Concepto</th><th>Modelo o herramienta</th><th>Dónde está en el código</th></tr>
+  <tr><td><a href="#embedding">1. Embedding</a> y <a href="#multimodal">2. espacio compartido</a></td><td>EmbeddingGemma 2</td><td><code>embed_images()</code> y <code>embed_query()</code> en <a href="embedder.html">embedder.py</a></td></tr>
+  <tr><td><a href="#coseno">3. Similitud coseno</a> y <a href="#knn">4. vecinos más cercanos</a> (también con filtro)</td><td>sqlite-vec y numpy</td><td>Las tablas <code>vec0</code> y <code>search()</code> en <a href="db.html">db.py</a>; <code>photos_with()</code> en <a href="people.html">people.py</a></td></tr>
+  <tr><td><a href="#prefijos">5. Prefijos de tarea</a> y <a href="#matryoshka">6. Matryoshka</a></td><td>EmbeddingGemma 2 y sentence-transformers</td><td><code>prompt_name="SearchQuery"</code> y <code>truncate_dim=DIMS</code> en <a href="embedder.html">embedder.py</a></td></tr>
+  <tr><td><a href="#tokens">7. Tokens de visión</a></td><td>EmbeddingGemma 2 y Pillow</td><td><code>TOKEN_OPTIONS</code> y <code>max_soft_tokens</code> en <a href="embedder.html">embedder.py</a>; <code>load_photo()</code> en <a href="indexer.html">indexer.py</a>; el selector de la web</td></tr>
+  <tr><td><a href="#precision">8. Precisión</a>, <a href="#lotes">9. lotes</a> y <a href="#dispositivos">10. dispositivos</a></td><td>PyTorch y OpenCV</td><td><code>pick_device()</code>, <code>BATCH_SIZES</code> y <code>batch_size()</code> en <a href="embedder.html">embedder.py</a></td></tr>
+  <tr><td><a href="#velocidad">11. Medir la velocidad</a></td><td>EmbeddingGemma 2 y SQLite</td><td>El cronómetro de <code>index_folder()</code>, la tabla <code>index_stats</code> y <code>estimate()</code> en <a href="static-app.html">app.js</a></td></tr>
+  <tr><td><a href="#calidad">12. Evaluar sin etiquetas</a></td><td>EmbeddingGemma 2</td><td>Las pruebas que decidieron empezar con 70 tokens (no están en la aplicación)</td></tr>
+  <tr><td><a href="#puntuaciones">13. Puntuaciones</a></td><td>EmbeddingGemma 2 y sqlite-vec</td><td><code>score = 1 - distance</code> en <a href="db.html">db.py</a> y el deslizador «Parecido mínimo»</td></tr>
+  <tr><td><a href="#indices">14. El índice va atado al modelo</a></td><td>EmbeddingGemma 2, AuraFace y YuNet (versiones fijadas)</td><td>Una tabla <code>vectors_&lt;tokens&gt;</code> por opción y la migración de <code>connect()</code> en <a href="db.html">db.py</a></td></tr>
+  <tr><td><a href="#caras">15. Reconocer caras</a></td><td>YuNet, AuraFace, SFace y DBSCAN (scikit-learn)</td><td><a href="faces.html">faces.py</a> (vectores) y <a href="people.html">people.py</a> (umbrales, grupos y nombres)</td></tr>
+  <tr><td><a href="#yunet">16. Detectar caras: YuNet</a></td><td>YuNet y OpenCV</td><td><code>FaceFinder.find()</code>, <code>PHOTO_SIDE</code>, <code>MIN_SCORE</code> y <code>MIN_SIZE</code> en <a href="faces.html">faces.py</a></td></tr>
+  <tr><td><a href="#arcface">17. De cara a vector: AuraFace y ArcFace</a></td><td>AuraFace, ArcFace y OpenCV</td><td><code>alignment()</code> y <code>embed()</code> en <a href="faces.html">faces.py</a></td></tr>
 </table>
 </div>
 
 <h2 id="embedding">1. Embedding</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>EmbeddingGemma 2</strong> (<code>google/embeddinggemma-2</code>, de Google), para fotos y textos: 768 números. Para las caras, <strong>AuraFace</strong>: 512 números (§17).</p>
 <p>Un <strong>embedding</strong> es una lista de números (un vector) que representa el significado de algo. En este proyecto cada foto y cada frase de búsqueda se convierten en 768 números con decimales, por ejemplo <code>[0.021, -0.113, 0.045, …]</code>.</p>
 <p>Ningún número por separado significa nada que podamos interpretar («el 17 es perro» no existe). Lo que importa es la <strong>posición relativa</strong>: el modelo se ha entrenado con millones de pares imagen-texto para que las cosas parecidas acaben cerca y las distintas, lejos.</p>
 
@@ -45,6 +46,7 @@
 </div>
 
 <h2 id="multimodal">2. Modelo multimodal y espacio compartido</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>EmbeddingGemma 2</strong>, a través de la biblioteca <strong>sentence-transformers</strong>, que por debajo usa <strong>transformers</strong> (de Hugging Face) y <strong>PyTorch</strong>. Lo carga <a href="embedder.html">embedder.py</a>.</p>
 <p>EmbeddingGemma 2 es <strong>multimodal</strong>: acepta texto, imágenes (y audio, que aquí se desactiva). Lo importante es que todos van al <strong>mismo espacio vectorial</strong>. Por eso puedes comparar directamente el vector de «un perro» con el de una foto de un perro: es como si las dos cosas hablaran el mismo idioma.</p>
 <p>Esto permite tres búsquedas con la misma maquinaria:</p>
 <ul>
@@ -54,6 +56,7 @@
 </ul>
 
 <h2 id="coseno">3. Similitud coseno</h2>
+<p class="uses"><strong>En el álbum:</strong> los vectores de <strong>EmbeddingGemma 2</strong> salen ya normalizados (<code>normalize_embeddings=True</code> de <strong>sentence-transformers</strong>) y <strong>sqlite-vec</strong> calcula la distancia coseno. Los de las caras (<strong>AuraFace</strong>) los normaliza y compara <strong>numpy</strong>.</p>
 <p>Para medir lo «cerca» que están dos vectores se usa el <strong>coseno del ángulo</strong> entre ellos:</p>
 <ul>
   <li><strong>1</strong>: apuntan en la misma dirección (significado idéntico).</li>
@@ -75,6 +78,7 @@ distancia = 1 - similitud         # 0.04</code></pre>
 </figure>
 
 <h2 id="knn">4. Búsqueda de vecinos más cercanos (k-NN)</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>sqlite-vec</strong>, una extensión de <strong>SQLite</strong>, con su tabla virtual <code>vec0</code> y búsqueda exacta. Las caras no lo necesitan: son pocas miles y <strong>numpy</strong> las compara todas a la vez en memoria.</p>
 <p>Buscar es: «dame los <em>k</em> vectores más cercanos a este». Hay dos formas de hacerlo:</p>
 <ul>
   <li><strong>Exacta (fuerza bruta)</strong>: compara la consulta con todos los vectores. Es lo que hace la tabla <code>vec0</code> de sqlite-vec.</li>
@@ -84,6 +88,7 @@ distancia = 1 - similitud         # 0.04</code></pre>
 <p><strong>Buscar con filtro.</strong> «Ana en la playa» combina dos cosas: un dato exacto (en qué fotos sale Ana) y un parecido (cuánto se parece cada foto a «en la playa»). Se puede filtrar <em>después</em> de buscar (<em>post-filtering</em>): pedir los k vecinos y tirar los que no son de Ana. Es fácil, pero falla cuando el filtro es estricto: entre las 4.096 fotos más playeras del álbum puede haber pocas de Ana, o ninguna. O se puede filtrar <em>durante</em> la búsqueda (<em>pre-filtering</em>): comparar solo con los vectores que cumplen la condición. Con búsqueda exacta es tan sencillo como añadir la condición al <code>WHERE</code>, y es lo que hace <code>search()</code> en <a href="db.html">db.py</a>. Con índices aproximados es uno de los problemas difíciles de las bases de datos vectoriales: el atajo que usan para no mirarlo todo puede no pasar por ningún vector que cumpla el filtro. En los sistemas RAG pasa lo mismo cuando se buscan documentos «de este cliente» o «de este año».</p>
 
 <h2 id="prefijos">5. Búsqueda asimétrica y prefijos de tarea</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>EmbeddingGemma 2</strong>, con el prefijo <code>prompt_name="SearchQuery"</code> de <strong>sentence-transformers</strong> para los textos. Las fotos van sin prefijo.</p>
 <p>Una consulta («perro») y lo que buscas (una foto de un perro jugando en el césped) no son el mismo tipo de cosa: la consulta es corta y la foto tiene mucha información. Muchos modelos de embeddings se entrenan con <strong>instrucciones</strong> o <strong>prefijos</strong> que les dicen qué papel juega cada texto. EmbeddingGemma espera que la consulta empiece por <code>task: search result | query: </code>; en el código eso lo pone <code>prompt_name="SearchQuery"</code>. Las imágenes van sin prefijo.</p>
 <div class="box warn">
   <span class="label">Error típico</span>
@@ -91,10 +96,12 @@ distancia = 1 - similitud         # 0.04</code></pre>
 </div>
 
 <h2 id="matryoshka">6. Matryoshka: recortar el vector</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>EmbeddingGemma 2</strong> se entrenó así. El recorte lo hace <strong>sentence-transformers</strong> con <code>truncate_dim</code>; el álbum se queda con los 768 números.</p>
 <p>Algunos modelos se entrenan con <strong>Matryoshka Representation Learning</strong>, como las muñecas rusas: los primeros números del vector contienen la información más importante. Puedes quedarte con los primeros 512, 256 o 128 y sigue funcionando, solo que con algo menos de precisión. Ocupa menos espacio y la búsqueda es más rápida.</p>
 <p>En el código lo controla <code>DIMS</code> en <code>embedder.py</code> y se aplica con <code>truncate_dim=DIMS</code>. Tras recortar hay que volver a normalizar, y <code>normalize_embeddings=True</code> lo hace.</p>
 
 <h2 id="tokens">7. Tokens de visión</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>EmbeddingGemma 2</strong> admite 70, 140, 280, 560 o 1120 tokens por imagen (<code>TOKEN_OPTIONS</code>). <strong>Pillow</strong> (y <strong>pillow-heif</strong> para HEIC) abre y reduce las fotos antes.</p>
 <p>Un modelo de lenguaje procesa <strong>tokens</strong>. Para «ver» una imagen, la parte de visión del modelo la convierte en un número de tokens (<em>soft tokens</em>). EmbeddingGemma 2 admite cinco valores: 70, 140, 280 (el de por defecto), 560 y 1120. En el código es <code>max_soft_tokens</code>, y se puede cambiar en cada llamada sin volver a cargar el modelo.</p>
 <p>Ojo con una confusión habitual: los tokens <strong>no</strong> cambian el tamaño del vector. Con 70 o con 1120 tokens, el resultado son siempre 768 números. Lo que cambia es con cuánto detalle «mira» el modelo la foto antes de resumirla en esos 768 números.</p>
 
@@ -154,6 +161,7 @@ distancia = 1 - similitud         # 0.04</code></pre>
 <p>La documentación del modelo dice que más tokens dan más detalle y van más lentos, y que 280 es el valor por defecto. <strong>No dice</strong> qué número conviene para cada tipo de foto. Cuando la documentación no responde, toca medir con tus propios datos (apartados <a href="#velocidad">11</a> y <a href="#calidad">12</a>). Con esas medidas, el proyecto empieza con 70: para fotos cotidianas apenas se nota y el indexado va unas 4 veces más rápido que con 280 y más de 20 veces más que con 1120. Si importan los detalles pequeños, como el texto, desde el modo avanzado de la web se puede calcular otro índice. En el modo normal, con el que arranca la web, no se elige nada: siempre 70.</p>
 
 <h2 id="precision">8. Precisión numérica: float32, bfloat16, float16</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>EmbeddingGemma 2</strong> en <strong>PyTorch</strong>: <code>bfloat16</code> en la tarjeta gráfica y <code>float32</code> en el procesador; nunca <code>float16</code>. <strong>YuNet</strong> y <strong>AuraFace</strong> van siempre en <code>float32</code>, con <strong>OpenCV</strong>.</p>
 <p>Los pesos del modelo se pueden guardar con distinta precisión:</p>
 <div class="table-wrap">
 <table>
@@ -168,6 +176,7 @@ distancia = 1 - similitud         # 0.04</code></pre>
 <p>¿Y si las fotos se indexaron con GPU (bfloat16) y luego se busca en otro ordenador sin ella (float32)? Se comprobó con 24 fotos de una colección real: el vector de la misma foto calculado de las dos formas tiene un coseno de 0,998 o más, y en 10 búsquedas coincidieron de media 29,9 de las 30 primeras fotos. Los vectores son compatibles: una base de datos hecha en un ordenador con GPU vale en otro sin ella.</p>
 
 <h2 id="lotes">9. Inferencia por lotes (batching)</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>EmbeddingGemma 2</strong> en <strong>PyTorch</strong>: lotes de 16, 16, 8, 4 y 4 fotos en la tarjeta gráfica según los tokens (<code>BATCH_SIZES</code>), y de una en una en el procesador. <strong>YuNet</strong> y <strong>AuraFace</strong> miran foto a foto.</p>
 <p>Una GPU es mucho más eficiente procesando varias imágenes a la vez que una detrás de otra, porque hace miles de operaciones en paralelo. Por eso el modelo recibe las fotos en lotes, y el tamaño del lote es un equilibrio entre velocidad y memoria. Medido en este proyecto:</p>
 <ul>
   <li><strong>En la GPU</strong>, lotes de 16 con 70 y 140 tokens, y más pequeños con muchos tokens (8 con 280, 4 con 560 y 1120). Con imágenes grandes, un lote más pequeño va igual de rápido y gasta mucha menos memoria de la tarjeta (<code>BATCH_SIZES</code>).</li>
@@ -176,10 +185,12 @@ distancia = 1 - similitud         # 0.04</code></pre>
 <p>El ajuste bueno depende del hardware: lo que vale para una GPU no vale para un procesador. Por eso se midió en los dos.</p>
 
 <h2 id="dispositivos">10. Dispositivos: CUDA, MPS y CPU</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>PyTorch</strong> elige dónde va <strong>EmbeddingGemma 2</strong>: CUDA (tarjeta NVIDIA), MPS (Mac) o el procesador. <strong>YuNet</strong> y <strong>AuraFace</strong> van siempre en el procesador, con <strong>OpenCV</strong>.</p>
 <p>PyTorch puede ejecutar el modelo en una GPU NVIDIA (<code>cuda</code>), en el chip de un Mac con Apple Silicon (<code>mps</code>, <em>Metal Performance Shaders</em>) o en el procesador (<code>cpu</code>). <code>pick_device()</code> elige automáticamente el mejor disponible.</p>
 <p>La diferencia es enorme: en las medidas del <a href="#tokens">apartado 7</a>, el procesador va unas <strong>65 veces más lento</strong> que la GPU. Por eso la web enseña con qué dispositivo va a calcular y avisa antes de empezar un índice que, sin GPU, puede tardar horas. Pensar en el hardware de quien va a usar el programa (no solo en el tuyo) es parte del trabajo.</p>
 
 <h2 id="velocidad">11. Medir la velocidad (benchmarking)</h2>
+<p class="uses"><strong>En el álbum:</strong> se mide <strong>EmbeddingGemma 2</strong> al indexar; la velocidad se guarda en <strong>SQLite</strong> (tabla <code>index_stats</code>) y la web la usa para estimar el tiempo. <strong>YuNet</strong> y <strong>AuraFace</strong> se midieron aparte (§15).</p>
 <p>Para avisar de cuánto va a tardar, la aplicación mide su propia velocidad mientras indexa: fotos por segundo, que es el <strong>rendimiento</strong> o <em>throughput</em>. Medir bien tiene sus trampas:</p>
 <ul>
   <li><strong>Calentamiento</strong> (<em>warm-up</em>): la primera vez que la GPU recibe imágenes de un tamaño, prepara sus cálculos para él, y ese primer lote va mucho más lento. Si se contara, la velocidad saldría falsamente baja. <code>index_folder()</code> no cronometra el primer trozo de cada índice.</li>
@@ -200,6 +211,7 @@ con 70 medido a 97 fotos/s:
 <p>La estimación se queda algo corta: dice que tardará un poco más de lo que tarda. Para un aviso es mejor así que al revés. Un modelo sencillo con un solo número ajustado a medidas reales suele bastar para orientar, siempre que se sepa que es una aproximación.</p>
 
 <h2 id="calidad">12. Evaluar la calidad sin etiquetas</h2>
+<p class="uses"><strong>En el álbum:</strong> se compararon las cinco opciones de tokens de <strong>EmbeddingGemma 2</strong> con las fotos de ejemplo de <strong>Unsplash</strong> y seis imágenes con texto.</p>
 <p>La forma clásica de evaluar un buscador es tener una lista de consultas con sus respuestas correctas, marcadas a mano. Eso cuesta mucho. Para decidir cuántos tokens usar bastaron tres medidas más baratas:</p>
 <ol>
   <li><strong>El puesto de un resultado conocido.</strong> Se meten en la colección imágenes de las que sabes la respuesta y se mira en qué puesto salen.</li>
@@ -228,6 +240,7 @@ con 70 medido a 97 fotos/s:
 </div>
 
 <h2 id="puntuaciones">13. Las puntuaciones no son probabilidades</h2>
+<p class="uses"><strong>En el álbum:</strong> las de <strong>EmbeddingGemma 2</strong>, que da <strong>sqlite-vec</strong> como distancia y el álbum convierte en puntuación. Con las caras de <strong>AuraFace</strong> pasa lo mismo, y por eso sus umbrales se midieron (§15).</p>
 <p>Una puntuación de 0,70 no quiere decir «70 % de probabilidad de que sea un perro». Es un coseno, y su escala depende del modelo, de la consulta y del índice:</p>
 <ul>
   <li>Con este modelo, las puntuaciones de las fotos suelen ir de <strong>0,50 a 0,75</strong>. Casi nunca se acercan a 1, ni siquiera cuando la foto es justo lo que buscas.</li>
@@ -237,6 +250,7 @@ con 70 medido a 97 fotos/s:
 <p>Por eso el deslizador «Parecido mínimo» va de la peor puntuación de esa búsqueda a la mejor, en vez de usar números fijos. En el modo normal no hay deslizador: salen todas las fotos, de más a menos parecida, porque ningún corte fijo vale para todas las búsquedas. En términos técnicos, las puntuaciones <strong>no están calibradas</strong>. Calibrarlas, es decir, convertirlas en probabilidades de verdad, necesitaría datos etiquetados.</p>
 
 <h2 id="indices">14. El índice va atado al modelo</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>EmbeddingGemma 2</strong> va fijado a una versión (<code>MODEL_REVISION</code>) de <strong>Hugging Face</strong>, igual que <strong>AuraFace</strong> (<code>AURAFACE_REVISION</code>); <strong>YuNet</strong> va dentro del paquete. Las caras guardan con qué modelos se miraron (<code>FACES_MODEL</code>).</p>
 <p>Un vector solo tiene sentido comparado con otros vectores hechos <strong>de la misma forma</strong>: mismo modelo, misma versión, mismas dimensiones y mismos tokens. Mezclarlos no da ningún error, pero los resultados no tienen sentido. Por eso:</p>
 <ul>
   <li>Cada número de tokens tiene su propia tabla (<code>vectors_70</code>, <code>vectors_1120</code>…), y cada búsqueda compara solo con la del índice elegido. «Más como esta» usa el vector de la foto en ese mismo índice.</li>
@@ -248,8 +262,13 @@ con 70 medido a 97 fotos/s:
 <p>En sistemas grandes esto se llama <strong>versionar los embeddings</strong>: guardar junto a cada vector con qué modelo y ajustes se hizo.</p>
 
 <h2 id="caras">15. Reconocer caras</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>YuNet</strong> para encontrar las caras (§16) y <strong>AuraFace</strong> para convertirlas en vectores (§17), los dos con <strong>OpenCV</strong>. Se comparó también <strong>SFace</strong>. Para agrupar, <strong>DBSCAN</strong> de <strong>scikit-learn</strong>; para comparar, <strong>numpy</strong>.</p>
 <p>Son dos problemas distintos, con un modelo para cada uno. <strong>Detectar</strong> es decir dónde hay una cara; <strong>reconocer</strong>, decir de quién es. El segundo no responde con un nombre: da un embedding, como Gemma, pero entrenado para que dos caras de la misma persona caigan cerca y las de personas distintas, lejos, sin que importen la luz, el gesto o el peinado. El nombre lo pone quien conoce a la persona, y el programa compara.</p>
-<p><strong>Detectar</strong> se hace con una red convolucional que mira la foto como una rejilla: cada casilla dice si ve una cara, dónde está su recuadro y dónde están cinco puntos (ojos, nariz y comisuras). Como varias casillas ven la misma cara, al final se quedan solo los recuadros con más confianza que no se solapan con otro mejor (supresión de no máximos, NMS). <strong>Reconocer</strong> se entrena como clasificación de miles de personas, pero con un <strong>margen angular</strong> (ArcFace): para acertar, la red tiene que dejar las caras de cada persona apretadas y lejos de las demás. Después se tira el clasificador y se usa el vector de la penúltima capa, que también separa a personas que nunca vio (<em>conjunto abierto</em>). Los detalles de YuNet y AuraFace, con lo que hay dentro de sus ficheros, están en <a href="faces.html">faces.py</a>.</p>
+<p>El camino de una foto hasta un nombre tiene cuatro pasos:</p>
+<pre class="shell">foto ─► YuNet: dónde hay caras y 5 puntos de cada una          (§16)
+     ─► enderezar: cada cara, derecha y en 112 × 112 píxeles   (§17)
+     ─► AuraFace: un vector de 512 números por cara            (§17)
+     ─► comparar con las caras que ya tienen nombre (coseno)   (este apartado)</pre>
 <p>Al comparar hay que elegir un <strong>umbral</strong>: a partir de qué parecido se dice «es la misma». Si es bajo, reconoce a casi todos y se confunde mucho; si es alto, se confunde poco y deja a muchos sin nombre. Por eso dos modelos solo se pueden comparar <strong>con el mismo porcentaje de confusiones</strong>. Con un 1 % de confusiones, 142 caras de 6 personas y 380 de desconocidos, SFace reconoció el 62 % (umbral 0,52) y AuraFace el 78 % (umbral 0,38). Son pocas personas: sirve para elegir, no para prometer esos números con otras fotos.</p>
 <div class="box warn">
   <span class="label">Las etiquetas también se equivocan</span>
@@ -257,6 +276,71 @@ con 70 medido a 97 fotos/s:
 </div>
 <p>Falta un paso para poner nombres: de cada persona hay muchas caras de ejemplo. Comparar con la más parecida va bien al principio, pero <strong>con más ejemplos hay más casualidades</strong>: con 60 caras por persona, las confusiones pasaban del 1 % al 8 % sin tocar el umbral. Contando también la «cara media» bajaron al 2,5 %, y con el umbral en 0,40, al 1 %. La lección vale para cualquier sistema: un umbral medido con pocos datos puede dejar de servir cuando hay muchos.</p>
 <p>Para no nombrar las caras una a una se <strong>agrupan</strong> antes (<em>clustering</em>): el programa no sabe quiénes son, pero sí cuáles parecen la misma persona. Y cuando duda, pregunta. Este reparto, en el que la máquina hace lo masivo y una persona decide lo dudoso, se llama <em>human in the loop</em>. Está en <a href="people.html"><code>people.py</code></a>.</p>
+
+<h2 id="yunet">16. Detectar caras: YuNet</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>YuNet</strong> (<code>face_detection_yunet_2026may.onnx</code>, de OpenCV Zoo), en formato <strong>ONNX</strong>, ejecutado con <code>cv2.FaceDetectorYN</code> de <strong>OpenCV</strong>.</p>
+<p>Un <strong>detector</strong> recibe una foto y devuelve una lista de recuadros, cada uno con una confianza. No sabe de quién es cada cara; solo dónde está. El álbum usa <strong>YuNet</strong> (Wei Wu, Hanyang Peng y Shiqi Yu, 2023), de OpenCV, con licencia MIT. Es diminuto: <strong>53.121 parámetros</strong> y 0,2 MB, frente a los cientos de millones de Gemma. Se entrenó con <strong>WIDER Face</strong>, unas 32.000 fotos con caras de todos los tamaños, en grupo, de perfil o tapadas.</p>
+
+<h3>Una red convolucional</h3>
+<p>YuNet es una <strong>red convolucional</strong> (CNN). Una convolución es un filtro pequeño, por ejemplo de 3 × 3 píxeles, que recorre toda la imagen y responde fuerte donde encuentra su patrón. Las primeras capas aprenden patrones simples (bordes, manchas); las siguientes los combinan en ojos o bocas, y las últimas, en caras. Entre capa y capa la imagen se va reduciendo, y así cada punto de las capas profundas «ve» un trozo cada vez más grande de la foto. Nadie le dice a la red qué filtros usar: los aprende del entrenamiento.</p>
+
+<h3>Mirar a tres escalas</h3>
+<p>YuNet da su respuesta sobre tres rejillas: una con una casilla cada 8 píxeles, otra cada 16 y otra cada 32. Las casillas de la fina ven poco alrededor y sirven para caras pequeñas; las de la gruesa, para caras grandes. En una foto de 1600 × 1067 son unas <strong>35.000 casillas</strong>, y cada una contesta cuatro cosas:</p>
+<div class="table-wrap"><table>
+  <tr><th>Salida</th><th>Pregunta</th></tr>
+  <tr><td><code>cls</code></td><td>¿Es una cara?</td></tr>
+  <tr><td><code>obj</code></td><td>¿Hay un objeto bien centrado en esta casilla?</td></tr>
+  <tr><td><code>bbox</code></td><td>¿Dónde está su recuadro? (4 números)</td></tr>
+  <tr><td><code>kps</code></td><td>¿Dónde están sus 5 <strong>puntos clave</strong>: los ojos, la nariz y las comisuras? (10 números)</td></tr>
+</table></div>
+<p>Con <code>cls</code> y <code>obj</code> sale la confianza. Si llega a <code>MIN_SCORE</code> (0,7 en el álbum), el candidato sigue.</p>
+
+<h3>Quitar repetidos: NMS</h3>
+<p>Una cara la ven varias casillas vecinas, y cada una propone un recuadro casi igual. La <strong>supresión de no máximos</strong> (<em>non-maximum suppression</em>, NMS) se queda con uno: ordena los recuadros por confianza, guarda el mejor y tira los que se solapan demasiado con él. El solape se mide con la <strong>intersección sobre la unión</strong> (IoU): la superficie común dividida entre la superficie total.</p>
+<div class="table-wrap"><table>
+  <tr><th>Dos recuadros de 100 × 100</th><th>Común</th><th>Total</th><th>IoU</th><th>NMS</th></tr>
+  <tr><td>desplazados 20 píxeles</td><td>80 × 100 = 8.000</td><td>20.000 − 8.000 = 12.000</td><td>0,67</td><td>la misma cara: se tira el de menos confianza</td></tr>
+  <tr><td>desplazados 70 píxeles</td><td>30 × 100 = 3.000</td><td>20.000 − 3.000 = 17.000</td><td>0,18</td><td>dos caras distintas: se quedan los dos</td></tr>
+</table></div>
+<p>OpenCV usa 0,3 como límite: a partir de ahí, son la misma cara.</p>
+
+<h3>El tamaño importa</h3>
+<p>Un modelo funciona mejor con datos <strong>parecidos a los de su entrenamiento</strong>. YuNet aprendió con caras de entre unos 10 y 300 píxeles, y cerca del límite inferior duda. Por eso el álbum reduce cada foto a 1600 píxeles y no a 1024: en una foto de grupo, las caras pequeñas quedan más lejos de ese límite. Medido con 294 fotos: 796 caras a 1600 y 712 a 1024. Las de menos de 30 píxeles no se guardan (<code>MIN_SIZE</code>): ahí ni una persona distingue quién es.</p>
+<div class="box ai">
+  <span class="label">Concepto de IA · detectar no es reconocer</span>
+  <p>A YuNet le da igual de quién es la cara: solo aprendió «cara o no cara» y dónde. Es más fácil que reconocer, y por eso basta un modelo 1.200 veces más pequeño que AuraFace. Separar el trabajo en dos modelos especializados es habitual: cada uno se entrena con los datos que le tocan y se puede cambiar sin tocar el otro.</p>
+</div>
+
+<h2 id="arcface">17. De cara a vector: AuraFace y ArcFace</h2>
+<p class="uses"><strong>En el álbum:</strong> <strong>AuraFace</strong> (<code>fal/AuraFace-v1</code>, fichero <code>glintr100.onnx</code>), en formato <strong>ONNX</strong>, ejecutado con <code>cv2.dnn</code> de <strong>OpenCV</strong>. El enderezado lo calcula <strong>numpy</strong>. Se entrenó con <strong>ArcFace</strong>.</p>
+<p>Para comparar caras hace falta convertirlas en vectores, como Gemma hace con las fotos, pero con un modelo que solo se fije en <strong>quién</strong> es y no en la luz, el fondo o el gesto. El álbum usa <strong>AuraFace</strong> (fal, Apache 2.0): una <strong>ResNet-100</strong> de 65 millones de parámetros que recibe una cara de 112 × 112 píxeles y devuelve 512 números.</p>
+
+<h3>Primero, enderezar</h3>
+<p>AuraFace se entrenó con caras siempre colocadas igual: derechas, centradas y con los ojos en el mismo sitio. Antes de pasarle una cara, el álbum busca el giro, la escala y el desplazamiento que llevan los 5 puntos de YuNet lo más cerca posible de una plantilla fija, y recorta 112 × 112. Es una <strong>transformación de semejanza</strong>: se permite girar, agrandar y mover, pero no estirar, porque estirar cambia las proporciones de la cara, que es justo lo que distingue a una persona. Se resuelve con mínimos cuadrados: diez ecuaciones (dos por punto) y cuatro incógnitas.</p>
+
+<h3>Una ResNet</h3>
+<p>Una red muy profunda es difícil de entrenar: la señal que corrige los errores se va perdiendo al cruzar cien capas. Las <strong>redes residuales</strong> (ResNet) lo resuelven con un atajo en cada bloque: su entrada se suma a su salida (<em>conexión residual</em>). Así cada bloque solo tiene que aprender la diferencia, y la señal siempre tiene un camino directo. En el fichero de AuraFace se ven 103 convoluciones y 49 de esas sumas.</p>
+
+<h3>Cómo se entrena: ArcFace</h3>
+<p>El entrenamiento parte de una <strong>clasificación</strong>: miles de personas, con muchas fotos de cada una, y la red tiene que decir de quién es cada foto. La última capa guarda un vector «representante» por persona, y la puntuación de cada persona es el coseno entre la cara y su representante, es decir, el ángulo θ entre los dos.</p>
+<p><strong>ArcFace</strong> (Jiankang Deng y otros, 2019) se lo pone difícil a propósito: a la persona correcta le suma un <strong>margen</strong> <em>m</em> al ángulo antes de calcular el coseno. Es como si la cara estuviera más lejos de su representante de lo que está. Con <em>m</em> = 0,5 radianes (unos 29°), el valor del artículo:</p>
+<figure class="code">
+<figcaption>La puntuación de la persona correcta, sin margen y con él</figcaption>
+<pre><code>ángulo θ   cos θ   cos(θ + 0,5)
+  20°      0,94       0,66
+  30°      0,87       0,52
+  45°      0,71       0,28
+  60°      0,50       0,02</code></pre>
+</figure>
+<p>Una cara a 45° de su representante ya ganaría casi siempre sin margen, pero con margen puntúa 0,28 y la red sigue recibiendo correcciones. Solo deja de recibirlas cuando las caras de cada persona están muy apretadas alrededor de su representante y lejos de las demás. Ese «apretar» es lo que se aprovecha después.</p>
+
+<h3>Se tira el clasificador</h3>
+<p>Las personas del entrenamiento no son las de tu álbum. Al usar el modelo se quita la última capa y se toma el vector de 512 de antes, normalizado a longitud 1. Como la red aprendió a separar caras <em>en general</em>, una persona que nunca vio también cae en su propio rincón del espacio. Esto se llama reconocimiento de <strong>conjunto abierto</strong> (<em>open-set</em>), y por eso funciona con tu familia sin entrenar nada. Lo que sí hay que decidir es el umbral (§15).</p>
+<div class="box ai">
+  <span class="label">Concepto de IA · dos formas de entrenar un espacio de vectores</span>
+  <p>Gemma y AuraFace dan vectores de longitud 1 que se comparan con el coseno, pero aprenden distinto. Gemma, por <strong>parejas</strong>: esta foto va con este texto y no con los demás del lote (aprendizaje contrastivo). AuraFace, <strong>clasificando con margen</strong>. En los dos casos «cerca» quiere decir «lo mismo», pero para Gemma lo mismo es la escena y para AuraFace, la persona: dos fotos de la misma playa se parecen para Gemma, y dos fotos de la misma abuela, una en la playa y otra en casa, para AuraFace.</p>
+</div>
+<p>Su ficha da un 99,65 % de acierto en LFW (¿son la misma persona estas dos caras?), un 96,1 % en AgeDB (con años de diferencia) y un 90,9 % en CPLFW (de perfil). Son caras de famosos, bien iluminadas. En el álbum, con niños, gorros y fotos antiguas, hubo que medirlo aparte (§15): las cifras de una ficha no sustituyen a medir con tus datos. La ficha tampoco dice con qué fotos se entrenó, y advierte de que pueden no representar bien todos los orígenes étnicos.</p>
 <p>Las caras y los nombres son <strong>datos biométricos</strong>, de los más delicados que hay. En este proyecto no salen del ordenador: se guardan en <code>data/</code>, que no se sube a ningún sitio.</p>
 
 <h2>Glosario rápido</h2>
@@ -278,6 +362,15 @@ con 70 medido a 97 fotos/s:
   <dt>sentence-transformers</dt><dd>Biblioteca de Python que simplifica sacar embeddings de un modelo con <code>model.encode(...)</code>.</dd>
   <dt>RAG</dt><dd><em>Retrieval-Augmented Generation</em>: buscar documentos relevantes con embeddings y dárselos a un LLM. La parte de «retrieval» es exactamente lo que hace este proyecto, pero con fotos.</dd>
   <dt>Filtro previo (pre-filtering)</dt><dd>Limitar una búsqueda vectorial a los elementos que cumplen una condición <em>antes</em> de elegir los más cercanos, no después. Aquí, buscar solo entre las fotos de unas personas.</dd>
+  <dt>EmbeddingGemma 2</dt><dd>El modelo de Google que convierte fotos y textos en vectores de 768 números en el mismo espacio. Es el que busca por texto.</dd>
+  <dt>YuNet</dt><dd>Detector de caras de OpenCV Zoo, de 53.121 parámetros: dónde hay caras y sus cinco puntos clave.</dd>
+  <dt>AuraFace</dt><dd>Modelo de fal que convierte una cara en 512 números. Es una ResNet-100 entrenada con ArcFace.</dd>
+  <dt>SFace</dt><dd>Otro modelo de caras, de OpenCV, más pequeño y rápido. Se comparó con AuraFace y reconoció menos.</dd>
+  <dt>PyTorch</dt><dd>La biblioteca que ejecuta EmbeddingGemma 2, en la tarjeta gráfica o en el procesador.</dd>
+  <dt>OpenCV</dt><dd>Biblioteca de visión por ordenador. Aquí ejecuta YuNet y AuraFace en el procesador, sin PyTorch.</dd>
+  <dt>ONNX</dt><dd>Formato de fichero para guardar una red neuronal ya entrenada, que pueden ejecutar distintos programas. YuNet y AuraFace vienen así.</dd>
+  <dt>sqlite-vec</dt><dd>Extensión de SQLite que guarda vectores y busca los más cercanos.</dd>
+  <dt>DBSCAN</dt><dd>Algoritmo de agrupamiento de scikit-learn que no necesita saber cuántos grupos hay.</dd>
   <dt>Red convolucional (CNN)</dt><dd>Red neuronal que pasa filtros pequeños por la imagen; las primeras capas ven bordes y las últimas, formas como caras. YuNet y AuraFace lo son.</dd>
   <dt>ResNet y conexión residual</dt><dd>Red muy profunda en la que la entrada de cada bloque se suma a su salida, para que la señal no se pierda al entrenar. AuraFace es una ResNet de unas 100 capas.</dd>
   <dt>Puntos clave (landmarks)</dt><dd>Posiciones de los ojos, la nariz y la boca. Sirven para enderezar la cara antes de reconocerla.</dd>
@@ -294,6 +387,8 @@ con 70 medido a 97 fotos/s:
   <li>Quieres saber si 140 tokens encuentran mejor los tickets de la compra que 70. Diseña un experimento como el del <a href="#calidad">apartado 12</a>: ¿qué imágenes añadirías y qué medirías?</li>
   <li>¿Por qué no se puede poner el deslizador «Parecido mínimo» fijo en 0,65 para todas las búsquedas? Piensa en «un perro» y en «nieve».</li>
   <li>Si un día cambias a otro modelo de embeddings, ¿qué tablas de la base de datos sirven todavía y cuáles hay que volver a calcular?</li>
+  <li>Con la tabla del <a href="#arcface">apartado 17</a>, ¿qué pasaría si se entrenara AuraFace con <em>m</em> = 0? ¿Seguiría acertando con las personas del entrenamiento? ¿Y con las de tu álbum?</li>
+  <li>YuNet aprendió con caras de 10 a 300 píxeles. ¿Qué ganarías mirando cada foto dos veces, a 1600 y a 640? ¿Qué harías con las caras que salgan en las dos? Pista: <a href="#yunet">NMS</a>.</li>
   <li>Ana sale en 40 fotos de 9.000. Buscas «Ana en la playa» filtrando <em>después</em> con <code>k = 30</code>. ¿Cuántas fotos esperarías ver? ¿Y si filtras <em>durante</em> la búsqueda?</li>
 </ol>
 

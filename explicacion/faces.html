@@ -124,7 +124,7 @@ TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
 </ol>
 
 <h3>Por dentro de YuNet: cómo se encuentra una cara</h3>
-<p>YuNet es un detector diminuto, publicado por Wei Wu, Hanyang Peng y Shiqi Yu («YuNet: A Tiny Millisecond-level Face Detector», <em>Machine Intelligence Research</em>, 2023) y entrenado con <strong>WIDER Face</strong>, un conjunto de unas 32.000 fotos con caras de todos los tamaños, en grupos, de perfil o tapadas. Abriendo el fichero <code>.onnx</code> que lleva el álbum se ve qué es:</p>
+<p>La idea, sin código, está en <a href="conceptos.html#yunet">Conceptos, §16</a>. Aquí, lo que se ve en el fichero que usa el álbum. YuNet es un detector diminuto, publicado por Wei Wu, Hanyang Peng y Shiqi Yu («YuNet: A Tiny Millisecond-level Face Detector», <em>Machine Intelligence Research</em>, 2023) y entrenado con <strong>WIDER Face</strong>, un conjunto de unas 32.000 fotos con caras de todos los tamaños, en grupos, de perfil o tapadas. Abriendo el fichero <code>.onnx</code> que lleva el álbum se ve qué es:</p>
 <div class="table-wrap"><table>
   <tr><th>Dato</th><th>Valor</th><th>Qué significa</th></tr>
   <tr><td>Parámetros</td><td>53.121</td><td>Los números aprendidos. Gemma tiene cientos de millones; un detector de caras es un problema mucho más estrecho.</td></tr>
@@ -156,7 +156,7 @@ TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
 </figure>
 <p>El recorte enderezado se normaliza como en el entrenamiento: de 0…255 a −1…1 y en orden RGB. Con otra normalización no hay ningún error: los vectores salen, pero peores, y solo se nota al medir. Al final se deja con longitud 1, para que el producto escalar sea la similitud coseno.</p>
 <h3>Por dentro de AuraFace: cómo una cara se vuelve un vector</h3>
-<p>AuraFace es de fal y sale de la misma familia que InsightFace, el proyecto de reconocimiento facial abierto más usado. Su ficha dice: «ResNet-100 con pérdida de margen angular aditivo (basada en ArcFace)», entrenada con datos de uso comercial. No dice qué datos son, y avisa de que pueden no cubrir bien todos los orígenes étnicos. El fichero <code>glintr100.onnx</code> confirma lo demás:</p>
+<p>La idea, con un ejemplo numérico del margen de ArcFace, está en <a href="conceptos.html#arcface">Conceptos, §17</a>. AuraFace es de fal y sale de la misma familia que InsightFace, el proyecto de reconocimiento facial abierto más usado. Su ficha dice: «ResNet-100 con pérdida de margen angular aditivo (basada en ArcFace)», entrenada con datos de uso comercial. No dice qué datos son, y avisa de que pueden no cubrir bien todos los orígenes étnicos. El fichero <code>glintr100.onnx</code> confirma lo demás:</p>
 <div class="table-wrap"><table>
   <tr><th>Dato</th><th>Valor</th><th>Qué significa</th></tr>
   <tr><td>Parámetros</td><td>65.156.288</td><td>Unas 1.200 veces más que YuNet. En <code>float32</code> son 4 bytes cada uno: los 261 MB del fichero.</td></tr>

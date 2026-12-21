@@ -4,11 +4,15 @@
 
 **Busca en tus fotos con lenguaje natural, sin subir nada a la nube.**
 
-Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que encajan, aunque no tengan nombre ni etiquetas. Todo se ejecuta en tu ordenador.
+Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que encajan, aunque no tengan nombre ni etiquetas. Además encuentra las caras, aprende quién es quién y te deja buscar «Ana en la playa». Todo se ejecuta en tu ordenador.
 
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![EmbeddingGemma 2](https://img.shields.io/badge/EmbeddingGemma_2-4285F4?logo=google&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white)
+![YuNet](https://img.shields.io/badge/YuNet-caras-5C3EE8?logo=opencv&logoColor=white)
+![AuraFace](https://img.shields.io/badge/AuraFace-fal-FFD21E?logo=huggingface&logoColor=black)
 ![SQLite + sqlite-vec](https://img.shields.io/badge/SQLite_%2B_sqlite--vec-003B57?logo=sqlite&logoColor=white)
 ![JavaScript sin frameworks](https://img.shields.io/badge/JavaScript-sin_frameworks-F7DF1E?logo=javascript&logoColor=black)
 ![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-green)

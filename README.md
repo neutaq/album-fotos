@@ -33,7 +33,14 @@ Buscar:   «un perro»       ─▶ EmbeddingGemma 2 ─▶ vector ─▶ vecino
 
 Texto e imágenes caen en el mismo espacio vectorial, así que una frase y una foto que hablan de lo mismo quedan cerca.
 
-Este repositorio parte del proyecto [local-photo-search](https://github.com/devexpert-io/local-photo-search) de Antonio Leiva / DevExpert, que explica cómo construirlo paso a paso en [este vídeo](https://www.youtube.com/watch?v=ZLP-49T5gW4). Sobre esa base se han añadido subcarpetas, actualización de fotos desde la web, árbol de carpetas, visor a pantalla completa con zoom, búsquedas completas con parecido mínimo, varios índices según los tokens por imagen, un estilo nuevo con tema claro y oscuro, y un manual del código.
+Para las personas hay otros dos modelos, también abiertos: [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) encuentra las caras y [AuraFace](https://huggingface.co/fal/AuraFace-v1) convierte cada una en un vector de 512 números, en el que las caras de la misma persona quedan cerca.
+
+```
+Caras:    foto ─▶ YuNet (dónde hay caras) ─▶ enderezar ─▶ AuraFace ─▶ vector (512 números) ─▶ comparar con las caras con nombre
+Juntos:   «Ana» + «en la playa» ─▶ las fotos de Ana ─▶ entre ellas, las más cercanas a «en la playa»
+```
+
+Este repositorio parte del proyecto [local-photo-search](https://github.com/devexpert-io/local-photo-search) de Antonio Leiva / DevExpert, que explica cómo construirlo paso a paso en [este vídeo](https://www.youtube.com/watch?v=ZLP-49T5gW4). Sobre esa base se han añadido subcarpetas, actualización de fotos desde la web, árbol de carpetas, visor a pantalla completa con zoom, búsquedas completas con parecido mínimo, varios índices según los tokens por imagen, un estilo nuevo con tema claro y oscuro, y un manual del código. Y en este álbum, además, las personas: encontrar las caras, ponerles nombre, reconocerlas en las demás fotos y buscar por persona.
 
 ## Qué puedes hacer
 
@@ -68,7 +75,7 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
   </tr>
 </table>
 
-<sub>Las de carpetas y del móvil están en el modo normal; la de la búsqueda, en el avanzado. Las capturas usan solo las fotos de ejemplo de Unsplash, repartidas en carpetas por temas y con fechas de ejemplo. Se rehacen con <code>uv run --with playwright scripts/readme_capturas.py</code>.</sub>
+<sub>Las de carpetas y del móvil están en el modo normal; la de la búsqueda, en el avanzado. Las capturas usan solo las fotos de ejemplo de Unsplash, repartidas en carpetas por temas y con fechas de ejemplo; nunca fotos personales. Entre ellas no se repite ninguna persona, así que todavía no hay capturas de «Poner nombres» ni de la búsqueda por persona. Se rehacen con <code>uv run --with playwright scripts/readme_capturas.py</code>.</sub>
 
 ## Tecnologías
 
@@ -76,8 +83,8 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 |---|---|
 | IA | [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) con [sentence-transformers](https://sbert.net), [Transformers](https://huggingface.co/docs/transformers) y [PyTorch](https://pytorch.org) (+ torchvision). bfloat16 en GPU (CUDA o Apple Silicon) y float32 en CPU |
 | Datos | [SQLite](https://sqlite.org) (el `sqlite3` de Python) con la extensión [sqlite-vec](https://github.com/asg017/sqlite-vec): una tabla virtual `vec0` con distancia coseno. Sin servidor de base de datos |
-| Imágenes | [Pillow](https://python-pillow.org) y [pillow-heif](https://github.com/bigcat88/pillow_heif) (para las fotos HEIC del iPhone) |
-| Caras | YuNet (las encuentra) y [AuraFace](https://huggingface.co/fal/AuraFace-v1) (da un vector por cara), con [OpenCV](https://opencv.org); DBSCAN, de [scikit-learn](https://scikit-learn.org), las agrupa. Siempre en el procesador, aunque haya tarjeta gráfica, para que vaya igual en un ordenador familiar sin ella |
+| Imágenes | [Pillow](https://python-pillow.org) y [pillow-heif](https://github.com/bigcat88/pillow_heif) (para las fotos HEIC del iPhone): JPEG, PNG, WebP, HEIC, TIFF y BMP |
+| Caras | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (las encuentra) y [AuraFace](https://huggingface.co/fal/AuraFace-v1) (da un vector por cara), con [OpenCV](https://opencv.org); DBSCAN, de [scikit-learn](https://scikit-learn.org), las agrupa. Siempre en el procesador, aunque haya tarjeta gráfica, para que vaya igual en un ordenador familiar sin ella |
 | Backend | [FastAPI](https://fastapi.tiangolo.com) servido con [Uvicorn](https://www.uvicorn.org); la actualización de fotos corre en un hilo aparte y la web consulta su progreso |
 | Frontend | HTML, CSS y **JavaScript puro, sin frameworks ni paso de compilación**: rejilla justificada solo con CSS, tema claro y oscuro con variables CSS, iconos SVG de [Lucide](https://lucide.dev) en línea y la fuente [Inter](https://rsms.me/inter/) servida en local (sin CDN) |
 | Proyecto | Python 3.11 o superior gestionado con [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`) |
@@ -86,7 +93,7 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 ## Requisitos
 
 - [uv](https://docs.astral.sh/uv/)
-- Unos 2 GB libres para el modelo, que se descarga solo de Hugging Face la primera vez (no hace falta cuenta ni aceptar ninguna licencia)
+- Unos 2,3 GB libres para los modelos, que se descargan solos de Hugging Face la primera vez (no hace falta cuenta ni aceptar ninguna licencia): unos 2 GB de EmbeddingGemma 2 y 261 MB de AuraFace. YuNet (0,2 MB) va dentro del paquete
 - Mac con Apple Silicon, GPU NVIDIA o, más despacio, solo CPU
 
 ## Empezar
@@ -94,7 +101,7 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 ```bash
 uv sync
 uv run scripts/download_sample_photos.py   # 400 fotos de Unsplash en fotos/
-uv run photosearch index                    # indexa fotos/ y todas sus subcarpetas
+uv run photosearch index                    # indexa fotos/ y todas sus subcarpetas, y busca las caras
 uv run photosearch serve                    # http://127.0.0.1:8001
 ```
 

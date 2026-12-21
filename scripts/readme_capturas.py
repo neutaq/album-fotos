@@ -3,7 +3,7 @@
     uv run --with playwright scripts/readme_capturas.py
 
 Copia las fotos de ejemplo (fotos/unsplash-*.jpg, de download_sample_photos.py) a una carpeta temporal,
-las indexa allí, arranca la web con ese índice y guarda siete capturas en docs/capturas/.
+las indexa allí, busca sus caras, arranca la web con ese índice y guarda siete capturas en docs/capturas/.
 """
 
 import os
@@ -22,7 +22,7 @@ from playwright.sync_api import Page, sync_playwright
 
 from photosearch.db import connect, vectors_table
 from photosearch.embedder import VISION_TOKENS, Embedder
-from photosearch.indexer import index_folder
+from photosearch.indexer import index_folder, scan_faces
 
 SAMPLES = Path("fotos").resolve()
 OUT = Path("docs/capturas").resolve()
@@ -70,6 +70,7 @@ def build_demo() -> None:
         )
     db.commit()
     db.close()
+    scan_faces(Path("data"))  # con caras, el panel lateral enseña «Personas», como en un álbum de verdad
 
 
 def wait_for_server(server: subprocess.Popen, seconds: int = 120) -> None:

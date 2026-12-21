@@ -11,9 +11,9 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">scripts/readme_capturas.py · 192 líneas</p>
+<p class="crumb">scripts/readme_capturas.py · 193 líneas</p>
 <h1><code>readme_capturas.py</code></h1>
-<p class="lede">Hace las siete capturas del README con una colección de ejemplo montada en una carpeta temporal, para que en GitHub nunca aparezcan tus fotos.</p>
+<p class="lede">Hace las siete capturas del README con una colección de ejemplo montada en una carpeta temporal, para que en GitHub nunca aparezcan tus fotos ni las caras de tu familia.</p>
 <ul class="tags"><li>Playwright</li><li>carpeta temporal</li><li>subprocess</li><li>el modelo como clasificador</li><li>privacidad</li></ul>
 
 <h2>Dónde encaja</h2>
@@ -28,7 +28,7 @@
 <h3>La idea en cuatro pasos</h3>
 <ol class="steps">
   <li>Crear una carpeta temporal y copiar en ella las 400 fotos de ejemplo de Unsplash.</li>
-  <li>Indexarlas con el indexador de siempre y usar el propio modelo para repartirlas en carpetas por temas, con fechas inventadas para que se vean los meses.</li>
+  <li>Indexarlas con el indexador de siempre y usar el propio modelo para repartirlas en carpetas por temas, con fechas inventadas para que se vean los meses. Después, buscar sus caras (<code>scan_faces()</code>), para que el panel enseñe «Personas».</li>
   <li>Arrancar <code>photosearch serve</code> en esa carpeta, en el puerto 8765.</li>
   <li>Abrir la web con Chromium (Playwright), hacer las capturas y, al terminar, parar el servidor y borrar la carpeta temporal.</li>
 </ol>
@@ -43,7 +43,7 @@
     uv run --with playwright scripts/readme_capturas.py
 
 Copia las fotos de ejemplo (fotos/unsplash-*.jpg, de download_sample_photos.py) a una carpeta temporal,
-las indexa allí, arranca la web con ese índice y guarda siete capturas en docs/capturas/.
+las indexa allí, busca sus caras, arranca la web con ese índice y guarda siete capturas en docs/capturas/.
 """
 
 import os
@@ -62,7 +62,7 @@ from playwright.sync_api import Page, sync_playwright
 
 from photosearch.db import connect, vectors_table
 from photosearch.embedder import VISION_TOKENS, Embedder
-from photosearch.indexer import index_folder
+from photosearch.indexer import index_folder, scan_faces
 
 SAMPLES = Path("fotos").resolve()
 OUT = Path("docs/capturas").resolve()
@@ -123,8 +123,8 @@ MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "
 
 <h3>Esperar al servidor</h3>
 <figure class="code">
-<figcaption>líneas 75–85</figcaption>
-<pre data-start="75" data-hl="78-79,83-84"><code>def wait_for_server(server: subprocess.Popen, seconds: int = 120) -&gt; None:
+<figcaption>líneas 76–86</figcaption>
+<pre data-start="76" data-hl="79-80,84-85"><code>def wait_for_server(server: subprocess.Popen, seconds: int = 120) -&gt; None:
     deadline = time.monotonic() + seconds
     while time.monotonic() &lt; deadline:
         if server.poll() is not None:
@@ -140,8 +140,8 @@ MOBILE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "
 
 <h3>Ayudantes para manejar la web</h3>
 <figure class="code">
-<figcaption>líneas 88–127</figcaption>
-<pre data-start="88" data-hl="91-94,100,112-115,119"><code>def ready(page: Page) -&gt; None:
+<figcaption>líneas 89–128</figcaption>
+<pre data-start="89" data-hl="92-95,101,113-116,120"><code>def ready(page: Page) -&gt; None:
     """Espera a que se vean las miniaturas de la primera pantalla."""
     page.wait_for_load_state("networkidle")
     page.wait_for_function("""() =&gt; {
@@ -186,8 +186,8 @@ def shot(page: Page, name: str) -&gt; None:
 
 <h3>Las siete capturas</h3>
 <figure class="code">
-<figcaption>líneas 130–158</figcaption>
-<pre data-start="130" data-hl="133,140,146-148,153"><code>def take_screenshots() -&gt; None:
+<figcaption>líneas 131–159</figcaption>
+<pre data-start="131" data-hl="134,141,147-149,154"><code>def take_screenshots() -&gt; None:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         for theme, suffix in (("dark", "oscuro"), ("light", "claro")):
@@ -218,12 +218,12 @@ def shot(page: Page, name: str) -&gt; None:
         browser.close()</code></pre>
 </figure>
 <p>Cada captura empieza en un contexto de navegador nuevo, sin nada guardado de la anterior. Las de escritorio se hacen dos veces, en oscuro y en claro, porque el README elige una u otra según el tema de GitHub de quien lo lea (con <code>&lt;picture&gt;</code>). Las del móvil usan un tamaño de iPhone con <code>device_scale_factor=2</code>, como una pantalla retina.</p>
-<p>La web arranca siempre en el <strong>modo normal</strong>, y así salen las capturas de carpetas, el visor y el móvil. Para la de la búsqueda, <code>enter_advanced()</code> (líneas 112–115) pulsa «Avanzado» y «Entrar» en el aviso, como lo haría una persona, y después se activan las puntuaciones (línea 141). El modo avanzado no se puede preparar con <code>localStorage</code>, como el tema, porque la web no lo recuerda a propósito.</p>
+<p>La web arranca siempre en el <strong>modo normal</strong>, y así salen las capturas de carpetas, el visor y el móvil. Para la de la búsqueda, <code>enter_advanced()</code> (líneas 113–116) pulsa «Avanzado» y «Entrar» en el aviso, como lo haría una persona, y después se activan las puntuaciones (línea 142). El modo avanzado no se puede preparar con <code>localStorage</code>, como el tema, porque la web no lo recuerda a propósito.</p>
 
 <h3>Comprobar el puerto y el programa principal</h3>
 <figure class="code">
-<figcaption>líneas 161–192</figcaption>
-<pre data-start="161" data-hl="163,167-168,171-172,176-180,184-188"><code>def port_is_free() -&gt; bool:
+<figcaption>líneas 162–193</figcaption>
+<pre data-start="162" data-hl="164,168-169,172-173,177-181,185-189"><code>def port_is_free() -&gt; bool:
     with socket.socket() as sock:
         return sock.connect_ex(("127.0.0.1", PORT)) != 0  # 0: alguien ha contestado
 

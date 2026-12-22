@@ -20,11 +20,11 @@
 <div class="table-wrap">
 <table>
   <tr><th>Sección</th><th>Qué aporta</th></tr>
-  <tr><td>Cabecera</td><td>Nombre, una frase que dice qué hace, insignias del stack (imágenes de <a href="https://shields.io">shields.io</a>) y una captura grande. Va centrada con <code>&lt;div align="center"&gt;</code>, y la captura usa <code>&lt;picture&gt;</code> con <code>prefers-color-scheme</code> para que GitHub enseñe la versión clara u oscura según el tema de quien lo lea.</td></tr>
-  <tr><td>Cómo funciona</td><td>El modelo y sqlite-vec, el diagrama ASCII (<em>fotos → modelo → vector → SQLite</em>) y de qué proyecto parte (con su vídeo) y qué se le ha añadido.</td></tr>
+  <tr><td>Cabecera</td><td>Nombre, una frase que dice qué hace, insignias del stack (imágenes de <a href="https://shields.io">shields.io</a>, cada una con un enlace a la página de su proyecto: en Markdown, <code>[![texto](imagen)](enlace)</code>; sin el enlace, GitHub abre la imagen) y una captura grande. Va centrada con <code>&lt;div align="center"&gt;</code>, y la captura usa <code>&lt;picture&gt;</code> con <code>prefers-color-scheme</code> para que GitHub enseñe la versión clara u oscura según el tema de quien lo lea.</td></tr>
+  <tr><td>Cómo funciona</td><td>El modelo y sqlite-vec, el diagrama ASCII (<em>fotos → modelo → vector → SQLite</em>) en qué proyecto se basa la búsqueda por texto (con su vídeo) y qué se le ha añadido: lo demás, como las caras, es propio.</td></tr>
   <tr><td>Qué puedes hacer</td><td>Lista de lo que hace la web, empezando por los dos modos (normal y avanzado), y una tabla HTML con más capturas: carpetas, visor y móvil. Las capturas están en <code>docs/capturas/</code> y solo usan las fotos de ejemplo, nunca fotos personales: las hace <a href="readme-capturas.html"><code>readme_capturas.py</code></a>.</td></tr>
   <tr><td>Tecnologías</td><td>El stack por capas: IA, datos, imágenes, backend (FastAPI + Uvicorn), frontend (JavaScript sin frameworks) y gestión con uv, y PyInstaller para el ejecutable.</td></tr>
-  <tr><td>Requisitos</td><td>uv, ~2 GB para el modelo (se descarga sin cuenta) y qué hardware se espera.</td></tr>
+  <tr><td>Requisitos</td><td>uv, ~2,3 GB para los modelos (se descargan sin cuenta) y qué hardware se espera.</td></tr>
   <tr><td>Empezar</td><td>Cuatro comandos para tenerlo funcionando, dónde poner las fotos (que no se suben a git), cómo actualizarlas y las opciones <code>--port</code>, <code>--data</code> y <code>--tokens</code>.</td></tr>
   <tr><td>Ejecutable para Windows</td><td>Cómo se genera con <a href="build-exe.html"><code>build_exe.py</code></a>, cómo se usa, qué lo diferencia de la versión del proyecto (solo procesador, el modelo dentro y en versión fija) y qué no va a git. Enlaza a <code>docs/ejecutable-windows.md</code>, una guía paso a paso para quien no ha usado nunca Python ni la terminal: instalar uv, bajar el proyecto (ZIP o <code>git clone</code>), abrir PowerShell en la carpeta, generar el ejecutable y qué hacer si algo falla.</td></tr>
   <tr><td>El manual del código</td><td>Dónde está este manual y cómo generarlo en PDF con <code>uv run scripts/manual_pdf.py</code>.</td></tr>
@@ -32,7 +32,7 @@
   <tr><td>Ajustes que importan</td><td><code>VISION_TOKENS</code>, <code>BATCH_SIZES</code>, <code>DIMS</code>, precisión, prefijos. Lo que no es obvio leyendo el código.</td></tr>
   <tr><td>Rendimiento medido</td><td>Números reales: 26 fotos/s indexando, 25 ms buscando, 1 ms en «más como esta», 1,6 GB de GPU; y una tabla de velocidades de indexado con cada número de tokens, con tarjeta gráfica y solo con el procesador.</td></tr>
   <tr><td>Limitaciones</td><td>Contar, negaciones, puntuaciones en franja estrecha.</td></tr>
-  <tr><td>Créditos y licencia</td><td>El proyecto original, el modelo, sqlite-vec, las fotos de ejemplo, los iconos y la fuente de la web, cada uno con su licencia, y bajo qué condiciones se usa el código.</td></tr>
+  <tr><td>Créditos y licencia</td><td>El proyecto original (solo para la búsqueda por texto), el modelo, las bibliotecas de IA de Hugging Face (Transformers, sentence-transformers y huggingface_hub), los modelos de caras, sqlite-vec, las fotos de ejemplo, los iconos y la fuente de la web, cada uno con su licencia, y bajo qué condiciones se usa el código.</td></tr>
 </table>
 </div>
 <div class="box tip">

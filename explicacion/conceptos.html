@@ -358,7 +358,7 @@ con 70 medido a 97 fotos/s:
   <dt>Calentamiento (warm-up)</dt><dd>Las primeras llamadas a un modelo, más lentas porque la GPU se prepara. No se cuentan al medir.</dd>
   <dt>Calibración</dt><dd>Que una puntuación signifique una probabilidad real. Las de este proyecto no lo están.</dd>
   <dt>Inferencia</dt><dd>Usar un modelo ya entrenado para obtener una salida. Aquí no se entrena nada.</dd>
-  <dt>Hugging Face</dt><dd>Repositorio de modelos abiertos. <code>sentence-transformers</code> descarga de ahí el modelo la primera vez.</dd>
+  <dt>Hugging Face</dt><dd>Empresa y plataforma de IA abierta. Aloja los modelos que usa el álbum (EmbeddingGemma 2 y AuraFace), que se descargan de ahí la primera vez, y hace las bibliotecas <code>transformers</code>, <code>sentence-transformers</code> y <code>huggingface_hub</code>.</dd>
   <dt>sentence-transformers</dt><dd>Biblioteca de Python que simplifica sacar embeddings de un modelo con <code>model.encode(...)</code>.</dd>
   <dt>RAG</dt><dd><em>Retrieval-Augmented Generation</em>: buscar documentos relevantes con embeddings y dárselos a un LLM. La parte de «retrieval» es exactamente lo que hace este proyecto, pero con fotos.</dd>
   <dt>Filtro previo (pre-filtering)</dt><dd>Limitar una búsqueda vectorial a los elementos que cumplen una condición <em>antes</em> de elegir los más cercanos, no después. Aquí, buscar solo entre las fotos de unas personas.</dd>

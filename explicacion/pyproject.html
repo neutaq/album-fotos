@@ -62,13 +62,13 @@ requires-python = "&gt;=3.11"</code></pre>
   <tr><th>Paquete</th><th>Para qué</th><th>Lo usa</th></tr>
   <tr><td><code>torch</code></td><td>PyTorch: ejecuta la red neuronal en GPU o CPU.</td><td>embedder.py</td></tr>
   <tr><td><code>transformers</code></td><td>Biblioteca de Hugging Face con la arquitectura de Gemma y el preprocesador de imágenes.</td><td>(por debajo de sentence-transformers)</td></tr>
-  <tr><td><code>sentence-transformers</code></td><td>Envoltorio que simplifica sacar embeddings con <code>encode()</code>, prefijos y recorte Matryoshka.</td><td>embedder.py</td></tr>
+  <tr><td><code>sentence-transformers</code></td><td>Envoltorio que simplifica sacar embeddings con <code>encode()</code>, prefijos y recorte Matryoshka. Nació en la Universidad Técnica de Darmstadt (UKP Lab) y hoy la mantiene Hugging Face.</td><td>embedder.py</td></tr>
   <tr><td><code>torchvision</code></td><td>Transformaciones de imagen que necesita el procesador del modelo. Sin ella fallan las imágenes.</td><td>(por debajo)</td></tr>
   <tr><td><code>sqlite-vec</code></td><td>Extensión de SQLite para vectores y búsqueda de vecinos.</td><td>db.py</td></tr>
   <tr><td><code>pillow</code></td><td>Abrir, girar, convertir y reducir imágenes.</td><td>indexer.py, app.py, cli.py</td></tr>
   <tr><td><code>pillow-heif</code></td><td>Soporte para fotos HEIC del iPhone.</td><td>indexer.py</td></tr>
   <tr><td><code>opencv-python-headless</code></td><td>OpenCV sin ventanas: ejecuta los dos modelos de caras en el procesador.</td><td>faces.py</td></tr>
-  <tr><td><code>huggingface-hub</code></td><td>Descargar AuraFace con su versión fijada. Ya venía con transformers, pero ahora se usa directamente.</td><td>faces.py</td></tr>
+  <tr><td><code>huggingface-hub</code></td><td>Biblioteca de Hugging Face para descargar modelos: AuraFace con su versión fijada (y Gemma, por debajo de sentence-transformers). Ya venía con transformers, pero ahora se usa directamente.</td><td>faces.py</td></tr>
   <tr><td><code>fastapi</code></td><td>El framework de la API web.</td><td>app.py</td></tr>
   <tr><td><code>uvicorn</code></td><td>El servidor que ejecuta la app de FastAPI.</td><td>cli.py</td></tr>
   <tr><td><code>python-multipart</code></td><td>Permite a FastAPI recibir ficheros subidos (<code>UploadFile</code>).</td><td>app.py</td></tr>

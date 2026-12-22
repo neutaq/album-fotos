@@ -63,7 +63,7 @@ LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)</code></p
   <dt>14, 18</dt>
   <dd><p><code>re</code> (expresiones regulares) y <code>importlib.metadata</code> son para las licencias (apartado 5). <code>from importlib import metadata</code> trae el submódulo con su nombre corto: después se escribe <code>metadata.distributions()</code>.</p></dd>
   <dt>21</dt>
-  <dd><p><code>huggingface_hub</code> no está en <code>pyproject.toml</code>, pero llega con <code>sentence-transformers</code> y <code>transformers</code>, que lo usan para descargar modelos.</p></dd>
+  <dd><p><code>huggingface_hub</code>, de Hugging Face, descarga los modelos. Es una dependencia directa en <code>pyproject.toml</code>, porque <a href="faces.html"><code>faces.py</code></a> lo usa para bajar AuraFace; <code>sentence-transformers</code> y <code>transformers</code> también lo usan por debajo.</p></dd>
   <dt>23</dt>
   <dd><p>Una importación del propio proyecto desde un script de <code>scripts/</code>: funciona porque <code>uv run</code> instala <code>photosearch</code> en el entorno. Importar <code>embedder</code> importa PyTorch (unos segundos), un precio aceptable en un script que tarda minutos.</p></dd>
   <dt>27</dt>

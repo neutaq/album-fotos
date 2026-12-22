@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">scripts/build_exe.py · 144 líneas</p>
+<p class="crumb">scripts/build_exe.py · 150 líneas</p>
 <h1><code>build_exe.py</code></h1>
 <p class="lede">Fabrica el ejecutable de Windows: descarga la versión fijada del modelo, lo empaqueta todo con PyInstaller, añade las instrucciones, prueba el resultado y lo comprime en un zip listo para repartir.</p>
 <ul class="tags"><li>PyInstaller</li><li>empaquetar</li><li>modelo dentro</li><li>prueba de humo</li><li>Windows</li></ul>
@@ -46,7 +46,7 @@ En Windows, en la carpeta del proyecto:
 
     uv run --group exe scripts/build_exe.py
 
-Lleva dentro Python, las bibliotecas, la web y el modelo (unos 1,5 GB), así que funciona sin
+Lleva dentro Python, las bibliotecas, la web y los modelos (unos 1,8 GB), así que funciona sin
 conexión. En Windows, el torch de PyPI es solo para el procesador: justo lo que necesita un PC
 sin tarjeta gráfica NVIDIA, y ocupa mucho menos. PyInstaller no hace ejecutables para otro
 sistema: en Linux sale un ejecutable de Linux, que sirve para probar.
@@ -81,20 +81,25 @@ LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)</code></p
 
 <h3>Las instrucciones para la familia</h3>
 <figure class="code">
-<figcaption>líneas 37–59</figcaption>
+<figcaption>líneas 37–65</figcaption>
 <pre data-start="37"><code>README = f"""ÁLBUM DE FOTOS
 
 Busca en tus fotos escribiendo lo que quieres ver: «un perro en la playa», «la tarta de
-cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
+cumpleaños». También encuentra las caras: les pones nombre y el álbum reconoce a cada
+persona en las demás fotos. Todo se queda en este ordenador: no se envía nada a internet.
 
 1. Copia tus fotos en la carpeta «fotos» (puede tener subcarpetas).
 2. Haz doble clic en {NAME}.exe. Se abre una ventana negra y, al poco, el navegador.
 3. La primera vez, pulsa «Actualizar fotos» para que el álbum mire tus fotos. Tarda un rato:
-   en un ordenador normal, entre 10 y 20 minutos por cada 1.000 fotos. Solo hay que
+   en un ordenador normal, entre 15 y 25 minutos por cada 1.000 fotos (primero las fotos y
+   después las caras; mientras busca las caras ya puedes usar el álbum). Solo hay que
    hacerlo una vez; después, solo mira las fotos nuevas.
    Si luego añades fotos o carpetas, vuelve a pulsar «Actualizar fotos»: hasta entonces
    no salen en el álbum ni en la lista de carpetas.
-4. Para apagar el álbum, cierra la ventana negra.
+4. Para poner nombres, pulsa «Poner nombres» en el panel de la izquierda. El álbum
+   enseña grupos de caras parecidas y pregunta «¿Quién es?». Con cada nombre busca a esa
+   persona en las demás fotos. Después, pulsa a una persona para ver todas sus fotos.
+5. Para apagar el álbum, cierra la ventana negra.
 
 La primera vez, Windows puede decir «Windows protegió su PC», porque el programa no está
 firmado. Pulsa «Más información» y luego «Ejecutar de todas formas».
@@ -102,7 +107,8 @@ firmado. Pulsa «Más información» y luego «Ejecutar de todas formas».
 Deja esta carpeta en Documentos o en el Escritorio: en «Archivos de programa» no funciona,
 porque Windows no deja guardar nada ahí.
 No saques {NAME}.exe de esta carpeta: necesita la carpeta «_internal» que tiene al lado.
-Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
+Las fotos ya revisadas, las caras y los nombres se guardan en la carpeta «data», que se
+crea sola. Contiene datos de tu familia: no la compartas ni la subas a internet.
 Las licencias de los programas que lleva dentro están en la carpeta «licencias».
 """</code></pre>
 </figure>
@@ -113,12 +119,12 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
   <li><strong><code>_internal</code></strong>. Si alguien saca el <code>.exe</code> al escritorio, no arranca: necesita la carpeta que tiene al lado. Para tenerlo a mano, lo correcto es un acceso directo, y <code>launcher.py</code> se encarga de que funcione desde ahí.</li>
   <li><strong>Carpetas nuevas</strong>. El álbum no vigila la carpeta <code>fotos</code>: solo ve lo que se ha indexado. Si alguien copia una carpeta nueva y no la encuentra en la lista de la izquierda, el paso 3 le recuerda que hay que volver a pulsar «Actualizar fotos». La web dice lo mismo bajo el árbol de carpetas.</li>
 </ul>
-<p>El tiempo («entre 10 y 20 minutos por cada 1.000 fotos») sale de la velocidad medida en el procesador con 70 tokens: 1,5 fotos/s en un Ryzen 7 5700X da unos 11 minutos, y un portátil será más lento.</p>
+<p>El tiempo («entre 15 y 25 minutos por cada 1.000 fotos») suma las dos fases de «Actualizar fotos». Las fotos: 1,5 fotos/s en el procesador con 70 tokens en un Ryzen 7 5700X, unos 11 minutos por cada 1.000. Las caras: YuNet tarda unos 36 ms por foto y AuraFace unos 61 ms por cara, medidos en la fase de elegir modelo con 4 hilos; con cerca de 2 caras por foto, unos 3 minutos más por cada 1.000. Un portátil será más lento, de ahí el margen. En la primera prueba en Windows, con las caras, «Actualizar fotos» fue rápido, aunque no se cronometró.</p>
 
 <h3>Lo que PyInstaller no encuentra solo</h3>
 <figure class="code">
-<figcaption>líneas 62–68</figcaption>
-<pre data-start="62"><code>def torchvision_libraries() -&gt; list[str]:
+<figcaption>líneas 68–74</figcaption>
+<pre data-start="68"><code>def torchvision_libraries() -&gt; list[str]:
     """Desde la 0.29, la parte compilada de torchvision se llama _C_stable y la receta de PyInstaller no la ve."""
     import torchvision
 
@@ -134,8 +140,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
 
 <h3>Llamar a PyInstaller</h3>
 <figure class="code">
-<figcaption>líneas 71–89</figcaption>
-<pre data-start="71"><code>def build(model: Path, faces: Path) -&gt; None:
+<figcaption>líneas 77–95</figcaption>
+<pre data-start="77"><code>def build(model: Path, faces: Path) -&gt; None:
     entry = BUILD / "album.py"  # PyInstaller necesita un script; el código está en el paquete
     entry.parent.mkdir(exist_ok=True)
     entry.write_text("from photosearch.launcher import main\n\nmain()\n", encoding="utf-8")
@@ -174,8 +180,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
 
 <h3>Las licencias de lo que va dentro</h3>
 <figure class="code">
-<figcaption>líneas 92–115</figcaption>
-<pre data-start="92"><code>def licenses() -&gt; None:
+<figcaption>líneas 98–121</figcaption>
+<pre data-start="98"><code>def licenses() -&gt; None:
     """MIT, BSD y Apache piden que cada copia lleve su aviso: se copian los de todo lo que va dentro."""
     folder = APP / "licencias"
     folder.mkdir(parents=True, exist_ok=True)
@@ -206,8 +212,8 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
 
 <h3>Rematar, probar y comprimir</h3>
 <figure class="code">
-<figcaption>líneas 118–126</figcaption>
-<pre data-start="118" data-hl="124"><code>def finish() -&gt; None:
+<figcaption>líneas 124–132</figcaption>
+<pre data-start="124" data-hl="130"><code>def finish() -&gt; None:
     (APP / "fotos").mkdir(exist_ok=True)
     (APP / "LEEME.txt").write_text(README, encoding="utf-8-sig")  # con BOM: el Bloc de notas antiguo lo lee bien
     shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
@@ -217,12 +223,12 @@ Las licencias de los programas que lleva dentro están en la carpeta «licencias
     print("Comprimiendo (unos minutos)…", flush=True)
     shutil.make_archive(str(DIST / NAME), "zip", DIST, NAME)</code></pre>
 </figure>
-<p>El <code>LEEME.txt</code> se guarda en UTF-8 con BOM, una marca al principio del fichero que le dice al Bloc de notas que es UTF-8. Sin ella, las versiones antiguas enseñarían «Ã¡lbum» en lugar de «álbum». La línea 124 es la prueba de humo: si el ejecutable falla, <code>check=True</code> para el script con un error y no se llega a comprimir nada roto.</p>
+<p>El <code>LEEME.txt</code> se guarda en UTF-8 con BOM, una marca al principio del fichero que le dice al Bloc de notas que es UTF-8. Sin ella, las versiones antiguas enseñarían «Ã¡lbum» en lugar de «álbum». La línea 130 es la prueba de humo: si el ejecutable falla, <code>check=True</code> para el script con un error y no se llega a comprimir nada roto.</p>
 
 <h3>El programa principal</h3>
 <figure class="code">
-<figcaption>líneas 129–144</figcaption>
-<pre data-start="129"><code>def main() -&gt; None:
+<figcaption>líneas 135–150</figcaption>
+<pre data-start="135"><code>def main() -&gt; None:
     print(f"Modelo {MODEL_ID} (versión {MODEL_REVISION[:7]})…", flush=True)
     model = Path(snapshot_download(MODEL_ID, revision=MODEL_REVISION))  # la primera vez lo descarga, 1,5 GB
     faces = BUILD / "modelo-caras"  # solo el fichero que se usa: el repositorio trae otros 170 MB
@@ -254,13 +260,13 @@ if __name__ == "__main__":
 # Comprimiendo (unos minutos)…
 #
 # Hecho: D:\album\dist\Album_fotos (2,2 GB) y D:\album\dist\Album_fotos.zip</pre>
-<p>Las líneas a partir de «Building EXE» son la salida real de la primera vez que se generó en Windows (se han quitado cientos de líneas <code>INFO</code> de PyInstaller). Si <code>uv</code> avisa de <em>Failed to hardlink files</em> al instalar, no pasa nada: la caché de uv está en otro disco y copia en vez de enlazar. Después, entra en <code>dist\Album_fotos</code>, copia unas fotos en <code>fotos</code>, haz doble clic en el <code>.exe</code> y pulsa «Actualizar fotos».</p>
-<p>En Linux sale un ejecutable de Linux (una carpeta de unos 2,5 GB y un zip de 1,2 GB), que se prueba con <code>dist/Album_fotos/Album_fotos</code>.</p>
+<p>Las líneas a partir de «Building EXE» son la salida real de la primera vez que se generó en Windows, antes de añadir las caras: ahora la comprobación dice «búsqueda (0.723), caras (512 números) y grupos (1)», y la carpeta ocupa 2,6 GB (el Explorador de Windows dice 2,45 GB, porque cuenta en GiB) y el zip, 1,4 GB, porque AuraFace y OpenCV añaden unos 400 MB (se han quitado cientos de líneas <code>INFO</code> de PyInstaller). Si <code>uv</code> avisa de <em>Failed to hardlink files</em> al instalar, no pasa nada: la caché de uv está en otro disco y copia en vez de enlazar. Después, entra en <code>dist\Album_fotos</code>, copia unas fotos en <code>fotos</code>, haz doble clic en el <code>.exe</code> y pulsa «Actualizar fotos».</p>
+<p>En Linux sale un ejecutable de Linux, que se prueba con <code>dist/Album_fotos/Album_fotos</code>. Ocupa mucho más (8,5 GB con las caras), porque el PyTorch de PyPI para Linux trae las bibliotecas de CUDA para tarjetas NVIDIA; el de Windows es solo para el procesador.</p>
 
 <h2>Para pensar</h2>
 <ul>
   <li>La carpeta <code>licencias/</code> sale de las bibliotecas instaladas en el entorno donde se genera. ¿Por qué podría colarse alguna que no va dentro del ejecutable? ¿Cómo sabrías cuáles mete PyInstaller de verdad? (Pista: mira <code>build/pyinstaller/</code>.)</li>
-  <li>El modelo ocupa 1,5 GB de los 2,2 GB. ¿Qué ganarías y qué perderías si el ejecutable lo descargara la primera vez? Piensa en un PC sin internet y en qué pasaría si Google publicara otra versión.</li>
+  <li>EmbeddingGemma 2 ocupa 1,5 GB de los 2,5 GB. ¿Qué ganarías y qué perderías si el ejecutable lo descargara la primera vez? Piensa en un PC sin internet y en qué pasaría si Google publicara otra versión.</li>
   <li>La comprobación se hace en el PC que genera el ejecutable, que puede tener cosas instaladas que el de la familia no tiene. ¿Qué fallos no detectaría? (Pista: bibliotecas de Windows como las de Visual C++.) ¿Cómo lo probarías de verdad?</li>
   <li>El zip pesa más de 1 GB porque los pesos de un modelo casi no se comprimen. ¿Por qué un fichero de números en coma flotante se comprime tan mal y un fichero de texto tan bien?</li>
 </ul>

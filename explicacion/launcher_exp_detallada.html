@@ -54,7 +54,7 @@ Mueve la carpeta del álbum a Documentos o al Escritorio y vuelve a abrirlo."""<
   <dt>20</dt>
   <dd><p>Una f-string en una constante: se evalúa una vez, al importar el módulo, con los valores de <code>HOST</code> y <code>PORT</code> de ese momento.</p></dd>
   <dt>21–22</dt>
-  <dd><p>Una cadena entre triples comillas (<code>"""…"""</code>) puede ocupar varias líneas: el salto de línea queda dentro del texto, y en la ventana negra el mensaje sale en dos líneas. Empieza en minúscula porque se escribe detrás de «No se ha podido abrir el álbum:» (línea 113).</p></dd>
+  <dd><p>Una cadena entre triples comillas (<code>"""…"""</code>) puede ocupar varias líneas: el salto de línea queda dentro del texto, y en la ventana negra el mensaje sale en dos líneas. Empieza en minúscula porque se escribe detrás de «No se ha podido abrir el álbum:» (línea 117).</p></dd>
 </dl>
 
 <h2>2. <code>prepare()</code>: atributos que solo existen a veces</h2>
@@ -237,7 +237,7 @@ def port_is_free() -&gt; bool:
 
 <h2>6. <code>check()</code>: una prueba que se limpia sola</h2>
 <figure class="code">
-<figcaption>líneas 83–105</figcaption>
+<figcaption>líneas 83–109</figcaption>
 <pre data-start="83"><code>def check() -&gt; None:
     """Lo que hace el script de empaquetado con el ejecutable recién hecho: todo funciona sin la web."""
     import tempfile
@@ -246,6 +246,7 @@ def port_is_free() -&gt; bool:
     from PIL import Image
 
     from . import db as store
+    from . import people
     from .embedder import VISION_TOKENS, Embedder
     from .faces import CROP, TEMPLATE, FaceFinder
 
@@ -259,30 +260,37 @@ def port_is_free() -&gt; bool:
         store.ensure_vectors(db, VISION_TOKENS)
         store.add_vector(db, VISION_TOKENS, store.add_photo(db, "fotos/gris.jpg", None, 4 / 3), vector)
         found = store.search(db, embedder.embed_query("una foto gris"), k=1)
+        box = {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "score": 0.9, "size": 60}
+        store.save_faces(db, found[0]["id"], [{**box, "vector": face}, {**box, "vector": face}], "prueba")
+        grouped = people.groups(db)  # scikit-learn (DBSCAN): las dos caras iguales, en un solo grupo
         db.close()  # antes de borrar la carpeta: en Windows no se borra un fichero abierto
-    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec, búsqueda ({found[0]['score']:.3f}) y caras ({len(face)} números)")</code></pre>
+    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec, búsqueda ({found[0]['score']:.3f}), caras ({len(face)} números) y grupos ({len(grouped)})")</code></pre>
 </figure>
 <dl class="lines">
-  <dt>85–91</dt>
+  <dt>85–92</dt>
   <dd><p>Más importaciones tardías. <code>from . import db as store</code> importa el módulo hermano <code>db.py</code> con otro nombre, como hacen <code>indexer.py</code> y <code>app.py</code>: así la variable local <code>db</code> puede ser la conexión.</p></dd>
-  <dt>95</dt>
+  <dt>96</dt>
   <dd><p><code>Image.new("RGB", (64, 48), "gray")</code> crea una imagen en memoria, sin fichero. <code>embed_images</code> recibe una lista y devuelve una fila por imagen; <code>[0]</code> se queda con la única.</p></dd>
-  <dt>96–98</dt>
+  <dt>97–99</dt>
   <dd><p>Se prueban los dos modelos de caras. En una imagen gris YuNet no encuentra nada, así que AuraFace no llegaría a ejecutarse: se llama aparte a <code>embed()</code>, con un recorte gris hecho con <code>np.full</code> y la plantilla como puntos. Solo se comprueba que funciona, no que reconozca.</p></dd>
-  <dt>99</dt>
+  <dt>100</dt>
   <dd><p><code>tempfile.TemporaryDirectory()</code> crea una carpeta con un nombre único en la carpeta temporal del sistema. Usada con <code>with</code>, la borra al salir del bloque, con todo lo que tenga, también si hay una excepción.</p></dd>
-  <dt>102</dt>
+  <dt>103</dt>
   <dd><p>Llamadas anidadas: <code>add_photo</code> devuelve el <code>id</code> de la foto nueva y se pasa directamente a <code>add_vector</code>. <code>4 / 3</code> es la proporción (ancho/alto); en Python 3, <code>/</code> siempre da un <code>float</code>.</p></dd>
-  <dt>104</dt>
+  <dt>105–106</dt>
+  <dd><p><code>{**box, "vector": face}</code> crea un diccionario nuevo con todas las claves de <code>box</code> (el recuadro, en proporción de la foto) y una más, el vector. Se hace dos veces con el mismo vector: dos caras idénticas, que tienen que quedar juntas. <code>found[0]["id"]</code> es la foto que se acaba de guardar y buscar.</p></dd>
+  <dt>107</dt>
+  <dd><p><code>people.groups()</code> lee las caras sin nombre y las agrupa con DBSCAN, de scikit-learn, que se importa dentro de la función. Sin esta línea, la prueba no tocaría scikit-learn, y un fallo al empaquetarlo solo saldría al abrir «Poner nombres». Debe salir un grupo.</p></dd>
+  <dt>108</dt>
   <dd><p>Cerrar la conexión <em>dentro</em> del <code>with</code>. En Linux se puede borrar un fichero abierto; en Windows no (<code>PermissionError</code>), y el borrado de la carpeta temporal fallaría.</p></dd>
-  <dt>105</dt>
+  <dt>109</dt>
   <dd><p><code>{…:.3f}</code> da formato a un número con tres decimales. Aquí se deja el punto decimal: es una salida técnica para quien genera el ejecutable.</p></dd>
 </dl>
 
 <h2>7. <code>main()</code> y el arranque del módulo</h2>
 <figure class="code">
-<figcaption>líneas 108–120</figcaption>
-<pre data-start="108"><code>def main() -&gt; None:
+<figcaption>líneas 112–124</figcaption>
+<pre data-start="112"><code>def main() -&gt; None:
     try:
         prepare()  # dentro: en una carpeta sin permiso de escritura, avisa con NO_WRITE
         check() if "--comprobar" in sys.argv else serve()
@@ -297,18 +305,18 @@ if __name__ == "__main__":
     main()</code></pre>
 </figure>
 <dl class="lines">
-  <dt>111</dt>
+  <dt>115</dt>
   <dd>
     <p>Una expresión condicional usada como instrucción: llama a una función o a la otra. Su resultado (<code>None</code>) se descarta. Es más corto que un <code>if</code>/<code>else</code> de cuatro líneas, aunque mucha gente prefiere el <code>if</code> cuando lo que se hace son acciones y no valores.</p>
     <p><code>sys.argv</code> es la lista de argumentos del programa (<code>["Album_fotos.exe", "--comprobar"]</code>). Para una sola opción, <code>in</code> basta; con más opciones, mejor <code>argparse</code>, como en <code>cli.py</code>.</p>
   </dd>
-  <dt>112</dt>
-  <dd><p><code>except Exception as error</code> guarda la excepción en <code>error</code>. <code>f"{error}"</code> da solo su mensaje, sin el tipo ni la traza: lo que necesita leer alguien que no programa.</p></dd>
-  <dt>115</dt>
-  <dd><p>Un <code>raise</code> sin nada vuelve a lanzar la excepción que se está tratando, con su traza original. Al no recogerla nadie, el programa termina con código 1, que es lo que mira <code>subprocess.run(…, check=True)</code> en <code>build_exe.py</code>.</p></dd>
   <dt>116</dt>
+  <dd><p><code>except Exception as error</code> guarda la excepción en <code>error</code>. <code>f"{error}"</code> da solo su mensaje, sin el tipo ni la traza: lo que necesita leer alguien que no programa.</p></dd>
+  <dt>119</dt>
+  <dd><p>Un <code>raise</code> sin nada vuelve a lanzar la excepción que se está tratando, con su traza original. Al no recogerla nadie, el programa termina con código 1, que es lo que mira <code>subprocess.run(…, check=True)</code> en <code>build_exe.py</code>.</p></dd>
+  <dt>120</dt>
   <dd><p><code>input()</code> escribe el texto y espera a que se pulse Intro. Lo que se escriba da igual: solo sirve para que la ventana no se cierre.</p></dd>
-  <dt>119–120</dt>
+  <dt>123–124</dt>
   <dd><p>Permite ejecutarlo con <code>python -m photosearch.launcher</code>. El ejecutable no pasa por aquí: <code>build_exe.py</code> le da un script que importa <code>main</code> y la llama.</p></dd>
 </dl>
 
@@ -328,21 +336,21 @@ if __name__ == "__main__":
   <tr><th>Concepto</th><th>Dónde</th></tr>
   <tr><td>Docstring de módulo y de función</td><td>1–6, 26, 42, 84</td></tr>
   <tr><td><code>getattr</code> con valor por defecto</td><td>27</td></tr>
-  <tr><td><code>sys.executable</code>, <code>sys.argv</code> y atributos de PyInstaller</td><td>27–29, 111</td></tr>
+  <tr><td><code>sys.executable</code>, <code>sys.argv</code> y atributos de PyInstaller</td><td>27–29, 115</td></tr>
   <tr><td>Variables de entorno (<code>os.environ</code>)</td><td>29–31</td></tr>
   <tr><td><code>Path.mkdir(exist_ok=True)</code>, <code>touch()</code> y <code>unlink()</code></td><td>33–36</td></tr>
-  <tr><td>Gestores de contexto (<code>with</code>)</td><td>44, 51, 99</td></tr>
+  <tr><td>Gestores de contexto (<code>with</code>)</td><td>44, 51, 100</td></tr>
   <tr><td>Recoger varias excepciones con una tupla</td><td>46</td></tr>
   <tr><td>Sockets y <code>connect_ex</code></td><td>51–52</td></tr>
   <tr><td>Sondeo con <code>time.sleep</code></td><td>56–57</td></tr>
   <tr><td>Retorno temprano</td><td>63–66</td></tr>
-  <tr><td>Importaciones dentro de funciones e importaciones relativas</td><td>71–73, 85–91</td></tr>
+  <tr><td>Importaciones dentro de funciones e importaciones relativas</td><td>71–73, 85–92</td></tr>
   <tr><td>Hilos (<code>threading.Thread</code>, <code>daemon</code>, tupla de un elemento)</td><td>76</td></tr>
   <tr><td><code>SystemExit</code> y <code>raise … from None</code></td><td>37–38, 77–80</td></tr>
-  <tr><td>Carpeta temporal con <code>tempfile</code></td><td>99</td></tr>
-  <tr><td>Expresión condicional como instrucción</td><td>111</td></tr>
-  <tr><td><code>except … as</code>, <code>raise</code> sin argumentos e <code>input()</code></td><td>112–116</td></tr>
-  <tr><td><code>if __name__ == "__main__"</code></td><td>119–120</td></tr>
+  <tr><td>Carpeta temporal con <code>tempfile</code></td><td>100</td></tr>
+  <tr><td>Expresión condicional como instrucción</td><td>115</td></tr>
+  <tr><td><code>except … as</code>, <code>raise</code> sin argumentos e <code>input()</code></td><td>116–120</td></tr>
+  <tr><td><code>if __name__ == "__main__"</code></td><td>123–124</td></tr>
 </table>
 </div>
 

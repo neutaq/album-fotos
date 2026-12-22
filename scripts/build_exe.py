@@ -4,7 +4,7 @@ En Windows, en la carpeta del proyecto:
 
     uv run --group exe scripts/build_exe.py
 
-Lleva dentro Python, las bibliotecas, la web y el modelo (unos 1,5 GB), así que funciona sin
+Lleva dentro Python, las bibliotecas, la web y los modelos (unos 1,8 GB), así que funciona sin
 conexión. En Windows, el torch de PyPI es solo para el procesador: justo lo que necesita un PC
 sin tarjeta gráfica NVIDIA, y ocupa mucho menos. PyInstaller no hace ejecutables para otro
 sistema: en Linux sale un ejecutable de Linux, que sirve para probar.
@@ -37,16 +37,21 @@ LICENSE_FILE = re.compile(r"LICEN[CS]E|COPYING|NOTICE", re.IGNORECASE)
 README = f"""ÁLBUM DE FOTOS
 
 Busca en tus fotos escribiendo lo que quieres ver: «un perro en la playa», «la tarta de
-cumpleaños». Todo se queda en este ordenador: no se envía nada a internet.
+cumpleaños». También encuentra las caras: les pones nombre y el álbum reconoce a cada
+persona en las demás fotos. Todo se queda en este ordenador: no se envía nada a internet.
 
 1. Copia tus fotos en la carpeta «fotos» (puede tener subcarpetas).
 2. Haz doble clic en {NAME}.exe. Se abre una ventana negra y, al poco, el navegador.
 3. La primera vez, pulsa «Actualizar fotos» para que el álbum mire tus fotos. Tarda un rato:
-   en un ordenador normal, entre 10 y 20 minutos por cada 1.000 fotos. Solo hay que
+   en un ordenador normal, entre 15 y 25 minutos por cada 1.000 fotos (primero las fotos y
+   después las caras; mientras busca las caras ya puedes usar el álbum). Solo hay que
    hacerlo una vez; después, solo mira las fotos nuevas.
    Si luego añades fotos o carpetas, vuelve a pulsar «Actualizar fotos»: hasta entonces
    no salen en el álbum ni en la lista de carpetas.
-4. Para apagar el álbum, cierra la ventana negra.
+4. Para poner nombres, pulsa «Poner nombres» en el panel de la izquierda. El álbum
+   enseña grupos de caras parecidas y pregunta «¿Quién es?». Con cada nombre busca a esa
+   persona en las demás fotos. Después, pulsa a una persona para ver todas sus fotos.
+5. Para apagar el álbum, cierra la ventana negra.
 
 La primera vez, Windows puede decir «Windows protegió su PC», porque el programa no está
 firmado. Pulsa «Más información» y luego «Ejecutar de todas formas».
@@ -54,7 +59,8 @@ firmado. Pulsa «Más información» y luego «Ejecutar de todas formas».
 Deja esta carpeta en Documentos o en el Escritorio: en «Archivos de programa» no funciona,
 porque Windows no deja guardar nada ahí.
 No saques {NAME}.exe de esta carpeta: necesita la carpeta «_internal» que tiene al lado.
-Las fotos ya revisadas se guardan en la carpeta «data», que se crea sola.
+Las fotos ya revisadas, las caras y los nombres se guardan en la carpeta «data», que se
+crea sola. Contiene datos de tu familia: no la compartas ni la subas a internet.
 Las licencias de los programas que lleva dentro están en la carpeta «licencias».
 """
 

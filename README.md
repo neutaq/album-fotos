@@ -8,6 +8,8 @@ Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que 
 
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Pydantic-E92063?logo=pydantic&logoColor=white)
+![Uvicorn](https://img.shields.io/badge/Uvicorn-servidor-2C3E50)
 ![EmbeddingGemma 2](https://img.shields.io/badge/EmbeddingGemma_2-4285F4?logo=google&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
 ![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white)
@@ -16,8 +18,6 @@ Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que 
 ![SQLite + sqlite-vec](https://img.shields.io/badge/SQLite_%2B_sqlite--vec-003B57?logo=sqlite&logoColor=white)
 ![JavaScript sin frameworks](https://img.shields.io/badge/JavaScript-sin_frameworks-F7DF1E?logo=javascript&logoColor=black)
 ![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-green)
-
-**En construcción:** ya encuentra las caras, reconoce a las personas y busca por texto y persona a la vez; falta el ejecutable de Windows con las caras. La versión terminada, solo con la búsqueda por texto, es [probando-embeddinggemma-2](https://github.com/neutaq/probando-embeddinggemma-2).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/busqueda-oscuro.jpg">
@@ -44,7 +44,7 @@ Caras:    foto ─▶ YuNet (dónde hay caras) ─▶ enderezar ─▶ AuraFace 
 Juntos:   «Ana» + «en la playa» ─▶ las fotos de Ana ─▶ entre ellas, las más cercanas a «en la playa»
 ```
 
-Este repositorio parte del proyecto [local-photo-search](https://github.com/devexpert-io/local-photo-search) de Antonio Leiva / DevExpert, que explica cómo construirlo paso a paso en [este vídeo](https://www.youtube.com/watch?v=ZLP-49T5gW4). Sobre esa base se han añadido subcarpetas, actualización de fotos desde la web, árbol de carpetas, visor a pantalla completa con zoom, búsquedas completas con parecido mínimo, varios índices según los tokens por imagen, un estilo nuevo con tema claro y oscuro, y un manual del código. Y en este álbum, además, las personas: encontrar las caras, ponerles nombre, reconocerlas en las demás fotos y buscar por persona.
+La búsqueda por texto con EmbeddingGemma 2 (convertir fotos y textos en vectores y buscar los más cercanos en SQLite) está basada en el proyecto [local-photo-search](https://github.com/devexpert-io/local-photo-search) de Antonio Leiva / DevExpert, que explica cómo construirlo paso a paso en [este vídeo](https://www.youtube.com/watch?v=ZLP-49T5gW4). Lo demás es propio y no sale de ese proyecto. Sobre esa base se han añadido subcarpetas, actualización de fotos desde la web, árbol de carpetas, visor a pantalla completa con zoom, búsquedas completas con parecido mínimo, varios índices según los tokens por imagen, un estilo nuevo con tema claro y oscuro, y un manual del código. Y en este álbum, además, las personas: encontrar las caras, ponerles nombre, reconocerlas en las demás fotos y buscar por persona, junto con el ejecutable de Windows.
 
 ## Qué puedes hacer
 
@@ -92,7 +92,7 @@ Este repositorio parte del proyecto [local-photo-search](https://github.com/deve
 | Backend | [FastAPI](https://fastapi.tiangolo.com) servido con [Uvicorn](https://www.uvicorn.org); la actualización de fotos corre en un hilo aparte y la web consulta su progreso |
 | Frontend | HTML, CSS y **JavaScript puro, sin frameworks ni paso de compilación**: rejilla justificada solo con CSS, tema claro y oscuro con variables CSS, iconos SVG de [Lucide](https://lucide.dev) en línea y la fuente [Inter](https://rsms.me/inter/) servida en local (sin CDN) |
 | Proyecto | Python 3.11 o superior gestionado con [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`) |
-| Ejecutable | [PyInstaller](https://pyinstaller.org) en modo carpeta, con el modelo dentro, para Windows |
+| Ejecutable | [PyInstaller](https://pyinstaller.org) en modo carpeta, con los modelos dentro, para Windows |
 
 ## Requisitos
 
@@ -130,7 +130,7 @@ El servidor escucha solo en `127.0.0.1`, así que la web solo se abre desde el m
 
 ## Ejecutable para Windows
 
-Para usar el álbum en un PC con Windows sin instalar Python ni nada más, hay un ejecutable que lleva dentro Python, las bibliotecas, la web y el modelo, y funciona sin conexión. Se genera **en Windows**, desde la carpeta del proyecto y con [uv](https://docs.astral.sh/uv/) instalado:
+Para usar el álbum en un PC con Windows sin instalar Python ni nada más, hay un ejecutable que lleva dentro Python, las bibliotecas, la web y los modelos (EmbeddingGemma 2, YuNet y AuraFace), y funciona sin conexión. Se genera **en Windows**, desde la carpeta del proyecto y con [uv](https://docs.astral.sh/uv/) instalado:
 
 ```powershell
 uv run --group exe scripts/build_exe.py
@@ -138,11 +138,11 @@ uv run --group exe scripts/build_exe.py
 
 ¿No has usado nunca Python ni la terminal? Sigue la [guía paso a paso para generar el ejecutable](docs/ejecutable-windows.md): cómo instalar uv, bajar el proyecto (en ZIP o con git), dónde escribir la orden y qué hacer si algo falla.
 
-Tarda unos minutos (la primera vez descarga el modelo) y deja en `dist/` la carpeta `Album_fotos` (unos 2,2 GB) y su zip. Lleva también una carpeta `licencias` con los avisos de todas las bibliotecas que van dentro, de Python, del modelo, de los iconos y de la fuente. Antes de comprimir, el script ejecuta el programa con `--comprobar` para asegurarse de que carga el modelo, sqlite-vec y busca bien.
+Tarda unos minutos (la primera vez descarga los modelos) y deja en `dist/` la carpeta `Album_fotos` (unos 2,5 GB) y su zip. Lleva también una carpeta `licencias` con los avisos de todas las bibliotecas que van dentro, de Python, de los modelos, de los iconos y de la fuente. Antes de comprimir, el script ejecuta el programa con `--comprobar` para asegurarse de que carga los modelos y sqlite-vec, busca bien y agrupa caras.
 
-Para usarlo, se descomprime el zip en una carpeta con permiso de escritura (por ejemplo, Documentos), se copian las fotos en `fotos` y se hace doble clic en `Album_fotos.exe`: se abre una ventana negra y, al poco, el navegador. La primera vez hay que pulsar «Actualizar fotos». Para apagarlo, se cierra la ventana negra. El `LEEME.txt` de la carpeta lo explica para quien no conoce el proyecto, incluido el aviso «Windows protegió su PC» que sale por no estar firmado.
+Para usarlo, se descomprime el zip en una carpeta con permiso de escritura (por ejemplo, Documentos), se copian las fotos en `fotos` y se hace doble clic en `Album_fotos.exe`: se abre una ventana negra y, al poco, el navegador. La primera vez hay que pulsar «Actualizar fotos», que mira las fotos y después busca las caras; luego, «Poner nombres». Para apagarlo, se cierra la ventana negra. El `LEEME.txt` de la carpeta lo explica para quien no conoce el proyecto, incluido el aviso «Windows protegió su PC» que sale por no estar firmado.
 
-En Windows, el PyTorch de PyPI es solo para el procesador: el ejecutable no usa la tarjeta gráfica, así que indexa a la velocidad de la columna «Solo con el procesador» de [Rendimiento medido](#rendimiento-medido). Buscar sigue siendo rápido, porque solo pasa por el modelo la frase que se escribe. El modelo va fijado a una versión (`MODEL_REVISION` en `embedder.py`), así que una carpeta `data/` calculada en otro PC con el proyecto sirve tal cual. `build/` y `dist/` no van a git.
+En Windows, el PyTorch de PyPI es solo para el procesador: el ejecutable no usa la tarjeta gráfica, así que indexa a la velocidad de la columna «Solo con el procesador» de [Rendimiento medido](#rendimiento-medido). Buscar sigue siendo rápido, porque solo pasa por el modelo la frase que se escribe. Las caras van siempre con el procesador, también en este ordenador, así que tardan lo mismo aquí que en el ejecutable. El modelo va fijado a una versión (`MODEL_REVISION` en `embedder.py`), así que una carpeta `data/` calculada en otro PC con el proyecto sirve tal cual. `build/` y `dist/` no van a git.
 
 ## El manual del código
 
@@ -216,14 +216,13 @@ Sin tarjeta gráfica todo va unas 65 veces más lento, y cada vez que se dobla e
 
 ## Créditos
 
-- **Versión anterior:** [probando-embeddinggemma-2](https://github.com/neutaq/probando-embeddinggemma-2), el álbum del que sale este proyecto, con toda su historia de git.
-- **Proyecto original:** [local-photo-search](https://github.com/devexpert-io/local-photo-search), de Antonio Leiva / [DevExpert](https://devexpert.io), con su [vídeo explicativo](https://www.youtube.com/watch?v=ZLP-49T5gW4).
+- **Proyecto original:** [local-photo-search](https://github.com/devexpert-io/local-photo-search), de Antonio Leiva / [DevExpert](https://devexpert.io), con su [vídeo explicativo](https://www.youtube.com/watch?v=ZLP-49T5gW4). En él se basa la búsqueda por texto con EmbeddingGemma 2; las caras, las personas y lo demás que se ha añadido no.
 - **Modelo:** [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), de Google (licencia Apache 2.0). No viene en el repositorio: se descarga al usarlo por primera vez, siempre en la misma versión. El ejecutable de Windows sí lo lleva dentro.
-- **Caras:** [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), de Shiqi Yu (licencia MIT; el texto está en `src/photosearch/models/LICENSE-yunet.txt`), y [AuraFace](https://huggingface.co/fal/AuraFace-v1), de fal (licencia Apache 2.0), que se descarga la primera vez.
+- **Caras:** [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), de Shiqi Yu (licencia MIT; el texto está en `src/photosearch/models/LICENSE-yunet.txt`), y [AuraFace](https://huggingface.co/fal/AuraFace-v1), de fal (licencia Apache 2.0), que se descarga la primera vez. El ejecutable de Windows lleva los dos dentro.
 - **Búsqueda vectorial:** [sqlite-vec](https://github.com/asg017/sqlite-vec), de Alex Garcia (licencias MIT y Apache 2.0).
 - **Fotos de ejemplo:** [Unsplash](https://unsplash.com/license), descargadas desde [Lorem Picsum](https://picsum.photos).
 - **Web:** iconos de [Lucide](https://lucide.dev) (licencia ISC; el texto está en `src/photosearch/static/LICENSE-lucide.txt`) y fuente [Inter](https://rsms.me/inter/) (SIL Open Font License; el texto está en `src/photosearch/static/fonts/OFL.txt`).
 
 ## Licencia
 
-Este proyecto parte de [local-photo-search](https://github.com/devexpert-io/local-photo-search), de Antonio Leiva / DevExpert, y mantiene su licencia [MIT](LICENSE) y su aviso de copyright, junto al de los cambios propios. El texto de la licencia está en inglés, su idioma original. Las fotos de ejemplo no forman parte del repositorio y mantienen la licencia de Unsplash.
+La búsqueda por texto con EmbeddingGemma 2 parte de [local-photo-search](https://github.com/devexpert-io/local-photo-search), de Antonio Leiva / DevExpert, y por eso el proyecto mantiene su licencia [MIT](LICENSE) y su aviso de copyright, junto al de los cambios propios. El texto de la licencia está en inglés, su idioma original. Las fotos de ejemplo no forman parte del repositorio y mantienen la licencia de Unsplash.

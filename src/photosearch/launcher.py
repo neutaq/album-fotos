@@ -88,6 +88,7 @@ def check() -> None:
     from PIL import Image
 
     from . import db as store
+    from . import people
     from .embedder import VISION_TOKENS, Embedder
     from .faces import CROP, TEMPLATE, FaceFinder
 
@@ -101,8 +102,11 @@ def check() -> None:
         store.ensure_vectors(db, VISION_TOKENS)
         store.add_vector(db, VISION_TOKENS, store.add_photo(db, "fotos/gris.jpg", None, 4 / 3), vector)
         found = store.search(db, embedder.embed_query("una foto gris"), k=1)
+        box = {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "score": 0.9, "size": 60}
+        store.save_faces(db, found[0]["id"], [{**box, "vector": face}, {**box, "vector": face}], "prueba")
+        grouped = people.groups(db)  # scikit-learn (DBSCAN): las dos caras iguales, en un solo grupo
         db.close()  # antes de borrar la carpeta: en Windows no se borra un fichero abierto
-    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec, búsqueda ({found[0]['score']:.3f}) y caras ({len(face)} números)")
+    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec, búsqueda ({found[0]['score']:.3f}), caras ({len(face)} números) y grupos ({len(grouped)})")
 
 
 def main() -> None:

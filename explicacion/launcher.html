@@ -11,7 +11,7 @@
 <nav class="side"></nav>
 <main class="content">
 
-<p class="crumb">src/photosearch/launcher.py · 120 líneas</p>
+<p class="crumb">src/photosearch/launcher.py · 124 líneas</p>
 <h1>Paso 5 · <code>launcher.py</code></h1>
 <p class="lede">Lo que pasa al hacer doble clic en <code>Album_fotos.exe</code>: prepara la carpeta y el modelo, arranca la web, espera a que esté lista y abre el navegador. Si algo falla, lo dice y no cierra la ventana.</p>
 <ul class="tags"><li>ejecutable</li><li>PyInstaller</li><li>variables de entorno</li><li>sin conexión</li><li>hilos</li><li>prueba de humo</li></ul>
@@ -180,7 +180,7 @@ def port_is_free() -&gt; bool:
 
 <h3><code>check()</code>: una prueba de humo</h3>
 <figure class="code">
-<figcaption>líneas 83–105</figcaption>
+<figcaption>líneas 83–109</figcaption>
 <pre data-start="83"><code>def check() -&gt; None:
     """Lo que hace el script de empaquetado con el ejecutable recién hecho: todo funciona sin la web."""
     import tempfile
@@ -189,6 +189,7 @@ def port_is_free() -&gt; bool:
     from PIL import Image
 
     from . import db as store
+    from . import people
     from .embedder import VISION_TOKENS, Embedder
     from .faces import CROP, TEMPLATE, FaceFinder
 
@@ -202,22 +203,27 @@ def port_is_free() -&gt; bool:
         store.ensure_vectors(db, VISION_TOKENS)
         store.add_vector(db, VISION_TOKENS, store.add_photo(db, "fotos/gris.jpg", None, 4 / 3), vector)
         found = store.search(db, embedder.embed_query("una foto gris"), k=1)
+        box = {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "score": 0.9, "size": 60}
+        store.save_faces(db, found[0]["id"], [{**box, "vector": face}, {**box, "vector": face}], "prueba")
+        grouped = people.groups(db)  # scikit-learn (DBSCAN): las dos caras iguales, en un solo grupo
         db.close()  # antes de borrar la carpeta: en Windows no se borra un fichero abierto
-    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec, búsqueda ({found[0]['score']:.3f}) y caras ({len(face)} números)")</code></pre>
+    print(f"Comprobación correcta: modelo en {embedder.device}, sqlite-vec, búsqueda ({found[0]['score']:.3f}), caras ({len(face)} números) y grupos ({len(grouped)})")</code></pre>
 </figure>
 <p>Una <strong>prueba de humo</strong> no lo prueba todo: enciende el aparato y mira que no salga humo. Aquí, <code>build_exe.py</code> ejecuta el <code>.exe</code> recién hecho con <code>--comprobar</code> y esta función hace lo mínimo que toca todas las piezas que suelen fallar al empaquetar:</p>
 <ul>
   <li>carga el modelo desde <code>_internal/modelo</code> y calcula el vector de una imagen gris (PyTorch, torchvision y transformers);</li>
   <li>crea una base de datos temporal (la extensión <code>sqlite-vec</code>, que es una biblioteca nativa aparte);</li>
-  <li>guarda el vector y busca «una foto gris» (el texto y la búsqueda).</li>
+  <li>guarda el vector y busca «una foto gris» (el texto y la búsqueda);</li>
+  <li>pasa una imagen gris por YuNet y un recorte gris por AuraFace (OpenCV y los dos modelos de caras);</li>
+  <li>guarda dos caras iguales y las agrupa con <code>people.groups()</code> (scikit-learn y su DBSCAN, que solo se cargan al agrupar: sin esta línea, un fallo de PyInstaller con scikit-learn no se vería hasta abrir «Poner nombres» en el PC de la familia).</li>
 </ul>
 <p>Si PyInstaller se ha dejado algo, esto falla en el PC donde se genera, no en el de la familia. Así se encontró, en Linux, que faltaba la parte compilada de torchvision (ver <a href="build-exe.html"><code>build_exe.py</code></a>). La puntuación sale 0,723 con la GPU en Linux y en el procesador en Windows: el modelo da el mismo resultado en los dos.</p>
-<p>La línea 104 cierra la base de datos <em>antes</em> de salir del <code>with</code>: Windows no deja borrar un fichero abierto, y la carpeta temporal no se podría borrar.</p>
+<p>La línea 108 cierra la base de datos <em>antes</em> de salir del <code>with</code>: Windows no deja borrar un fichero abierto, y la carpeta temporal no se podría borrar.</p>
 
 <h3><code>main()</code>: que nunca se cierre sin avisar</h3>
 <figure class="code">
-<figcaption>líneas 108–120</figcaption>
-<pre data-start="108" data-hl="112-116"><code>def main() -&gt; None:
+<figcaption>líneas 112–124</figcaption>
+<pre data-start="112" data-hl="116-120"><code>def main() -&gt; None:
     try:
         prepare()  # dentro: en una carpeta sin permiso de escritura, avisa con NO_WRITE
         check() if "--comprobar" in sys.argv else serve()
@@ -238,7 +244,7 @@ if __name__ == "__main__":
 <h2>Pruébalo</h2>
 <p>No hace falta Windows: el lanzador funciona igual desde el proyecto, solo que sin las partes de <code>sys.frozen</code>.</p>
 <pre class="shell">uv run python -m photosearch.launcher --comprobar
-# Comprobación correcta: modelo en cuda, sqlite-vec, búsqueda (0.723) y caras (512 números)
+# Comprobación correcta: modelo en cuda, sqlite-vec, búsqueda (0.723), caras (512 números) y grupos (1)
 
 PHOTOSEARCH_MODEL=/no/existe uv run python -m photosearch.launcher
 # Cargando el álbum de fotos… La primera vez puede tardar un minuto.

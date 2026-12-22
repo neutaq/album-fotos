@@ -9,8 +9,8 @@ Solo hay que generarlo **una vez**. Después, el zip se puede copiar a otros ord
 ## Antes de empezar
 
 - **Un PC con Windows 10 u 11.** El ejecutable se genera en el mismo sistema en el que se va a usar: desde Linux o Mac no sale un ejecutable de Windows.
-- **Conexión a internet**, solo mientras se genera. Se descargan unos cuantos GB: Python, las bibliotecas de inteligencia artificial (la más grande es PyTorch) y el modelo EmbeddingGemma 2 (1,5 GB).
-- **Unos 10 GB libres en el disco.** El ejecutable acabado ocupa unos 2,2 GB y su zip, 1,2 GB; el resto son las descargas y los ficheros de trabajo.
+- **Conexión a internet**, solo mientras se genera. Se descargan unos cuantos GB: Python, las bibliotecas de inteligencia artificial (la más grande es PyTorch) y los modelos: EmbeddingGemma 2 (1,5 GB), que busca por texto, y AuraFace (261 MB), que reconoce las caras.
+- **Unos 10 GB libres en el disco.** El ejecutable acabado ocupa unos 2,5 GB y su zip, unos 1,4 GB; el resto son las descargas y los ficheros de trabajo.
 - **Paciencia.** La primera vez puede tardar bastante, según la velocidad de la conexión. Las siguientes van mucho más rápido, porque las descargas se guardan.
 
 No hace falta tener tarjeta gráfica ni saber programar.
@@ -85,9 +85,9 @@ Qué hace, por orden:
 
 1. uv descarga **Python 3.13** si no lo tienes (no toca ningún otro Python que haya en el PC).
 2. uv crea la carpeta `C:\album\.venv` e instala ahí **las bibliotecas** del proyecto, en las versiones exactas con las que se ha probado, más **PyInstaller**, el programa que fabrica el ejecutable (eso es lo que añade `--group exe`).
-3. El script descarga **el modelo** EmbeddingGemma 2 (1,5 GB), siempre la misma versión.
-4. PyInstaller junta Python, las bibliotecas, la web y el modelo en una carpeta con el ejecutable.
-5. El script **prueba el ejecutable** (carga el modelo y hace una búsqueda de prueba) y, si va bien, lo comprime en un zip.
+3. El script descarga **los modelos**: EmbeddingGemma 2 (1,5 GB) y AuraFace (261 MB), siempre la misma versión. YuNet, el que encuentra las caras, ya viene con el proyecto.
+4. PyInstaller junta Python, las bibliotecas, la web y los modelos en una carpeta con el ejecutable.
+5. El script **prueba el ejecutable** (carga los modelos, hace una búsqueda de prueba y agrupa dos caras) y, si va bien, lo comprime en un zip.
 
 Mientras trabaja, salen muchas líneas de texto. Es normal, y también lo son algunos avisos que pueden aparecer, como:
 
@@ -98,10 +98,10 @@ Mientras trabaja, salen muchas líneas de texto. Es normal, y también lo son al
 
 ```
 Comprobando el ejecutable…
-Comprobación correcta: modelo en cpu, sqlite-vec, búsqueda (0.723) y caras (512 números)
+Comprobación correcta: modelo en cpu, sqlite-vec, búsqueda (0.723), caras (512 números) y grupos (1)
 Comprimiendo (unos minutos)…
 
-Hecho: C:\album\dist\Album_fotos (2,2 GB) y C:\album\dist\Album_fotos.zip
+Hecho: C:\album\dist\Album_fotos (2,5 GB) y C:\album\dist\Album_fotos.zip
 ```
 
 ## Paso 5 · Probarlo y repartirlo
@@ -116,10 +116,13 @@ Para usarlo en cualquier PC:
 1. Descomprime el zip en una carpeta en la que se pueda escribir, por ejemplo **Documentos** (no en «Archivos de programa»).
 2. Copia tus fotos dentro de la carpeta `fotos` (puedes usar subcarpetas).
 3. Haz doble clic en `Album_fotos.exe`. Se abre una ventana negra y, al poco, el navegador con el álbum.
-4. La primera vez, pulsa **Actualizar fotos** para que lea todas las fotos. Con muchas fotos tarda un rato, porque va solo con el procesador.
-5. Para apagarlo, cierra la ventana negra.
+4. La primera vez, pulsa **Actualizar fotos** para que lea todas las fotos y, después, busque las caras. Con muchas fotos tarda un rato, porque va solo con el procesador: entre 15 y 25 minutos por cada 1.000 fotos. Mientras busca las caras ya se puede usar el álbum.
+5. Para poner nombres, pulsa **Poner nombres** en el panel de la izquierda.
+6. Para apagarlo, cierra la ventana negra.
 
 La carpeta trae un `LEEME.txt` que explica esto mismo a quien lo vaya a usar, incluido el aviso azul «Windows protegió su PC» que sale la primera vez (el programa no está firmado): se pulsa **Más información** y después **Ejecutar de todas formas**.
+
+Las caras y los nombres se guardan en la carpeta `data`, junto al ejecutable. Son datos de la familia: si repartes el álbum ya usado, comparte el zip original, nunca la carpeta `data`.
 
 ## Si algo sale mal
 

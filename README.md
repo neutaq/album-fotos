@@ -11,6 +11,7 @@ Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que 
 ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?logo=pydantic&logoColor=white)
 ![Uvicorn](https://img.shields.io/badge/Uvicorn-servidor-2C3E50)
 ![EmbeddingGemma 2](https://img.shields.io/badge/EmbeddingGemma_2-4285F4?logo=google&logoColor=white)
+![Hugging Face · Transformers](https://img.shields.io/badge/Hugging_Face-Transformers-FFD21E?logo=huggingface&logoColor=black)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
 ![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white)
 ![YuNet](https://img.shields.io/badge/YuNet-caras-5C3EE8?logo=opencv&logoColor=white)
@@ -87,7 +88,7 @@ La búsqueda por texto con EmbeddingGemma 2 (convertir fotos y textos en vectore
 
 | Capa | Qué se usa |
 |---|---|
-| IA | [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) con [sentence-transformers](https://sbert.net), [Transformers](https://huggingface.co/docs/transformers) y [PyTorch](https://pytorch.org) (+ torchvision). bfloat16 en GPU (CUDA o Apple Silicon) y float32 en CPU |
+| IA | [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) con [sentence-transformers](https://sbert.net), [Transformers](https://huggingface.co/docs/transformers) y [PyTorch](https://pytorch.org) (+ torchvision); [huggingface_hub](https://huggingface.co/docs/huggingface_hub) descarga los modelos, siempre en la misma versión. bfloat16 en GPU (CUDA o Apple Silicon) y float32 en CPU |
 | Datos | [SQLite](https://sqlite.org) (el `sqlite3` de Python) con la extensión [sqlite-vec](https://github.com/asg017/sqlite-vec): una tabla virtual `vec0` con distancia coseno. Sin servidor de base de datos |
 | Imágenes | [Pillow](https://python-pillow.org) y [pillow-heif](https://github.com/bigcat88/pillow_heif) (para las fotos HEIC del iPhone): JPEG, PNG, WebP, HEIC, TIFF y BMP |
 | Caras | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (las encuentra) y [AuraFace](https://huggingface.co/fal/AuraFace-v1) (da un vector por cara), con [OpenCV](https://opencv.org); DBSCAN, de [scikit-learn](https://scikit-learn.org), las agrupa. Siempre en el procesador, aunque haya tarjeta gráfica, para que vaya igual en un ordenador familiar sin ella |
@@ -222,6 +223,7 @@ Sin tarjeta gráfica todo va unas 65 veces más lento, y cada vez que se dobla e
 
 - **Proyecto original:** [local-photo-search](https://github.com/devexpert-io/local-photo-search), de Antonio Leiva / [DevExpert](https://devexpert.io), con su [vídeo explicativo](https://www.youtube.com/watch?v=ZLP-49T5gW4). En él se basa la búsqueda por texto con EmbeddingGemma 2; las caras, las personas y lo demás que se ha añadido no.
 - **Modelo:** [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), de Google (licencia Apache 2.0). No viene en el repositorio: se descarga al usarlo por primera vez, siempre en la misma versión. El ejecutable de Windows sí lo lleva dentro.
+- **Bibliotecas de IA:** [Transformers](https://github.com/huggingface/transformers), [sentence-transformers](https://github.com/huggingface/sentence-transformers) y [huggingface_hub](https://github.com/huggingface/huggingface_hub), de [Hugging Face](https://huggingface.co) (licencia Apache 2.0). Los modelos se descargan de Hugging Face Hub.
 - **Caras:** [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), de Shiqi Yu (licencia MIT; el texto está en `src/photosearch/models/LICENSE-yunet.txt`), y [AuraFace](https://huggingface.co/fal/AuraFace-v1), de fal (licencia Apache 2.0), que se descarga la primera vez. El ejecutable de Windows lleva los dos dentro.
 - **Búsqueda vectorial:** [sqlite-vec](https://github.com/asg017/sqlite-vec), de Alex Garcia (licencias MIT y Apache 2.0).
 - **Fotos de ejemplo:** [Unsplash](https://unsplash.com/license), descargadas desde [Lorem Picsum](https://picsum.photos).

@@ -6,19 +6,19 @@
 
 Escribe «un perro en la playa» o «algo para cenar» y aparecen las fotos que encajan, aunque no tengan nombre ni etiquetas. Además encuentra las caras, aprende quién es quién y te deja buscar «Ana en la playa». Todo se ejecuta en tu ordenador.
 
-![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
-![Pydantic](https://img.shields.io/badge/Pydantic-E92063?logo=pydantic&logoColor=white)
-![Uvicorn](https://img.shields.io/badge/Uvicorn-servidor-2C3E50)
-![EmbeddingGemma 2](https://img.shields.io/badge/EmbeddingGemma_2-4285F4?logo=google&logoColor=white)
-![Hugging Face · Transformers](https://img.shields.io/badge/Hugging_Face-Transformers-FFD21E?logo=huggingface&logoColor=black)
-![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
-![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white)
-![YuNet](https://img.shields.io/badge/YuNet-caras-5C3EE8?logo=opencv&logoColor=white)
-![AuraFace](https://img.shields.io/badge/AuraFace-fal-FFD21E?logo=huggingface&logoColor=black)
-![SQLite + sqlite-vec](https://img.shields.io/badge/SQLite_%2B_sqlite--vec-003B57?logo=sqlite&logoColor=white)
-![JavaScript sin frameworks](https://img.shields.io/badge/JavaScript-sin_frameworks-F7DF1E?logo=javascript&logoColor=black)
-![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-green)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Pydantic](https://img.shields.io/badge/Pydantic-E92063?logo=pydantic&logoColor=white)](https://docs.pydantic.dev)
+[![Uvicorn](https://img.shields.io/badge/Uvicorn-servidor-2C3E50)](https://uvicorn.dev)
+[![EmbeddingGemma 2](https://img.shields.io/badge/EmbeddingGemma_2-4285F4?logo=google&logoColor=white)](https://huggingface.co/google/embeddinggemma-2)
+[![Hugging Face · Transformers](https://img.shields.io/badge/Hugging_Face-Transformers-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/docs/transformers)
+[![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org)
+[![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white)](https://opencv.org)
+[![YuNet](https://img.shields.io/badge/YuNet-caras-5C3EE8?logo=opencv&logoColor=white)](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)
+[![AuraFace](https://img.shields.io/badge/AuraFace-fal-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/fal/AuraFace-v1)
+[![SQLite + sqlite-vec](https://img.shields.io/badge/SQLite_%2B_sqlite--vec-003B57?logo=sqlite&logoColor=white)](https://github.com/asg017/sqlite-vec)
+[![JavaScript sin frameworks](https://img.shields.io/badge/JavaScript-sin_frameworks-F7DF1E?logo=javascript&logoColor=black)](#tecnologías)
+[![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-green)](LICENSE)
 
 **[⬇ Descargar para Windows](https://github.com/neutaq/album-fotos/releases/latest)** · sin instalar nada ([cómo se usa](#ejecutable-para-windows))
 
@@ -92,7 +92,7 @@ La búsqueda por texto con EmbeddingGemma 2 (convertir fotos y textos en vectore
 | Datos | [SQLite](https://sqlite.org) (el `sqlite3` de Python) con la extensión [sqlite-vec](https://github.com/asg017/sqlite-vec): una tabla virtual `vec0` con distancia coseno. Sin servidor de base de datos |
 | Imágenes | [Pillow](https://python-pillow.org) y [pillow-heif](https://github.com/bigcat88/pillow_heif) (para las fotos HEIC del iPhone): JPEG, PNG, WebP, HEIC, TIFF y BMP |
 | Caras | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (las encuentra) y [AuraFace](https://huggingface.co/fal/AuraFace-v1) (da un vector por cara), con [OpenCV](https://opencv.org); DBSCAN, de [scikit-learn](https://scikit-learn.org), las agrupa. Siempre en el procesador, aunque haya tarjeta gráfica, para que vaya igual en un ordenador familiar sin ella |
-| Backend | [FastAPI](https://fastapi.tiangolo.com) servido con [Uvicorn](https://www.uvicorn.org); la actualización de fotos corre en un hilo aparte y la web consulta su progreso |
+| Backend | [FastAPI](https://fastapi.tiangolo.com) servido con [Uvicorn](https://uvicorn.dev); la actualización de fotos corre en un hilo aparte y la web consulta su progreso |
 | Frontend | HTML, CSS y **JavaScript puro, sin frameworks ni paso de compilación**: rejilla justificada solo con CSS, tema claro y oscuro con variables CSS, iconos SVG de [Lucide](https://lucide.dev) en línea y la fuente [Inter](https://rsms.me/inter/) servida en local (sin CDN) |
 | Proyecto | Python 3.11 o superior gestionado con [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`) |
 | Ejecutable | [PyInstaller](https://pyinstaller.org) en modo carpeta, con los modelos dentro, para Windows |

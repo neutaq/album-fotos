@@ -2,7 +2,7 @@
 
 **Álbum de fotos**: buscador de fotos en local con lenguaje natural. En `pyproject.toml` el proyecto se llama `album-fotos`, pero el paquete y el comando siguen siendo `photosearch`. Convierte fotos y textos en vectores con EmbeddingGemma 2 y busca los más cercanos en SQLite con sqlite-vec. En `explicacion/` hay un manual HTML del código para aprender ingeniería de IA.
 
-Es la continuación de **Probando EmbeddingGemma 2** (`~/Documents/local-photo-search`, v0.2.0), que está terminado y **no se toca**: aquí se añade encontrar las caras, ponerles nombre y localizar a cada persona en todas las fotos. El plan, por fases, está en `MEMORY.md`. Este álbum usa el puerto **8001** y el otro el 8000, así que pueden estar abiertos a la vez.
+Además de buscar por texto, encuentra las caras, permite ponerles nombre y localiza a cada persona en todas las fotos. El servidor usa el puerto **8001**.
 
 ## Memoria
 
@@ -87,7 +87,7 @@ uv run --with playwright scripts/readme_capturas.py   # docs/capturas/: las capt
 - Los identificadores del código están en inglés (`embed_query`, `photo_id`, `pending`).
 - Comillas angulares para citar: «un perro en la playa», «más como esta».
 - Coma decimal en la prosa («1,6 GB», «0,60 a 0,75»). En el código, punto.
-- La historia de git empieza en el commit «Código origen de Antonio Leiva», marcado con el tag `original`. El tag `v0.2.0` marca dónde acaba el álbum anterior; su carpeta es el remoto `album-original`, solo para traer arreglos (`git fetch album-original`), nunca para subir. `main` es la versión terminada (aún sin repositorio en GitHub): el trabajo nuevo va en ramas aparte (`feature/…`, `fix/…`, `docs/…`) y se lleva a `main` cuando está terminado.
+- La historia de git empieza en el commit «Código origen de Antonio Leiva», marcado con el tag `original`. El tag `v0.2.0` marca la última versión solo con la búsqueda por texto, y `v0.3.0`, la primera con personas. `main` es la versión terminada, publicada en <https://github.com/neutaq/album-fotos> (remoto `origin`): el trabajo nuevo va en ramas aparte (`feature/…`, `fix/…`, `docs/…`) y se lleva a `main` cuando está terminado.
 
 ### Código de la aplicación
 
